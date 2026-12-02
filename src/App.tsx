@@ -4,6 +4,7 @@ import { Games } from './features/games/Games';
 import { Automations } from './features/automations/Automations';
 import { Guides, type GuideTopic } from './features/guides/Guides';
 import { Overview } from './features/overview/Overview';
+import { AppUpdates } from './features/updates/AppUpdates';
 import { closeWindow, dragWindow, minimizeWindow, native } from './platform/window';
 
 const syncLogo = new URL('../src-tauri/icons/sync-system.png', import.meta.url).href;
@@ -155,6 +156,7 @@ export function App() {
           {view === 'automations' && <Automations />}
           {view === 'guides' && <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} />}
         </div>
+        {native && import.meta.env.PROD && <AppUpdates />}
       </div>
     </section>
     {!native && <aside className="preview-label">SYNC SYSTEM · MODO PRÉVIA</aside>}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { native } from '../../platform/window';
 import { connectRemoteComputer, readRemoteComputers, type RemoteState } from '../controls/api';
 import type { GuideTopic } from '../guides/Guides';
+import { readLocalSetup, saveLocalSetup, SetupIcon, SetupPicker, type Setup } from './LocalSetup';
 
 const slots = [
   { x: 75, y: 62 },
@@ -9,10 +10,30 @@ const slots = [
   { x: 292, y: 147 },
 ];
 
-export function Overview({ onNavigate, onOpenGuide, onAddComputer }: {
+type OverviewProps = {
   onNavigate: (tab: 'devices' | 'games') => void;
   onOpenGuide: (topic: GuideTopic) => void;
   onAddComputer: () => void;
+};
+
+export function Overview(props: OverviewProps) {
+  const [setup, setSetup] = useState(readLocalSetup);
+  const [editingSetup, setEditingSetup] = useState(false);
+
+  if (!setup || editingSetup) {
+    return <SetupPicker current={setup} onCancel={() => setEditingSetup(false)} onSelect={choice => {
+      saveLocalSetup(choice);
+      setSetup(choice);
+      setEditingSetup(false);
+    }} />;
+  }
+
+  return <SetupMap {...props} setup={setup} onEditSetup={() => setEditingSetup(true)} />;
+}
+
+function SetupMap({ onNavigate, onOpenGuide, onAddComputer, setup, onEditSetup }: OverviewProps & {
+  setup: Setup;
+  onEditSetup: () => void;
 }) {
   const [remote, setRemote] = useState<RemoteState | null>(null);
   const [loading, setLoading] = useState(native);
@@ -54,7 +75,7 @@ export function Overview({ onNavigate, onOpenGuide, onAddComputer }: {
     <section className="hero-panel">
       <div className="hero-left">
         <h1 className="hero-title">Seu setup</h1>
-        <p className="hero-description">Conecte seus computadores e acesse os jogos deste PC pelo Sync.</p>
+        <p className="hero-description">Conecte seus computadores e acesse os jogos deste computador pelo Sync.</p>
         <div className="hero-cta-row">
           <button type="button" className="glow-cta" onClick={() => onNavigate('devices')}>
             Gerenciar computadores
@@ -63,6 +84,7 @@ export function Overview({ onNavigate, onOpenGuide, onAddComputer }: {
             Como conectar
           </button>
         </div>
+        <button type="button" className="text-link setup-edit" onClick={onEditSetup}>Alterar dispositivo</button>
       </div>
 
       <div className="hero-visual">
@@ -88,13 +110,10 @@ export function Overview({ onNavigate, onOpenGuide, onAddComputer }: {
                 fill="none" strokeWidth="1.4" strokeDasharray="4 5" />
             ))}
           </svg>
-          <button type="button" className="hub-node hub-center" aria-pressed={!selected}
+          <button type="button" className="hub-node hub-center" aria-label={setup.label + ", este computador"} aria-pressed={!selected}
             onClick={() => { setSelectedId(null); setFeedback(null); }}>
-            <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-              <rect x="4" y="6" width="18" height="13" rx="2" />
-              <path d="M13 19v4m-5 0h10m7-15h3v15h-3zm1 4h1m-1 3h1" strokeLinecap="round" />
-            </svg>
-            <strong>PC gamer</strong>
+            <SetupIcon setup={setup} />
+            <strong>{setup.label}</strong>
           </button>
           {nodes.map(({ x, y, computer }) => (
             <button key={computer?.id ?? 'add'} type="button"

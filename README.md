@@ -1,6 +1,12 @@
 # Sync System
 
-O Sync System é um painel de desktop para conectar computadores, despertar o PC gamer pela rede e abrir jogos. A **Visão Geral** mostra o PC gamer no centro do mapa e os computadores cadastrados ao redor. A **Biblioteca** reúne os jogos instalados da Steam, Epic Games e Xbox, com capas, favoritos e atalhos manuais. O aplicativo usa React, TypeScript e Tauri 2/Rust.
+O Sync System é um painel de desktop para conectar computadores, despertar o PC gamer pela rede e abrir jogos. A **Visão Geral** mostra o dispositivo em uso no centro do mapa e os computadores cadastrados ao redor. A **Biblioteca** reúne os jogos instalados da Steam, Epic Games e Xbox, com capas, favoritos e atalhos manuais. O aplicativo usa React, TypeScript e Tauri 2/Rust.
+
+## Instalar ou atualizar no Windows
+
+Baixe o instalador `x64-setup.exe` na [release mais recente do Sync System](https://github.com/vitorBud/sync-system/releases/latest). Execute o arquivo e abra o **Sync System** pelo menu Iniciar. Na primeira abertura, escolha o tipo deste computador na **Visão Geral**. Use **Alterar dispositivo** se quiser trocar depois.
+
+A partir da versão 0.1.1, o Sync confere novas versões ao abrir e a cada 30 minutos enquanto estiver rodando. Você também pode usar **Verificar atualizações** no rodapé. Quando houver uma nova versão, **Atualizar agora** baixa e instala o pacote.
 
 ## Executar
 
@@ -14,17 +20,6 @@ npm run desktop
 Para ver apenas a interface: npm run dev e http://127.0.0.1:1420. A prévia do navegador não executa ações de sistema. Não execute esse servidor junto com npm run desktop, que inicia o frontend automaticamente.
 
 Se o Cargo não for encontrado após instalar Rust, reabra o VS Code para atualizar o PATH.
-
-## Instalar em outro Windows
-
-Abra o instalador `Sync System_0.1.0_x64-setup.exe` e depois procure **Sync System** no menu Iniciar. Para gerar o instalador a partir do código no PC de desenvolvimento, execute:
-
-~~~powershell
-npm ci
-npm run tauri -- build --bundles nsis
-~~~
-
-O instalador fica em `src-tauri/target/release/bundle/nsis/`. Instale o RustDesk nas duas máquinas para testar o acesso remoto. Os tutoriais ficam dentro do Sync em **Tutoriais**.
 
 ## Painel principal
 
@@ -54,9 +49,13 @@ npm run build
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ~~~
 
+## Publicar uma versão
+
+Atualize o número da versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, mantenha os lockfiles atualizados e faça o commit. Envie uma tag que corresponda à versão do app, como `v0.1.2`. O GitHub Actions roda os testes e publica o instalador Windows x64 e o manifesto de atualização. Os valores de assinatura ficam nos segredos `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` do repositório.
+
 ## Limites do protótipo
 
-O instalador de teste para Windows ainda está sem assinatura. O Sync para macOS precisa de validação em um Mac.
+O instalador de Windows tem assinatura do atualizador do Tauri. A assinatura de editor do Windows é separada. O Sync para macOS precisa de validação em um Mac.
 
 ## Tutoriais no aplicativo
 
