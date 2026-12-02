@@ -1,8 +1,9 @@
+import { invoke } from '@tauri-apps/api/core';
 import { useState } from 'react';
 import { native } from '../../platform/window';
 import { openTuyaGuide } from '../lighting/api';
 
-export type GuideTopic = 'ps5' | 'tuya' | 'switch' | 'wol' | 'games';
+export type GuideTopic = 'remote' | 'ps5' | 'tuya' | 'switch' | 'wol' | 'games';
 
 interface GuideDefinition {
   id: GuideTopic;
@@ -17,6 +18,71 @@ interface GuideDefinition {
 }
 
 const guides: GuideDefinition[] = [
+  {
+    id: 'remote',
+    title: 'Conectar meus computadores',
+    subtitle: 'Abra a tela de outro computador e use mouse e teclado pelo Sync',
+    badge: 'Windows e Mac · RustDesk',
+    requirements: [
+      'Os dois computadores precisam estar ligados, conectados à internet e com o RustDesk aberto ou rodando.',
+      'Use o Sync no Windows para iniciar o teste. Um Mac pode receber a conexão pelo RustDesk.',
+    ],
+    steps: [
+      {
+        title: '1. Instale o RustDesk nos dois computadores',
+        detail: 'Use o botão Site do RustDesk neste guia. No Windows, baixe a versão 64 bits, abra e clique em Instalar. No Mac com chip M1, baixe a versão ARM64 e arraste o RustDesk para Aplicativos.',
+      },
+      {
+        title: '2. Pegue o ID do computador que você quer controlar',
+        detail: 'Abra o RustDesk nesse computador e copie o número chamado Seu ID. Se ele também estiver com o Sync aberto, você pode usar Copiar meu ID no cartão Acesso remoto.',
+      },
+      {
+        title: '3. Adicione o computador no Sync',
+        detail: 'Neste computador, vá em Dispositivos → Acesso remoto → Adicionar computador. Escolha um nome, como Meu notebook, cole o ID do outro computador e clique em Salvar computador.',
+      },
+      {
+        title: '4. Conecte e confirme do outro lado',
+        detail: 'Clique em Conectar. Na janela do RustDesk, use a opção de pedir aprovação ou a senha temporária mostrada no computador que você quer controlar. Deixe a pessoa que está nele aceitar o primeiro teste, se o RustDesk pedir.',
+      },
+      {
+        title: '5. Repita no sentido contrário',
+        detail: 'Para controlar este PC pelo notebook, abra o Sync no notebook, adicione o ID deste PC e clique em Conectar. No Mac, você também pode iniciar a conexão digitando o ID do PC diretamente no RustDesk.',
+      },
+    ],
+    tip: 'Para receber conexões no Mac, autorize Gravação da Tela e Acessibilidade nas configurações de Privacidade e Segurança. Se o botão Conectar estiver desativado após instalar, clique em Verificar RustDesk no Sync.',
+    targetTab: 'devices',
+    ctaLabel: 'Ir para Acesso remoto',
+  },
+  {
+    id: 'games',
+    title: 'Adicionar meus jogos',
+    subtitle: 'Encontre os jogos deste PC e reúna seus atalhos na biblioteca',
+    badge: 'Steam · Epic Games · Xbox',
+    requirements: [
+      'Instale os jogos pela loja antes de abrir a Biblioteca. Para jogos fora das lojas, tenha o arquivo do jogo ou um atalho.',
+    ],
+    steps: [
+      {
+        title: '1. Abra a Biblioteca de jogos',
+        detail: 'Expanda o widget para ver a biblioteca. O Sync procura os jogos instalados da Steam, Epic Games e Xbox neste PC. Se acabou de instalar um, clique em Atualizar biblioteca.',
+      },
+      {
+        title: '2. Adicione um jogo que ficou de fora',
+        detail: 'Clique em Adicionar jogo, selecione o arquivo .exe ou o atalho que você usa para jogar, confira o nome e clique em Salvar jogo.',
+      },
+      {
+        title: '3. Adicione uma pasta com vários jogos',
+        detail: 'No final da Biblioteca, abra Pastas e atalhos. Clique em Procurar…, escolha a pasta que contém os jogos ou atalhos e clique em Adicionar pasta.',
+      },
+      {
+        title: '4. Abra seus jogos pelo Sync',
+        detail: 'Clique em Jogar no cartão. Use a estrela para marcar um favorito. O último jogo aberto pelo Sync fica em Jogar de novo.',
+      },
+    ],
+    tip: 'Cada computador mostra os jogos que tem instalados. Para jogar algo instalado no PC gamer a partir do notebook, abra o acesso remoto ao PC e inicie o jogo por lá.',
+    targetTab: 'games',
+    ctaLabel: 'Abrir Biblioteca de jogos',
+  },
   {
     id: 'ps5',
     title: 'PlayStation 5',
@@ -138,58 +204,29 @@ const guides: GuideDefinition[] = [
     targetTab: 'devices',
     ctaLabel: 'Configurar destino WoL',
   },
-  {
-    id: 'games',
-    title: 'Jogos do PC inteiro',
-    subtitle: 'Centralize Steam, Epic, Game Pass, emuladores e jogos avulsos',
-    badge: 'Biblioteca Unificada',
-    requirements: [
-      'Launchers instalados (Steam, Epic Games, Xbox) são detectados automaticamente em todos os discos.',
-    ],
-    steps: [
-      {
-        title: '1. Veja sua biblioteca automática',
-        detail: 'Na aba Jogos, o Sync System varre seus HDs/SSDs atrás de manifestos da Steam, Epic Games e Xbox/Game Pass automaticamente.',
-      },
-      {
-        title: '2. Inclua outras pastas de jogos ou emuladores',
-        detail: 'Clique em "Pastas e atalhos" > "Procurar…" para adicionar pastas como D:\\Jogos, Área de Trabalho ou pastas de emuladores (.exe, .lnk e .url).',
-      },
-      {
-        title: '3. Cadastre jogos avulsos com argumentos',
-        detail: 'Se quiser parâmetros específicos (ex.: -fullscreen), use "Cadastrar jogo manualmente" escolhendo o executável e os argumentos.',
-      },
-      {
-        title: '4. Crie gatilhos por jogo',
-        detail: 'Anote o nome do processo mostrado no cartão do jogo (ex.: eldenring.exe) e crie uma regra em Automações > "Quando um jogo abrir" para ligar o LED ou ativar o Modo Foco.',
-      },
-    ],
-    tip: 'Clique na estrela (☆) em qualquer jogo para fixar seus favoritos no topo da biblioteca.',
-    targetTab: 'games',
-    ctaLabel: 'Abrir Biblioteca de Jogos',
-  },
 ];
 
 export function Guides({
-  initialTopic = 'ps5',
+  initialTopic = 'remote',
   onNavigate,
 }: {
   initialTopic?: GuideTopic;
   onNavigate: (tab: 'devices' | 'games' | 'automations') => void;
 }) {
   const [selected, setSelected] = useState<GuideTopic>(initialTopic);
+  const [linkError, setLinkError] = useState('');
   const current = guides.find(g => g.id === selected) ?? guides[0];
 
   return <div className="guides-layout">
     <div className="guides-nav">
-      <div className="section-heading"><span>GUIAS DE CONEXÃO</span></div>
+      <div className="section-heading"><span>TUTORIAIS</span></div>
       <div className="guides-topics">
         {guides.map(item => (
           <button
             key={item.id}
             type="button"
             className={'guide-topic-btn' + (item.id === current.id ? ' active' : '')}
-            onClick={() => setSelected(item.id)}
+            onClick={() => { setSelected(item.id); setLinkError(''); }}
           >
             <strong>{item.title}</strong>
             <span>{item.badge}</span>
@@ -206,6 +243,12 @@ export function Guides({
           <p>{current.subtitle}</p>
         </div>
         <div className="guide-header-actions">
+          {current.id === 'remote' && native && (
+            <button type="button" className="steam-btn-secondary" onClick={() => {
+              setLinkError('');
+              void invoke('open_rustdesk_guide').catch(error => setLinkError(String(error)));
+            }}>Site do RustDesk ↗</button>
+          )}
           {current.id === 'tuya' && (
             <button type="button" className="steam-btn-secondary" disabled={!native}
               onClick={() => void openTuyaGuide().catch(() => {})}>
@@ -218,6 +261,7 @@ export function Guides({
         </div>
       </header>
 
+      {linkError && <p className="control-feedback" role="alert">{linkError}</p>}
       <section className="steam-box">
         <h3>Pré-requisitos</h3>
         <ul className="guide-req-list">

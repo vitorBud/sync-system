@@ -48,7 +48,7 @@ export function Controls({ onOpenGuide }: { onOpenGuide?: (topic: GuideTopic) =>
     {!native && <p className="control-feedback" role="status">Modo prévia no navegador. Execute <code>npm run desktop</code> para aplicar ações e salvar no Windows.</p>}
     {error && <p className="control-feedback" role="alert">{error}</p>}
     {feedback && <p className="control-feedback" role="status">{feedback}</p>}
-    <RemoteComputers />
+    <RemoteComputers onOpenGuide={onOpenGuide ? () => onOpenGuide('remote') : undefined} />
     {editing && <SettingsEditor settings={activeSettings} busy={busy !== null}
       save={value => controlCenter.saveSettings(value)} close={() => setEditing(false)}/>}
     {!catalog && <p className="control-feedback" role="status">{busy ? 'Verificando este computador e seus aplicativos…' : 'Sem verificação atual. Tente Atualizar.'}</p>}

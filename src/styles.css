@@ -106,17 +106,10 @@ html[data-runtime="native"] #root {
   text-align: left;
 }
 
-.logo-orb {
+.sync-logo {
+  display: block;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
-  background: linear-gradient(145deg, #5d8eff, #345fd4);
-  color: #ffffff;
-  display: grid;
-  place-items: center;
-  font-size: 15px;
-  font-weight: 700;
-  box-shadow: 0 4px 14px #4f86ff55;
   flex-shrink: 0;
 }
 
@@ -905,6 +898,38 @@ h2 {
   padding: 7px 8px;
 }
 
+
+.remote-local {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 10px 0 12px;
+  padding: 10px 12px;
+  border: 1px solid #ffffff12;
+  border-radius: 12px;
+  font-size: 12px;
+}
+
+.remote-local p {
+  margin-top: 3px;
+}
+
+.remote-local code {
+  color: #dce4f4;
+  user-select: text;
+}
+
+.remote-local .device-actions {
+  padding-top: 0;
+  margin-top: 0;
+}
+
+.remote-computer-list li > div:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
 
 .remote-computer-list {
   display: grid;

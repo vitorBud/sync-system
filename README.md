@@ -15,6 +15,17 @@ Para ver apenas a interface: npm run dev e http://127.0.0.1:1420. A prévia do n
 
 Se o Cargo não for encontrado após instalar Rust, reabra o VS Code para atualizar o PATH.
 
+## Instalar em outro Windows
+
+Abra o instalador `Sync System_0.1.0_x64-setup.exe` e depois procure **Sync System** no menu Iniciar. Para gerar o instalador a partir do código no PC de desenvolvimento, execute:
+
+~~~powershell
+npm ci
+npm run tauri -- build --bundles nsis
+~~~
+
+O instalador fica em `src-tauri/target/release/bundle/nsis/`. Instale o RustDesk nas duas máquinas para testar o acesso remoto. Os tutoriais ficam dentro do Sync em **Mais recursos → Tutoriais**.
+
 ## Nesta etapa
 
 A Biblioteca abre ao expandir o widget. A área **Mais recursos** reúne Dispositivos, Automações, Tutoriais e Pessoal.
@@ -65,10 +76,14 @@ O código Tuya já preparado permanece preservado, com [guia de referência](doc
 
 ## Limites do protótipo
 
-O vidro é CSS, sem garantia de desfoque do papel de parede. Ainda não há ancoragem ao desktop, inicialização automática ou always-on-top. Antes de distribuir: definir identificador final, ícones, assinatura e habilitar bundle. O identificador interno original permanece para preservar o armazenamento local.
+O vidro é CSS, sem garantia de desfoque do papel de parede. Ainda não há ancoragem ao desktop, inicialização automática ou always-on-top. O instalador de teste para Windows ainda está sem assinatura. O identificador interno original permanece para preservar o armazenamento local.
+
+## Tutoriais no aplicativo
+
+Abra **Mais recursos → Tutoriais** para ver **Conectar meus computadores** e **Adicionar meus jogos**. Você também encontra os dois atalhos em Dispositivos e na Biblioteca de jogos.
 
 ### Acesso remoto
 
-Em **Mais recursos → Dispositivos → Acesso remoto**, instale o [RustDesk](https://rustdesk.com/docs/en/client/) em cada computador e selecione **Configurar computadores**. Identifique o computador em uso e cadastre os IDs numéricos dos outros destinos. **Conectar** abre a sessão de tela, mouse e teclado no RustDesk, que solicita a autenticação configurada no destino.
+Em **Mais recursos → Dispositivos → Acesso remoto**, instale o [RustDesk](https://rustdesk.com/docs/en/client/) em cada computador que quiser acessar ou usar para conectar. Em cada instalação do Sync, clique em **Adicionar computador** e cadastre o nome e o ID exibido no RustDesk do outro aparelho. O cartão mostra o ID deste computador quando o RustDesk está pronto. **Conectar** abre a sessão de tela, mouse e teclado no RustDesk, que solicita a autenticação configurada no destino.
 
 No MacBook M1, coloque o RustDesk em Aplicativos e autorize Gravação da Tela e Acessibilidade para receber conexões. O [guia do macOS](https://rustdesk.com/docs/en/client/mac/) descreve as permissões.

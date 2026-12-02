@@ -7,6 +7,8 @@ import { Automations } from './features/automations/Automations';
 import { Guides, type GuideTopic } from './features/guides/Guides';
 import { closeWindow, dragWindow, hideWindow, native, resizePanel } from './platform/window';
 
+const syncLogo = new URL('../src-tauri/icons/sync-system.png', import.meta.url).href;
+
 type PanelView = 'devices' | 'games' | 'automations' | 'guides' | 'personal';
 
 const EXPANDED_WIDTH = 980;
@@ -71,7 +73,7 @@ export function App() {
   const [focus, setFocus] = useState(false);
   const [view, setView] = useState<PanelView>('games');
   const [showMore, setShowMore] = useState(false);
-  const [guideTopic, setGuideTopic] = useState<GuideTopic>('ps5');
+  const [guideTopic, setGuideTopic] = useState<GuideTopic>('remote');
   const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState('');
   const toggleRef = useRef<HTMLButtonElement>(null);
@@ -152,6 +154,7 @@ export function App() {
     e.preventDefault();
     const q = searchQuery.trim().toLowerCase();
     if (!q) return;
+    if (/rustdesk|acesso remoto|conectar computadores|sincronizar/.test(q)) { openGuide('remote'); return; }
     if (q.includes('ps5') || q.includes('playstation')) { openGuide('ps5'); return; }
     if (q.includes('led') || q.includes('tuya') || q.includes('smart')) { openGuide('tuya'); return; }
     if (q.includes('switch') || q.includes('sunshine')) { openGuide('switch'); return; }
@@ -191,7 +194,7 @@ export function App() {
         }}>⠿</span>
         <button ref={toggleRef} className="widget-toggle" aria-expanded={expanded} aria-controls="panel"
           onClick={() => void toggle(true)}>
-          <span className="logo-orb">S</span>
+          <img className="sync-logo" src={syncLogo} alt="" draggable={false} />
           <span className="brand">SYNC<small>BIBLIOTECA DE JOGOS</small></span>
           <span className={'status-dot' + (focus ? ' focusing' : '')} />
           <span className="status">{focus ? 'Foco' : 'Pronto'}</span>
@@ -204,7 +207,7 @@ export function App() {
       {/* Ultra-clean Icon Rail */}
       <aside className="icon-rail" aria-label="Navegação principal">
         <button type="button" className="rail-logo" title="Recolher (Esc)" onClick={() => void toggle(false)}>
-          <span className="logo-orb">S</span>
+          <img className="sync-logo" src={syncLogo} alt="" draggable={false} />
         </button>
         <nav className="rail-nav">
           {railItems.filter(item => item.id === 'games').map(renderNavItem)}
@@ -264,7 +267,7 @@ export function App() {
 
         <div className="dash-viewport">
           {view === 'devices' && <Controls onOpenGuide={openGuide} />}
-          {view === 'games' && <Games initialQuery={searchQuery} />}
+          {view === 'games' && <Games initialQuery={searchQuery} onOpenGuide={() => openGuide('games')} />}
           {view === 'automations' && <Automations />}
           {view === 'guides' && <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={tab => setView(tab)} />}
           {view === 'personal' && <div className="controls">

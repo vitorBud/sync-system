@@ -29,8 +29,9 @@
   "bundle": {
     "active": false,
     "icon": [
-      "icons/icon.png",
-      "icons/icon.ico"
+      "icons/sync-system.png",
+      "icons/sync-system.ico",
+      "icons/sync-system.icns"
     ]
   }
 }

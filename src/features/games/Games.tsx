@@ -27,7 +27,7 @@ function nameFromPath(path: string) {
   return (path.split(/[\\/]/).pop() ?? '').replace(/\.(exe|lnk|url)$/i, '');
 }
 
-export function Games({ initialQuery = '' }: { initialQuery?: string }) {
+export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: string; onOpenGuide?: () => void }) {
   const [catalog, setCatalog] = useState<GamesCatalog | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -135,6 +135,7 @@ export function Games({ initialQuery = '' }: { initialQuery?: string }) {
         <p>Seus jogos instalados na Steam, Epic Games e Xbox em um só lugar.</p>
       </div>
       <div className="library-actions">
+        {onOpenGuide && <button type="button" className="soft-btn" onClick={onOpenGuide}>Como adicionar jogos</button>}
         <button type="button" className="soft-btn" disabled={busy} onClick={() => void runAction(async () => {
           setCatalog(await readGamesCatalog());
         })}>Atualizar biblioteca</button>
