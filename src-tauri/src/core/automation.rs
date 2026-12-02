@@ -1,5 +1,5 @@
 use crate::core::settings::SettingsStore;
-use crate::integrations::{apps, games, games::GamesStore, power, ps5, sunshine};
+use crate::integrations::{games, games::GamesStore, power};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -17,20 +17,13 @@ pub enum Trigger {
     Schedule { hour: u8, minute: u8 },
     GameStarted { process_name: String },
     GameStopped { process_name: String },
-    SunshineBusy,
-    SunshineFree,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum AutomationStep {
-    SetLed { on: bool },
-    WakePs5,
-    OpenRemotePlay,
     WakeGamerPc,
-    OpenSunshinePanel,
     LaunchGame { game_id: String },
-    SetFocusMode { enabled: bool },
     Delay { seconds: u16 },
     ShutdownLocalPc,
 }
@@ -76,37 +69,7 @@ impl Default for AutomationConfig {
             launch_on_startup: false,
             poll_interval_secs: 15,
             confirm_destructive: true,
-            rules: vec![
-                AutomationRule {
-                    id: "preset-ps5".into(),
-                    name: "Modo PS5".into(),
-                    enabled: true,
-                    trigger: Trigger::Manual,
-                    steps: vec![
-                        AutomationStep::SetLed { on: true },
-                        AutomationStep::WakePs5,
-                        AutomationStep::Delay { seconds: 3 },
-                        AutomationStep::OpenRemotePlay,
-                    ],
-                },
-                AutomationRule {
-                    id: "preset-focus".into(),
-                    name: "Modo Foco".into(),
-                    enabled: true,
-                    trigger: Trigger::Manual,
-                    steps: vec![
-                        AutomationStep::SetFocusMode { enabled: true },
-                        AutomationStep::SetLed { on: false },
-                    ],
-                },
-                AutomationRule {
-                    id: "preset-switch".into(),
-                    name: "Streaming Switch".into(),
-                    enabled: false,
-                    trigger: Trigger::SunshineBusy,
-                    steps: vec![AutomationStep::SetLed { on: true }],
-                },
-            ],
+            rules: Vec::new(),
         }
     }
 }
@@ -124,7 +87,10 @@ impl AutomationConfig {
                 return Err("Toda automação precisa de ID e nome válidos.".into());
             }
             if rule.steps.is_empty() {
-                return Err(format!("A automação '{}' precisa de ao menos uma ação.", rule.name));
+                return Err(format!(
+                    "A automação '{}' precisa de ao menos uma ação.",
+                    rule.name
+                ));
             }
             match &rule.trigger {
                 Trigger::Schedule { hour, minute } if *hour > 23 || *minute > 59 => {
@@ -150,6 +116,41 @@ impl AutomationConfig {
         }
         Ok(())
     }
+}
+
+fn unknown_type(value: &serde_json::Value, supported: &[&str]) -> bool {
+    value
+        .get("type")
+        .and_then(serde_json::Value::as_str)
+        .is_some_and(|kind| !supported.contains(&kind))
+}
+
+fn read_saved_config(text: &str) -> Result<AutomationConfig, String> {
+    const TRIGGERS: &[&str] = &[
+        "manual",
+        "app_startup",
+        "schedule",
+        "game_started",
+        "game_stopped",
+    ];
+    const ACTIONS: &[&str] = &["wake_gamer_pc", "launch_game", "delay", "shutdown_local_pc"];
+    let invalid = || "Configuração de automações inválida.".to_owned();
+    let mut saved: serde_json::Value = serde_json::from_str(text).map_err(|_| invalid())?;
+    if saved.get("version").and_then(serde_json::Value::as_u64) == Some(1) {
+        if let Some(rules) = saved
+            .get_mut("rules")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            // A partial routine could run different actions after upgrading.
+            rules.retain(|rule| {
+                !unknown_type(&rule["trigger"], TRIGGERS)
+                    && !rule["steps"]
+                        .as_array()
+                        .is_some_and(|steps| steps.iter().any(|step| unknown_type(step, ACTIONS)))
+            });
+        }
+    }
+    serde_json::from_value(saved).map_err(|_| invalid())
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -179,8 +180,7 @@ impl AutomationStore {
     pub fn load(&self) -> Result<AutomationConfig, String> {
         match fs::read_to_string(&self.path) {
             Ok(text) => {
-                let config: AutomationConfig = serde_json::from_str(&text)
-                    .map_err(|_| "Configuração de automações inválida.".to_owned())?;
+                let config = read_saved_config(&text)?;
                 config.validate()?;
                 Ok(config)
             }
@@ -191,10 +191,7 @@ impl AutomationStore {
 
     pub fn save(&self, config: &AutomationConfig) -> Result<(), String> {
         config.validate()?;
-        let parent = self
-            .path
-            .parent()
-            .ok_or("Pasta de automações inválida.")?;
+        let parent = self.path.parent().ok_or("Pasta de automações inválida.")?;
         fs::create_dir_all(parent)
             .map_err(|_| "Não foi possível criar a pasta de automações.".to_owned())?;
         let bytes = serde_json::to_vec_pretty(config)
@@ -244,7 +241,9 @@ fn sync_windows_autostart(enabled: bool) -> Result<(), String> {
             .map_err(|_| "Não foi possível localizar o executável do app.".to_owned())?;
         let cmd_val = format!("\"{}\"", exe.display());
         let out = std::process::Command::new("reg")
-            .args(["add", key, "/v", value_name, "/t", "REG_SZ", "/d", &cmd_val, "/f"])
+            .args([
+                "add", key, "/v", value_name, "/t", "REG_SZ", "/d", &cmd_val, "/f",
+            ])
             .creation_flags(0x08000000)
             .output()
             .map_err(|_| "Falha ao configurar inicialização no Windows.".to_owned())?;
@@ -274,34 +273,6 @@ fn execute_step(
     let games_store = app.state::<GamesStore>();
 
     match step {
-        AutomationStep::SetLed { on } => {
-            #[cfg(feature = "lighting-tuya")]
-            {
-                let status = crate::tuya::set_power_blocking(*on)?;
-                Ok(if status.on == Some(*on) {
-                    format!("LED {}", if *on { "ligado" } else { "desligado" })
-                } else {
-                    format!("LED acionado ({})", if *on { "ligar" } else { "desligar" })
-                })
-            }
-            #[cfg(not(feature = "lighting-tuya"))]
-            {
-                let _ = on;
-                Err("Módulo LED Tuya desativado nesta compilação.".into())
-            }
-        }
-        AutomationStep::WakePs5 => {
-            let settings = settings_store.load()?;
-            let target = settings
-                .ps5_target
-                .ok_or("PS5 não configurado em Dispositivos.")?;
-            ps5::wake(&target.ip)?;
-            Ok("Sinal enviado ao PS5".into())
-        }
-        AutomationStep::OpenRemotePlay => {
-            apps::launch_remote_play()?;
-            Ok("Remote Play aberto".into())
-        }
         AutomationStep::WakeGamerPc => {
             let settings = settings_store.load()?;
             let target = settings
@@ -310,20 +281,8 @@ fn execute_step(
             power::wake(&target.mac, &target.broadcast)?;
             Ok("Wake-on-LAN enviado".into())
         }
-        AutomationStep::OpenSunshinePanel => {
-            let settings = settings_store.load()?;
-            sunshine::open_panel(app, settings.sunshine_port)?;
-            Ok("Painel Sunshine aberto".into())
-        }
         AutomationStep::LaunchGame { game_id } => {
             games::launch_game_by_id(app, &games_store, game_id)
-        }
-        AutomationStep::SetFocusMode { enabled } => {
-            let _ = app.emit("automation:focus", *enabled);
-            Ok(format!(
-                "Modo foco {}",
-                if *enabled { "ativado" } else { "desativado" }
-            ))
         }
         AutomationStep::Delay { seconds } => {
             std::thread::sleep(Duration::from_secs((*seconds).min(300) as u64));
@@ -345,15 +304,15 @@ pub fn run_rule_blocking(
     trigger_label: &str,
     allow_destructive: bool,
 ) -> AutomationLogEntry {
-    let mut notes = Vec::new();
+    let mut messages = Vec::new();
     let mut ok = true;
 
     for step in &rule.steps {
         match execute_step(app, step, allow_destructive) {
-            Ok(msg) => notes.push(msg),
+            Ok(msg) => messages.push(msg),
             Err(err) => {
                 ok = false;
-                notes.push(format!("Erro: {err}"));
+                messages.push(format!("Erro: {err}"));
                 break;
             }
         }
@@ -368,7 +327,7 @@ pub fn run_rule_blocking(
         rule_name: rule.name.clone(),
         trigger_label: trigger_label.to_owned(),
         success: ok,
-        summary: notes.join(" · "),
+        summary: messages.join(" · "),
     };
     app.state::<AutomationStore>().push_log(entry.clone());
     let _ = app.emit("automation:log", &entry);
@@ -430,7 +389,6 @@ pub fn start_automation_loop(app: AppHandle) {
         }
 
         let mut prev_processes: Option<HashSet<String>> = None;
-        let mut prev_sunshine_busy: Option<bool> = None;
         let mut last_schedule_key: HashMap<String, String> = HashMap::new();
 
         loop {
@@ -458,9 +416,6 @@ pub fn start_automation_loop(app: AppHandle) {
                         r.trigger,
                         Trigger::GameStarted { .. } | Trigger::GameStopped { .. }
                     )
-            });
-            let needs_sunshine = cfg.rules.iter().any(|r| {
-                r.enabled && matches!(r.trigger, Trigger::SunshineBusy | Trigger::SunshineFree)
             });
             let needs_schedule = cfg
                 .rules
@@ -493,39 +448,6 @@ pub fn start_automation_loop(app: AppHandle) {
                 prev_processes = Some(current);
             } else {
                 prev_processes = None;
-            }
-
-            if needs_sunshine {
-                let port = app
-                    .state::<SettingsStore>()
-                    .load()
-                    .map(|s| s.sunshine_port)
-                    .unwrap_or(47989);
-                let busy = sunshine::probe_busy(port);
-                if let (Some(was), Some(now)) = (prev_sunshine_busy, busy) {
-                    if !was && now {
-                        for rule in cfg
-                            .rules
-                            .iter()
-                            .filter(|r| r.enabled && r.trigger == Trigger::SunshineBusy)
-                        {
-                            to_run.push((rule.clone(), "Sunshine conectado"));
-                        }
-                    } else if was && !now {
-                        for rule in cfg
-                            .rules
-                            .iter()
-                            .filter(|r| r.enabled && r.trigger == Trigger::SunshineFree)
-                        {
-                            to_run.push((rule.clone(), "Sunshine livre"));
-                        }
-                    }
-                }
-                if busy.is_some() {
-                    prev_sunshine_busy = busy;
-                }
-            } else {
-                prev_sunshine_busy = None;
             }
 
             if needs_schedule {
@@ -627,9 +549,30 @@ mod tests {
                 hour: 25,
                 minute: 0,
             },
-            steps: vec![AutomationStep::SetLed { on: true }],
+            steps: vec![AutomationStep::WakeGamerPc],
         });
         assert!(cfg.validate().is_err());
+    }
+
+    #[test]
+    fn keeps_complete_rules_and_drops_rules_with_retired_types() {
+        let config = read_saved_config(
+            r#"{
+            "version":1, "enabled":true,
+            "rules":[
+                {"id":"old","name":"Antiga","enabled":true,"trigger":{"type":"manual"},
+                 "steps":[{"type":"retired_action"},{"type":"shutdown_local_pc"}]},
+                {"id":"old-trigger","name":"Gatilho antigo","enabled":true,
+                 "trigger":{"type":"retired_trigger"},"steps":[{"type":"wake_gamer_pc"}]},
+                {"id":"valid","name":"Acordar PC","enabled":true,"trigger":{"type":"manual"},
+                 "steps":[{"type":"wake_gamer_pc"}]}
+            ]
+        }"#,
+        )
+        .unwrap();
+        config.validate().unwrap();
+        assert_eq!(config.rules.len(), 1);
+        assert_eq!(config.rules[0].id, "valid");
     }
 
     #[test]
@@ -637,9 +580,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = AutomationStore::new(dir.path().join("automations.json"));
         let loaded = store.load().unwrap();
-        assert_eq!(loaded.rules.len(), 3);
+        assert!(loaded.rules.is_empty());
         store.save(&loaded).unwrap();
         let reloaded = store.load().unwrap();
-        assert_eq!(reloaded.rules[0].name, "Modo PS5");
+        assert!(reloaded.rules.is_empty());
     }
 }

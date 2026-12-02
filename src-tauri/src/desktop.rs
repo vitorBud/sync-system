@@ -15,9 +15,9 @@ pub fn show(app: &AppHandle) -> tauri::Result<()> {
 
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let show_item = MenuItem::with_id(app, "show", "Mostrar Sync System", true, None::<&str>)?;
-    let hide_item = MenuItem::with_id(app, "hide", "Ocultar widget", true, None::<&str>)?;
+    let minimize_item = MenuItem::with_id(app, "minimize", "Minimizar", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show_item, &hide_item, &quit_item])?;
+    let menu = Menu::with_items(app, &[&show_item, &minimize_item, &quit_item])?;
     let icon = app
         .default_window_icon()
         .ok_or("Ícone do aplicativo indisponível")?
@@ -31,7 +31,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .on_menu_event(|app, event| {
             let result = match event.id.as_ref() {
                 "show" => show(app),
-                "hide" => app.get_webview_window("main").map_or(Ok(()), |w| w.hide()),
+                "minimize" => app.get_webview_window("main").map_or(Ok(()), |w| w.minimize()),
                 "quit" => {
                     app.exit(0);
                     Ok(())
@@ -50,20 +50,20 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             } = event
             {
                 if let Err(error) = show(tray.app_handle()) {
-                    eprintln!("Falha ao mostrar o widget: {error}");
+                    eprintln!("Falha ao restaurar a janela: {error}");
                 }
             }
         })
         .build(app)?;
 
-    // Start visible even if the app was hidden when the position was saved.
+    // Restore the panel when starting the app.
     show(app.handle())?;
     Ok(())
 }
 
 #[tauri::command]
-pub fn hide_widget(window: tauri::WebviewWindow) -> Result<(), String> {
-    window.hide().map_err(|e| e.to_string())
+pub fn minimize_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    window.minimize().map_err(|e| e.to_string())
 }
 
 #[tauri::command]

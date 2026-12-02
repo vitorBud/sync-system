@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { ControlCenter } from './controlCenter.ts';
 import type { Catalog, ControlTransport, Settings } from './devices.ts';
 
-const settings: Settings = { version: 1, wakeTarget: null, sunshinePort: 47989 };
+const settings: Settings = { version: 1, wakeTarget: null };
 const catalog: Catalog = {
   checkedAt: 1700000000000,
   devices: [{ id: 'local_pc', name: 'Test PC', status: 'Online', detail: 'test',
@@ -55,10 +55,10 @@ test('concurrent refreshes share the operation lock', async () => {
   assert.equal(center.getSnapshot().busy, null);
 });
 test('a rejected settings save preserves the accepted settings', async () => {
-  const center = new ControlCenter(transport({ saveSettings: async () => { throw new Error('invalid port'); } }));
+  const center = new ControlCenter(transport({ saveSettings: async () => { throw new Error('invalid MAC'); } }));
   await center.refresh();
-  assert.equal(await center.saveSettings({ ...settings, sunshinePort: 0 }), false);
-  assert.equal(center.getSnapshot().settings?.sunshinePort, 47989);
+  assert.equal(await center.saveSettings({ ...settings, wakeTarget: { mac: 'invalid', broadcast: '192.168.1.255' } }), false);
+  assert.equal(center.getSnapshot().settings?.wakeTarget, null);
 });
 test('dispatch failure is not reported as successful execution', async () => {
   const center = new ControlCenter(transport({ execute: async () => { throw new Error('denied'); } }));
@@ -67,33 +67,33 @@ test('dispatch failure is not reported as successful execution', async () => {
   assert.equal(center.getSnapshot().feedback, '');
   assert.equal(center.getSnapshot().error, 'denied');
 });
-test('ps5 wake_ps5 action is blocked when capability is disabled', async () => {
+test('wake action is blocked when capability is disabled', async () => {
   let calls = 0;
   const center = new ControlCenter(transport({
     readCatalog: async () => ({
       checkedAt: 1700000000000,
       devices: [{
-        id: 'ps5',
-        name: 'PlayStation 5',
+        id: 'gamer_wake',
+        name: 'PC gamer',
         status: 'A configurar',
         detail: 'missing',
-        capabilities: [{ actionId: 'wake_ps5', enabled: false, reason: 'Configure IP', confirmationRequired: false }],
+        capabilities: [{ actionId: 'wake', enabled: false, reason: 'Configure o destino', confirmationRequired: false }],
       }],
     }),
     execute: async () => { calls++; return { message: 'ok' }; },
   }));
   await center.refresh();
-  assert.equal(await center.execute({ deviceId: 'ps5', actionId: 'wake_ps5' }), false);
+  assert.equal(await center.execute({ deviceId: 'gamer_wake', actionId: 'wake' }), false);
   assert.equal(calls, 0);
-  assert.equal(center.getSnapshot().error, 'Configure IP');
+  assert.equal(center.getSnapshot().error, 'Configure o destino');
 });
 test('catalog failure still loads settings independently', async () => {
   const center = new ControlCenter(transport({
     readCatalog: async () => { throw new Error('catalog failed'); },
-    readSettings: async () => ({ version: 1, wakeTarget: null, sunshinePort: 48000, ps5Target: null }),
+    readSettings: async () => ({ version: 1, wakeTarget: { mac: '02:11:22:33:44:55', broadcast: '192.168.1.255' } }),
   }));
   await center.refresh();
   assert.equal(center.getSnapshot().catalog, null);
-  assert.equal(center.getSnapshot().settings?.sunshinePort, 48000);
+  assert.equal(center.getSnapshot().settings?.wakeTarget?.mac, '02:11:22:33:44:55');
   assert.equal(center.getSnapshot().error, 'catalog failed');
 });

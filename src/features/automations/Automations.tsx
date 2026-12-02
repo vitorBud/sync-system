@@ -13,23 +13,16 @@ function describeTrigger(t: Trigger): string {
     case 'schedule': return `Todo dia às ${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
     case 'game_started': return `Ao abrir ${t.process_name}`;
     case 'game_stopped': return `Ao fechar ${t.process_name}`;
-    case 'sunshine_busy': return 'Quando Switch/Sunshine conectar';
-    case 'sunshine_free': return 'Quando Switch/Sunshine encerrar';
   }
 }
 
 function describeStep(s: AutomationStep, games: GameEntry[]): string {
   switch (s.type) {
-    case 'set_led': return s.on ? 'Ligar LED' : 'Desligar LED';
-    case 'wake_ps5': return 'Ligar PS5';
-    case 'open_remote_play': return 'Abrir Remote Play';
     case 'wake_gamer_pc': return 'Acordar PC gamer';
-    case 'open_sunshine_panel': return 'Abrir Sunshine';
     case 'launch_game': {
       const found = games.find(g => g.id === s.game_id);
       return `Abrir ${found ? found.name : s.game_id}`;
     }
-    case 'set_focus_mode': return s.enabled ? 'Ativar Foco' : 'Desativar Foco';
     case 'delay': return `Esperar ${s.seconds}s`;
     case 'shutdown_local_pc': return 'Desligar este PC';
   }
@@ -41,7 +34,7 @@ function emptyRule(): AutomationRule {
     name: '',
     enabled: true,
     trigger: { type: 'manual' },
-    steps: [{ type: 'set_led', on: true }],
+    steps: [],
   };
 }
 
@@ -50,7 +43,7 @@ export function Automations() {
   const [logs, setLogs] = useState<AutomationLogEntry[]>([]);
   const [games, setGames] = useState<GameEntry[]>([]);
   const [editing, setEditing] = useState<AutomationRule | null>(null);
-  const [newStepType, setNewStepType] = useState<AutomationStep['type']>('set_led');
+  const [newStepType, setNewStepType] = useState<AutomationStep['type']>('wake_gamer_pc');
   const [newStepGameId, setNewStepGameId] = useState('');
   const [newStepDelay, setNewStepDelay] = useState(3);
   const [busy, setBusy] = useState(false);
@@ -130,16 +123,11 @@ export function Automations() {
     if (!editing) return;
     let step: AutomationStep;
     switch (newStepType) {
-      case 'set_led': step = { type: 'set_led', on: true }; break;
-      case 'wake_ps5': step = { type: 'wake_ps5' }; break;
-      case 'open_remote_play': step = { type: 'open_remote_play' }; break;
       case 'wake_gamer_pc': step = { type: 'wake_gamer_pc' }; break;
-      case 'open_sunshine_panel': step = { type: 'open_sunshine_panel' }; break;
       case 'launch_game':
         if (!newStepGameId) return;
         step = { type: 'launch_game', game_id: newStepGameId };
         break;
-      case 'set_focus_mode': step = { type: 'set_focus_mode', enabled: true }; break;
       case 'delay': step = { type: 'delay', seconds: Math.max(1, Math.min(300, newStepDelay)) }; break;
       case 'shutdown_local_pc': step = { type: 'shutdown_local_pc' }; break;
     }
@@ -171,7 +159,7 @@ export function Automations() {
       <div className="setting-row">
         <div>
           <h2>Motor de automação</h2>
-          <p>{config.enabled ? 'Regras por horário, jogos e Sunshine ativas.' : 'Apenas execuções manuais.'}</p>
+          <p>{config.enabled ? 'Regras por horário, jogos e inicialização ativas.' : 'Apenas execuções manuais.'}</p>
         </div>
         <button className="switch" role="switch" aria-checked={config.enabled} aria-label="Ativar automações" disabled={!native || busy}
           onClick={() => void persist({ ...config, enabled: !config.enabled }, !config.enabled ? 'Automações ativadas.' : 'Automações pausadas.')}>
@@ -212,7 +200,7 @@ export function Automations() {
     {editing && <section className="card device-card">
       <h2>{config?.rules.some(r => r.id === editing.id) ? 'Editar automação' : 'Nova automação'}</h2>
       <form className="device-settings" onSubmit={saveEditedRule}>
-        <label>Nome da rotina<input required disabled={busy} value={editing.name} placeholder="Ex: Modo Jogar PS5"
+        <label>Nome da rotina<input required disabled={busy} value={editing.name} placeholder="Ex.: Acordar PC pela manhã"
           onChange={e => setEditing({ ...editing, name: e.target.value })} /></label>
 
         <label>Gatilho (quando disparar)
@@ -223,16 +211,12 @@ export function Automations() {
             else if (type === 'schedule') setEditing({ ...editing, trigger: { type, hour: 22, minute: 0 } });
             else if (type === 'game_started') setEditing({ ...editing, trigger: { type, process_name: games.find(g => g.processName)?.processName ?? '' } });
             else if (type === 'game_stopped') setEditing({ ...editing, trigger: { type, process_name: games.find(g => g.processName)?.processName ?? '' } });
-            else if (type === 'sunshine_busy') setEditing({ ...editing, trigger: { type } });
-            else setEditing({ ...editing, trigger: { type: 'sunshine_free' } });
           }}>
             <option value="manual">Manual (botão 1-clique)</option>
             <option value="app_startup">Ao iniciar o Sync System</option>
             <option value="schedule">Horário diário</option>
             <option value="game_started">Quando um jogo abrir</option>
             <option value="game_stopped">Quando um jogo fechar</option>
-            <option value="sunshine_busy">Quando Switch/Sunshine conectar</option>
-            <option value="sunshine_free">Quando Switch/Sunshine desconectar</option>
           </select>
         </label>
 
@@ -255,30 +239,13 @@ export function Automations() {
           {editing.steps.map((step, idx) => (
             <div key={idx} className="step-item">
               <span>{idx + 1}. {describeStep(step, games)}</span>
-              {step.type === 'set_led' && (
-                <button type="button" onClick={() => {
-                  const steps = editing.steps.map((s, i) => (i === idx && s.type === 'set_led' ? { ...s, on: !s.on } : s));
-                  setEditing({ ...editing, steps });
-                }}>{step.on ? 'Ligar' : 'Desligar'}</button>
-              )}
-              {step.type === 'set_focus_mode' && (
-                <button type="button" onClick={() => {
-                  const steps = editing.steps.map((s, i) => (i === idx && s.type === 'set_focus_mode' ? { ...s, enabled: !s.enabled } : s));
-                  setEditing({ ...editing, steps });
-                }}>{step.enabled ? 'Ativar' : 'Desativar'}</button>
-              )}
               <button type="button" onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, i) => i !== idx) })}>×</button>
             </div>
           ))}
           <div className="inline-input">
             <select value={newStepType} onChange={e => setNewStepType(e.target.value as AutomationStep['type'])}>
-              <option value="set_led">Controlar LED (Tuya)</option>
-              <option value="wake_ps5">Ligar PS5</option>
-              <option value="open_remote_play">Abrir PS Remote Play</option>
               <option value="wake_gamer_pc">Acordar PC gamer</option>
-              <option value="open_sunshine_panel">Abrir Sunshine</option>
               <option value="launch_game">Abrir jogo do PC</option>
-              <option value="set_focus_mode">Alterar Modo Foco</option>
               <option value="delay">Pausa (segundos)</option>
               <option value="shutdown_local_pc">Desligar este PC</option>
             </select>

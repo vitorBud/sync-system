@@ -14,8 +14,8 @@
       {
         "label": "main",
         "title": "Sync System",
-        "width": 384,
-        "height": 80,
+        "width": 980,
+        "height": 660,
         "resizable": false,
         "decorations": false,
         "transparent": true,

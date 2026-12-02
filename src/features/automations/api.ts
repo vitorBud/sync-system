@@ -6,18 +6,11 @@ export type Trigger =
   | { type: 'app_startup' }
   | { type: 'schedule'; hour: number; minute: number }
   | { type: 'game_started'; process_name: string }
-  | { type: 'game_stopped'; process_name: string }
-  | { type: 'sunshine_busy' }
-  | { type: 'sunshine_free' };
+  | { type: 'game_stopped'; process_name: string };
 
 export type AutomationStep =
-  | { type: 'set_led'; on: boolean }
-  | { type: 'wake_ps5' }
-  | { type: 'open_remote_play' }
   | { type: 'wake_gamer_pc' }
-  | { type: 'open_sunshine_panel' }
   | { type: 'launch_game'; game_id: string }
-  | { type: 'set_focus_mode'; enabled: boolean }
   | { type: 'delay'; seconds: number }
   | { type: 'shutdown_local_pc' };
 

@@ -8,22 +8,11 @@ pub struct WakeTarget {
     pub broadcast: String,
 }
 
-#[derive(Clone, Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Ps5Target {
-    pub ip: String,
-    #[serde(default)]
-    pub name: Option<String>,
-}
-
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub version: u8,
     pub wake_target: Option<WakeTarget>,
-    pub sunshine_port: u16,
-    #[serde(default)]
-    pub ps5_target: Option<Ps5Target>,
 }
 
 impl Default for Settings {
@@ -31,8 +20,6 @@ impl Default for Settings {
         Self {
             version: 1,
             wake_target: None,
-            sunshine_port: 47989,
-            ps5_target: None,
         }
     }
 }
@@ -42,14 +29,8 @@ impl Settings {
         if self.version != 1 {
             return Err("Versão de configuração não suportada.".into());
         }
-        if !(1024..=65534).contains(&self.sunshine_port) {
-            return Err("A porta do Sunshine deve estar entre 1024 e 65534.".into());
-        }
         if let Some(target) = &self.wake_target {
             crate::integrations::power::validate_wake(&target.mac, &target.broadcast)?;
-        }
-        if let Some(ps5) = &self.ps5_target {
-            crate::integrations::ps5::validate_ps5_ip(&ps5.ip)?;
         }
         Ok(())
     }
@@ -109,7 +90,6 @@ mod tests {
         let store = SettingsStore::new(dir.path().join("controls.json"));
         let settings = store.load().unwrap();
         assert!(settings.wake_target.is_none());
-        assert_eq!(settings.sunshine_port, 47989);
     }
 
     #[test]
@@ -117,15 +97,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let store = SettingsStore::new(dir.path().join("controls.json"));
         let mut settings = Settings::default();
-        settings.sunshine_port = 48000;
+        settings.wake_target = Some(WakeTarget {
+            mac: "02:11:22:33:44:55".into(),
+            broadcast: "192.168.1.255".into(),
+        });
         store.save(&settings).unwrap();
         let mut invalid = settings.clone();
-        invalid.sunshine_port = 65535;
+        invalid.wake_target.as_mut().unwrap().mac = "invalid".into();
         assert!(store.save(&invalid).is_err());
-        assert_eq!(store.load().unwrap().sunshine_port, 48000);
-        settings.sunshine_port = 47989;
-        store.save(&settings).unwrap();
-        assert_eq!(store.load().unwrap().sunshine_port, 47989);
+        assert_eq!(
+            store.load().unwrap().wake_target.unwrap().mac,
+            "02:11:22:33:44:55"
+        );
     }
 
     #[test]

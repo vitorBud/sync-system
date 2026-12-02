@@ -3,25 +3,26 @@ import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { native } from '../../platform/window';
 
-type Computer = { id: string; name: string };
-type RemoteState = {
-  settings: { computers: Computer[] };
-  clientInstalled: boolean;
-  localId: string | null;
-};
-type Draft = { originalId: string | null; computer: Computer };
+import { connectRemoteComputer, readRemoteComputers, type RemoteComputer, type RemoteState } from './api';
 
-export function RemoteComputers({ onOpenGuide }: { onOpenGuide?: () => void }) {
+type Draft = { originalId: string | null; computer: RemoteComputer };
+
+export function RemoteComputers({ onOpenGuide, startAdding = false }: {
+  onOpenGuide?: () => void;
+  startAdding?: boolean;
+}) {
   const heading = useId();
   const [state, setState] = useState<RemoteState | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(() =>
+    native && startAdding ? { originalId: null, computer: { name: '', id: '' } } : null,
+  );
   const [busy, setBusy] = useState<string | null>(native ? 'refresh' : null);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
 
   useEffect(() => {
     if (!native) return;
     let mounted = true;
-    invoke<RemoteState>('remote_computers')
+    readRemoteComputers()
       .then(value => { if (mounted) setState(value); })
       .catch(error => { if (mounted) setFeedback({ text: String(error), error: true }); })
       .finally(() => { if (mounted) setBusy(null); });
@@ -40,7 +41,7 @@ export function RemoteComputers({ onOpenGuide }: { onOpenGuide?: () => void }) {
     }
   }
 
-  async function saveComputers(computers: Computer[], message: string) {
+  async function saveComputers(computers: RemoteComputer[], message: string) {
     const settings = { computers };
     await invoke('save_remote_computers', { settings });
     setState(current => current && { ...current, settings });
@@ -67,7 +68,7 @@ export function RemoteComputers({ onOpenGuide }: { onOpenGuide?: () => void }) {
     });
   }
 
-  function edit(computer?: Computer) {
+  function edit(computer?: RemoteComputer) {
     setFeedback(null);
     setDraft({
       originalId: computer?.id ?? null,
@@ -75,9 +76,9 @@ export function RemoteComputers({ onOpenGuide }: { onOpenGuide?: () => void }) {
     });
   }
 
-  function connect(computer: Computer) {
+  function connect(computer: RemoteComputer) {
     void run(computer.id, async () => {
-      await invoke('connect_remote_computer', { id: computer.id });
+      await connectRemoteComputer(computer.id);
       setFeedback({ text: 'Continue a conexão na janela do RustDesk.' });
     });
   }
@@ -145,7 +146,7 @@ export function RemoteComputers({ onOpenGuide }: { onOpenGuide?: () => void }) {
         </label>
       </div>
       <div className="device-actions">
-        <button type="submit" className="primary-action" disabled={Boolean(busy)}>
+        <button type="submit" className="primary-action" disabled={Boolean(busy || !state)}>
           {busy === 'save' ? 'Salvando…' : 'Salvar computador'}
         </button>
         <button type="button" disabled={Boolean(busy)} onClick={() => { setDraft(null); setFeedback(null); }}>
@@ -163,7 +164,7 @@ export function RemoteComputers({ onOpenGuide }: { onOpenGuide?: () => void }) {
         {!state?.clientInstalled && <button type="button" disabled={Boolean(busy)}
           onClick={() => void run('guide', () => invoke('open_rustdesk_guide'))}>Instalar RustDesk</button>}
         {(!state?.clientInstalled || !state.localId) && <button type="button" disabled={Boolean(busy)}
-          onClick={() => void run('refresh', async () => setState(await invoke<RemoteState>('remote_computers')))}>
+          onClick={() => void run('refresh', async () => setState(await readRemoteComputers()))}>
           {busy === 'refresh' ? 'Verificando…' : 'Verificar RustDesk'}
         </button>}
       </>}
