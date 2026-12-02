@@ -513,12 +513,6 @@ html[data-runtime="browser"] .shell {
   color: #ffffff;
 }
 
-.devices-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
 .card,
 .steam-box {
   border: 1px solid #ffffff12;
@@ -573,12 +567,6 @@ h2 {
   padding: 4px 9px;
 }
 
-.device-badge.available {
-  color: #82e3be;
-  background: #4fd1a518;
-  border-color: #4fd1a544;
-}
-
 .device-actions {
   display: flex;
   flex-wrap: wrap;
@@ -631,74 +619,148 @@ h2 {
 }
 
 
-.remote-local {
+.devices-view {
+  gap: 18px;
+}
+
+.device-local-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  min-height: 158px;
+  padding: 18px clamp(16px, 3vw, 24px);
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 16% 35%, #34548c48, transparent 62%),
+    linear-gradient(145deg, #ffffff0a, #ffffff03);
+}
+
+.device-local-identity {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.device-emblem {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 48px;
+  aspect-ratio: 1;
+  border: 1px solid #719bff44;
+  border-radius: 14px;
+  color: #a9c8ff;
+  background: linear-gradient(145deg, #314a76, #202e49);
+}
+
+.device-emblem svg {
+  width: 29px;
+  height: 29px;
+}
+
+.device-local-identity .device-emblem {
+  width: clamp(54px, 9vw, 80px);
+  border-radius: 18px;
+}
+
+.device-local-identity .device-emblem svg {
+  width: 62%;
+  height: 62%;
+}
+
+.device-local-title {
+  overflow-wrap: anywhere;
+}
+
+.device-local-title > span {
+  color: #abc0e0;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.device-local-title .hero-title {
+  margin: 3px 0 4px;
+  font-size: clamp(21px, 3.2vw, 30px);
+}
+
+.device-rustdesk {
+  display: grid;
+  gap: 5px;
+  align-content: center;
+  padding: 14px;
+  border: 1px solid #ffffff12;
+  border-radius: 14px;
+  background: #ffffff06;
+}
+
+.device-rustdesk code,
+.remote-device-card code {
+  color: #dce4f4;
+  user-select: text;
+}
+
+.device-rustdesk .device-actions:empty {
+  display: none;
+}
+
+.remote-computers {
+  display: grid;
+  gap: 12px;
+}
+
+.device-list-header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  margin: 10px 0 12px;
-  padding: 10px 12px;
-  border: 1px solid #ffffff12;
-  border-radius: 12px;
-  font-size: 12px;
 }
 
-.remote-local p {
-  margin-top: 3px;
-}
-
-.remote-local code {
-  color: #dce4f4;
-  user-select: text;
-}
-
-.remote-local .device-actions {
-  padding-top: 0;
-  margin-top: 0;
-}
-
-.remote-computer-list li > div:first-child {
-  min-width: 0;
-  overflow-wrap: anywhere;
+.device-list-header h2 {
+  font-size: 17px;
 }
 
 .remote-computer-list {
   display: grid;
-  gap: 2px;
-  margin: 10px 0 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.remote-computer-list li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid #ffffff12;
-  font-size: 12px;
+.remote-device-card {
+  min-width: 0;
+  padding: 14px;
+  background:
+    radial-gradient(ellipse at top left, #34548c29, transparent 80%),
+    linear-gradient(145deg, #ffffff0a, #ffffff03);
 }
 
-.remote-computer-list strong,
-.remote-computer-list small {
-  display: block;
+.remote-device-card .device-emblem {
+  width: 42px;
 }
 
-.remote-computer-list small {
-  margin-top: 3px;
-  color: #9aa6be;
+.remote-device-card h3,
+.remote-empty h3 {
+  margin: 10px 0 4px;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.remote-computer-list .device-actions,
+.remote-empty h3 {
+  margin-top: 0;
+}
+
 .remote-computer-settings .device-actions {
   padding-top: 0;
   margin-top: 0;
 }
 
-.remote-computer-settings {
-  margin-bottom: 0;
+.remote-computers .remote-computer-settings {
+  margin: 0;
 }
 
 .remote-computer-inputs {
@@ -708,7 +770,7 @@ h2 {
 }
 
 .remote-computers .control-feedback {
-  margin-top: 12px;
+  margin: 0;
 }
 
 /* Forms */
@@ -1354,9 +1416,12 @@ h2 {
 @media (max-width: 820px) {
   .hero-panel,
   .bento-row,
-  .devices-grid,
   .guides-layout {
     grid-template-columns: 1fr;
+  }
+
+  .remote-computer-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1430,6 +1495,11 @@ h2 {
 
   .hero-panel {
     padding: 16px;
+  }
+
+  .device-local-panel,
+  .remote-computer-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

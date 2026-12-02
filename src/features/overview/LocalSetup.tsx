@@ -24,18 +24,22 @@ export function saveLocalSetup(setup: Setup) {
   }
 }
 
-export function SetupIcon({ setup }: { setup: Setup }) {
+export function SetupIcon({ setup }: { setup?: Setup }) {
   return <svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="1.6"
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {setup.id === 'windows-desktop' && <>
+    {!setup && <>
+      <rect x="4" y="6" width="24" height="16" rx="2" />
+      <path d="M16 22v5m-5 0h10" />
+    </>}
+    {setup?.id === 'windows-desktop' && <>
       <rect x="3" y="6" width="18" height="13" rx="2" />
       <path d="M12 19v5m-5 0h10m7-16h5v16h-5zm2 4h1m-1 4h1" />
     </>}
-    {setup.id === 'windows-notebook' && <>
+    {setup?.id === 'windows-notebook' && <>
       <rect x="6" y="6" width="20" height="15" rx="2" />
       <path d="M6 21 3 25h26l-3-4m-13 2h6" />
     </>}
-    {setup.id === 'mac' && <>
+    {setup?.id === 'mac' && <>
       <rect x="4" y="5" width="24" height="17" rx="2" />
       <path d="M4 18h24m-12 4v5m-5 0h10" />
       <circle cx="16" cy="20" r=".4" />

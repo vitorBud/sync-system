@@ -3745,7 +3745,7 @@ dependencies = [
 
 [[package]]
 name = "sync-system"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "base64 0.22.1",
  "quick-xml 0.38.4",
