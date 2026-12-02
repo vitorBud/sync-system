@@ -22,15 +22,29 @@ export class ControlCenter {
     this.listeners.forEach(listener => listener());
   }
   private async readSnapshot() {
-    try {
-      const [catalog, settings] = await Promise.all([
-        this.transport.readCatalog(), this.transport.readSettings(),
-      ]);
-      this.update({ catalog, settings, error: '' });
-    } catch (error) {
+    const [catalogResult, settingsResult] = await Promise.allSettled([
+      this.transport.readCatalog(),
+      this.transport.readSettings(),
+    ]);
+    const errors: string[] = [];
+    const patch: Partial<ControlState> = {};
+
+    if (catalogResult.status === 'fulfilled') {
+      patch.catalog = catalogResult.value;
+    } else {
       // A failed check must not leave an old online indicator looking current.
-      this.update({ catalog: null, error: String(error instanceof Error ? error.message : error) });
+      patch.catalog = null;
+      errors.push(String(catalogResult.reason instanceof Error ? catalogResult.reason.message : catalogResult.reason));
     }
+
+    if (settingsResult.status === 'fulfilled') {
+      patch.settings = settingsResult.value;
+    } else {
+      errors.push(String(settingsResult.reason instanceof Error ? settingsResult.reason.message : settingsResult.reason));
+    }
+
+    patch.error = errors.join(' ');
+    this.update(patch);
   }
   clearMessages() { this.update({ error: '', feedback: '' }); }
   async refresh() {

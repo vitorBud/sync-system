@@ -8,7 +8,7 @@ import {
 function emptyDraft(): TuyaConfig {
   return { region: '', clientId: '', clientSecret: '', deviceId: '', relayCode: '' };
 }
-export function LightCard() {
+export function LightCard({ onOpenGuide }: { onOpenGuide?: () => void }) {
   const [configured, setConfigured] = useState(false);
   const [status, setStatus] = useState<LightStatus | null>(null);
   const [editing, setEditing] = useState(false);
@@ -100,6 +100,7 @@ export function LightCard() {
       <button disabled={!native || busy} onClick={() => {
         setDraft(emptyDraft()); setEditing(!editing); setForgetting(false);
       }}>{configured ? 'Configuração' : 'Conectar tomada'}</button>
+      {onOpenGuide && <button type="button" className="guide-link-btn" onClick={onOpenGuide}>Tutorial</button>}
     </div>
     {busy && <small role="status">Conectando à Tuya…</small>}
     {editing && <form className="device-settings" onSubmit={e => void save(e)}>

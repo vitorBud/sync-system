@@ -24,7 +24,7 @@ pub struct Config {
 pub struct LightStatus {
     configured: bool,
     online: Option<bool>,
-    on: Option<bool>,
+    pub on: Option<bool>,
     device_name: Option<String>,
     relay_code: Option<String>,
 }
@@ -323,33 +323,34 @@ pub async fn tuya_status() -> Result<LightStatus, String> {
     .await
 }
 
+pub fn set_power_blocking(on: bool) -> Result<LightStatus, String> {
+    let config = load_config()?.ok_or("Conecte a tomada Smart Life primeiro.")?;
+    let api = Tuya::connect(&config)?;
+    let relay = api.relay()?;
+    let before = api.status(&relay)?;
+    if before.online != Some(true) {
+        return Err("A tomada não está online na Tuya.".into());
+    }
+    let body = json!({ "commands": [{ "code": relay, "value": on }] }).to_string();
+    let accepted = api.request(Method::POST, &api.path("/commands"), &body)?;
+    if accepted != Value::Bool(true) {
+        return Err("A Tuya não aceitou o comando da tomada.".into());
+    }
+    // A command acknowledgement is not proof of a reported power change.
+    let mut status = api.status(&relay)?;
+    for _ in 0..2 {
+        if status.on == Some(on) || status.online != Some(true) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(400));
+        status = api.status(&relay)?;
+    }
+    Ok(status)
+}
+
 #[tauri::command]
 pub async fn set_tuya_power(on: bool) -> Result<LightStatus, String> {
-    blocking(move || {
-        let config = load_config()?.ok_or("Conecte a tomada Smart Life primeiro.")?;
-        let api = Tuya::connect(&config)?;
-        let relay = api.relay()?;
-        let before = api.status(&relay)?;
-        if before.online != Some(true) {
-            return Err("A tomada não está online na Tuya.".into());
-        }
-        let body = json!({ "commands": [{ "code": relay, "value": on }] }).to_string();
-        let accepted = api.request(Method::POST, &api.path("/commands"), &body)?;
-        if accepted != Value::Bool(true) {
-            return Err("A Tuya não aceitou o comando da tomada.".into());
-        }
-        // A command acknowledgement is not proof of a reported power change.
-        let mut status = api.status(&relay)?;
-        for _ in 0..2 {
-            if status.on == Some(on) || status.online != Some(true) {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(400));
-            status = api.status(&relay)?;
-        }
-        Ok(status)
-    })
-    .await
+    blocking(move || set_power_blocking(on)).await
 }
 
 #[tauri::command]

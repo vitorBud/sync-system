@@ -8,12 +8,22 @@ pub struct WakeTarget {
     pub broadcast: String,
 }
 
+#[derive(Clone, Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ps5Target {
+    pub ip: String,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
     pub version: u8,
     pub wake_target: Option<WakeTarget>,
     pub sunshine_port: u16,
+    #[serde(default)]
+    pub ps5_target: Option<Ps5Target>,
 }
 
 impl Default for Settings {
@@ -22,6 +32,7 @@ impl Default for Settings {
             version: 1,
             wake_target: None,
             sunshine_port: 47989,
+            ps5_target: None,
         }
     }
 }
@@ -36,6 +47,9 @@ impl Settings {
         }
         if let Some(target) = &self.wake_target {
             crate::integrations::power::validate_wake(&target.mac, &target.broadcast)?;
+        }
+        if let Some(ps5) = &self.ps5_target {
+            crate::integrations::ps5::validate_ps5_ip(&ps5.ip)?;
         }
         Ok(())
     }

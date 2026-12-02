@@ -67,3 +67,33 @@ test('dispatch failure is not reported as successful execution', async () => {
   assert.equal(center.getSnapshot().feedback, '');
   assert.equal(center.getSnapshot().error, 'denied');
 });
+test('ps5 wake_ps5 action is blocked when capability is disabled', async () => {
+  let calls = 0;
+  const center = new ControlCenter(transport({
+    readCatalog: async () => ({
+      checkedAt: 1700000000000,
+      devices: [{
+        id: 'ps5',
+        name: 'PlayStation 5',
+        status: 'A configurar',
+        detail: 'missing',
+        capabilities: [{ actionId: 'wake_ps5', enabled: false, reason: 'Configure IP', confirmationRequired: false }],
+      }],
+    }),
+    execute: async () => { calls++; return { message: 'ok' }; },
+  }));
+  await center.refresh();
+  assert.equal(await center.execute({ deviceId: 'ps5', actionId: 'wake_ps5' }), false);
+  assert.equal(calls, 0);
+  assert.equal(center.getSnapshot().error, 'Configure IP');
+});
+test('catalog failure still loads settings independently', async () => {
+  const center = new ControlCenter(transport({
+    readCatalog: async () => { throw new Error('catalog failed'); },
+    readSettings: async () => ({ version: 1, wakeTarget: null, sunshinePort: 48000, ps5Target: null }),
+  }));
+  await center.refresh();
+  assert.equal(center.getSnapshot().catalog, null);
+  assert.equal(center.getSnapshot().settings?.sunshinePort, 48000);
+  assert.equal(center.getSnapshot().error, 'catalog failed');
+});

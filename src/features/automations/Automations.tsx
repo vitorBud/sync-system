@@ -1,0 +1,334 @@
+import { useEffect, useState } from 'react';
+import { native } from '../../platform/window';
+import { readGamesCatalog, type GameEntry } from '../games/api';
+import {
+  readAutomationConfig, readAutomationLogs, runAutomationRule, saveAutomationConfig,
+  type AutomationConfig, type AutomationLogEntry, type AutomationRule, type AutomationStep, type Trigger,
+} from './api';
+
+function describeTrigger(t: Trigger): string {
+  switch (t.type) {
+    case 'manual': return 'Execução manual';
+    case 'app_startup': return 'Ao abrir o Sync System';
+    case 'schedule': return `Todo dia às ${String(t.hour).padStart(2, '0')}:${String(t.minute).padStart(2, '0')}`;
+    case 'game_started': return `Ao abrir ${t.process_name}`;
+    case 'game_stopped': return `Ao fechar ${t.process_name}`;
+    case 'sunshine_busy': return 'Quando Switch/Sunshine conectar';
+    case 'sunshine_free': return 'Quando Switch/Sunshine encerrar';
+  }
+}
+
+function describeStep(s: AutomationStep, games: GameEntry[]): string {
+  switch (s.type) {
+    case 'set_led': return s.on ? 'Ligar LED' : 'Desligar LED';
+    case 'wake_ps5': return 'Ligar PS5';
+    case 'open_remote_play': return 'Abrir Remote Play';
+    case 'wake_gamer_pc': return 'Acordar PC gamer';
+    case 'open_sunshine_panel': return 'Abrir Sunshine';
+    case 'launch_game': {
+      const found = games.find(g => g.id === s.game_id);
+      return `Abrir ${found ? found.name : s.game_id}`;
+    }
+    case 'set_focus_mode': return s.enabled ? 'Ativar Foco' : 'Desativar Foco';
+    case 'delay': return `Esperar ${s.seconds}s`;
+    case 'shutdown_local_pc': return 'Desligar este PC';
+  }
+}
+
+function emptyRule(): AutomationRule {
+  return {
+    id: `rule-${Date.now()}`,
+    name: '',
+    enabled: true,
+    trigger: { type: 'manual' },
+    steps: [{ type: 'set_led', on: true }],
+  };
+}
+
+export function Automations() {
+  const [config, setConfig] = useState<AutomationConfig | null>(null);
+  const [logs, setLogs] = useState<AutomationLogEntry[]>([]);
+  const [games, setGames] = useState<GameEntry[]>([]);
+  const [editing, setEditing] = useState<AutomationRule | null>(null);
+  const [newStepType, setNewStepType] = useState<AutomationStep['type']>('set_led');
+  const [newStepGameId, setNewStepGameId] = useState('');
+  const [newStepDelay, setNewStepDelay] = useState(3);
+  const [busy, setBusy] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const [error, setError] = useState('');
+
+  async function loadAll() {
+    setBusy(true);
+    setError('');
+    try {
+      const [cfg, logList, gamesCat] = await Promise.all([
+        readAutomationConfig(),
+        readAutomationLogs(),
+        readGamesCatalog().catch(() => ({ games: [], scanFolders: [], scannedAt: 0 })),
+      ]);
+      setConfig(cfg);
+      setLogs(logList);
+      setGames(gamesCat.games);
+      if (gamesCat.games.length > 0 && !newStepGameId) {
+        setNewStepGameId(gamesCat.games[0].id);
+      }
+    } catch (err) {
+      setError(String(err instanceof Error ? err.message : err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    void loadAll();
+    if (!native) return;
+    let unlisten: (() => void) | undefined;
+    void import('@tauri-apps/api/event').then(async ({ listen }) => {
+      unlisten = await listen<AutomationLogEntry>('automation:log', event => {
+        setLogs(prev => [event.payload, ...prev].slice(0, 30));
+      });
+    });
+    return () => { unlisten?.(); };
+  }, []);
+
+  async function persist(next: AutomationConfig, note?: string) {
+    setBusy(true);
+    setError('');
+    setFeedback('');
+    try {
+      await saveAutomationConfig(next);
+      setConfig(next);
+      if (note) setFeedback(note);
+    } catch (err) {
+      setError(String(err instanceof Error ? err.message : err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function executeRule(rule: AutomationRule) {
+    const needsConfirm = Boolean(config?.confirmDestructive)
+      && rule.steps.some(s => s.type === 'shutdown_local_pc');
+    if (needsConfirm && !window.confirm(`A rotina "${rule.name}" inclui desligar este PC. Confirmar execução?`)) {
+      return;
+    }
+    setBusy(true);
+    setError('');
+    setFeedback('');
+    try {
+      const entry = await runAutomationRule(rule.id, needsConfirm);
+      setLogs(prev => [entry, ...prev].slice(0, 30));
+      setFeedback(entry.success ? `Rotina executada: ${entry.summary}` : entry.summary);
+    } catch (err) {
+      setError(String(err instanceof Error ? err.message : err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function addStepToEditing() {
+    if (!editing) return;
+    let step: AutomationStep;
+    switch (newStepType) {
+      case 'set_led': step = { type: 'set_led', on: true }; break;
+      case 'wake_ps5': step = { type: 'wake_ps5' }; break;
+      case 'open_remote_play': step = { type: 'open_remote_play' }; break;
+      case 'wake_gamer_pc': step = { type: 'wake_gamer_pc' }; break;
+      case 'open_sunshine_panel': step = { type: 'open_sunshine_panel' }; break;
+      case 'launch_game':
+        if (!newStepGameId) return;
+        step = { type: 'launch_game', game_id: newStepGameId };
+        break;
+      case 'set_focus_mode': step = { type: 'set_focus_mode', enabled: true }; break;
+      case 'delay': step = { type: 'delay', seconds: Math.max(1, Math.min(300, newStepDelay)) }; break;
+      case 'shutdown_local_pc': step = { type: 'shutdown_local_pc' }; break;
+    }
+    setEditing({ ...editing, steps: [...editing.steps, step] });
+  }
+
+  function saveEditedRule(e: React.FormEvent) {
+    e.preventDefault();
+    if (!config || !editing) return;
+    const clean = { ...editing, name: editing.name.trim() };
+    const exists = config.rules.some(r => r.id === clean.id);
+    const rules = exists
+      ? config.rules.map(r => (r.id === clean.id ? clean : r))
+      : [...config.rules, clean];
+    void persist({ ...config, rules }, 'Automação salva.').then(() => setEditing(null));
+  }
+
+  return <div className="controls">
+    <div className="section-heading"><span>OPÇÕES DE AUTOMAÇÃO</span>
+      <div className="section-tools">
+        <button disabled={!native || busy} onClick={() => setEditing(emptyRule())}>+ Nova regra</button>
+      </div>
+    </div>
+
+    {error && <p className="control-feedback" role="alert">{error}</p>}
+    {feedback && <p className="control-feedback" role="status">{feedback}</p>}
+
+    {config && <section className="card device-card">
+      <div className="setting-row">
+        <div>
+          <h2>Motor de automação</h2>
+          <p>{config.enabled ? 'Regras por horário, jogos e Sunshine ativas.' : 'Apenas execuções manuais.'}</p>
+        </div>
+        <button className="switch" role="switch" aria-checked={config.enabled} aria-label="Ativar automações" disabled={!native || busy}
+          onClick={() => void persist({ ...config, enabled: !config.enabled }, !config.enabled ? 'Automações ativadas.' : 'Automações pausadas.')}>
+          <span />
+        </button>
+      </div>
+
+      <div className="setting-row spaced">
+        <div>
+          <h2>Iniciar com o Windows</h2>
+          <p>Abre o Sync System na inicialização.</p>
+        </div>
+        <button className="switch" role="switch" aria-checked={config.launchOnStartup} aria-label="Iniciar com Windows" disabled={!native || busy}
+          onClick={() => void persist({ ...config, launchOnStartup: !config.launchOnStartup }, 'Inicialização do Windows atualizada.')}>
+          <span />
+        </button>
+      </div>
+
+      <div className="setting-row spaced">
+        <div>
+          <h2>Confirmar desligamento</h2>
+          <p>Bloqueia desligamento automático sem confirmação.</p>
+        </div>
+        <button className="switch" role="switch" aria-checked={config.confirmDestructive} aria-label="Confirmar desligamento" disabled={!native || busy}
+          onClick={() => void persist({ ...config, confirmDestructive: !config.confirmDestructive })}>
+          <span />
+        </button>
+      </div>
+
+      <label className="inline-interval">
+        <span>Checagem automática (seg)</span>
+        <input type="number" min={5} max={300} disabled={!native || busy} value={config.pollIntervalSecs}
+          onChange={e => setConfig({ ...config, pollIntervalSecs: Number(e.target.value) })}
+          onBlur={() => void persist(config)} />
+      </label>
+    </section>}
+
+    {editing && <section className="card device-card">
+      <h2>{config?.rules.some(r => r.id === editing.id) ? 'Editar automação' : 'Nova automação'}</h2>
+      <form className="device-settings" onSubmit={saveEditedRule}>
+        <label>Nome da rotina<input required disabled={busy} value={editing.name} placeholder="Ex: Modo Jogar PS5"
+          onChange={e => setEditing({ ...editing, name: e.target.value })} /></label>
+
+        <label>Gatilho (quando disparar)
+          <select disabled={busy} value={editing.trigger.type} onChange={e => {
+            const type = e.target.value as Trigger['type'];
+            if (type === 'manual') setEditing({ ...editing, trigger: { type } });
+            else if (type === 'app_startup') setEditing({ ...editing, trigger: { type } });
+            else if (type === 'schedule') setEditing({ ...editing, trigger: { type, hour: 22, minute: 0 } });
+            else if (type === 'game_started') setEditing({ ...editing, trigger: { type, process_name: games.find(g => g.processName)?.processName ?? '' } });
+            else if (type === 'game_stopped') setEditing({ ...editing, trigger: { type, process_name: games.find(g => g.processName)?.processName ?? '' } });
+            else if (type === 'sunshine_busy') setEditing({ ...editing, trigger: { type } });
+            else setEditing({ ...editing, trigger: { type: 'sunshine_free' } });
+          }}>
+            <option value="manual">Manual (botão 1-clique)</option>
+            <option value="app_startup">Ao iniciar o Sync System</option>
+            <option value="schedule">Horário diário</option>
+            <option value="game_started">Quando um jogo abrir</option>
+            <option value="game_stopped">Quando um jogo fechar</option>
+            <option value="sunshine_busy">Quando Switch/Sunshine conectar</option>
+            <option value="sunshine_free">Quando Switch/Sunshine desconectar</option>
+          </select>
+        </label>
+
+        {editing.trigger.type === 'schedule' && <div className="inline-time">
+          <label>Hora<input type="number" min={0} max={23} value={editing.trigger.hour}
+            onChange={e => setEditing({ ...editing, trigger: { type: 'schedule', hour: Number(e.target.value), minute: editing.trigger.type === 'schedule' ? editing.trigger.minute : 0 } })} /></label>
+          <label>Minuto<input type="number" min={0} max={59} value={editing.trigger.minute}
+            onChange={e => setEditing({ ...editing, trigger: { type: 'schedule', hour: editing.trigger.type === 'schedule' ? editing.trigger.hour : 0, minute: Number(e.target.value) } })} /></label>
+        </div>}
+
+        {(editing.trigger.type === 'game_started' || editing.trigger.type === 'game_stopped') && (
+          <label>Executável do jogo (ex: eldenring.exe)
+            <input required value={editing.trigger.process_name} placeholder="nome_do_jogo.exe"
+              onChange={e => setEditing({ ...editing, trigger: { type: editing.trigger.type as 'game_started' | 'game_stopped', process_name: e.target.value } })} />
+          </label>
+        )}
+
+        <div className="steps-builder">
+          <span className="steps-title">Ações em sequência ({editing.steps.length})</span>
+          {editing.steps.map((step, idx) => (
+            <div key={idx} className="step-item">
+              <span>{idx + 1}. {describeStep(step, games)}</span>
+              {step.type === 'set_led' && (
+                <button type="button" onClick={() => {
+                  const steps = editing.steps.map((s, i) => (i === idx && s.type === 'set_led' ? { ...s, on: !s.on } : s));
+                  setEditing({ ...editing, steps });
+                }}>{step.on ? 'Ligar' : 'Desligar'}</button>
+              )}
+              {step.type === 'set_focus_mode' && (
+                <button type="button" onClick={() => {
+                  const steps = editing.steps.map((s, i) => (i === idx && s.type === 'set_focus_mode' ? { ...s, enabled: !s.enabled } : s));
+                  setEditing({ ...editing, steps });
+                }}>{step.enabled ? 'Ativar' : 'Desativar'}</button>
+              )}
+              <button type="button" onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, i) => i !== idx) })}>×</button>
+            </div>
+          ))}
+          <div className="inline-input">
+            <select value={newStepType} onChange={e => setNewStepType(e.target.value as AutomationStep['type'])}>
+              <option value="set_led">Controlar LED (Tuya)</option>
+              <option value="wake_ps5">Ligar PS5</option>
+              <option value="open_remote_play">Abrir PS Remote Play</option>
+              <option value="wake_gamer_pc">Acordar PC gamer</option>
+              <option value="open_sunshine_panel">Abrir Sunshine</option>
+              <option value="launch_game">Abrir jogo do PC</option>
+              <option value="set_focus_mode">Alterar Modo Foco</option>
+              <option value="delay">Pausa (segundos)</option>
+              <option value="shutdown_local_pc">Desligar este PC</option>
+            </select>
+            <button type="button" onClick={addStepToEditing}>+ Ação</button>
+          </div>
+          {newStepType === 'launch_game' && (
+            <select value={newStepGameId} onChange={e => setNewStepGameId(e.target.value)}>
+              {games.length === 0 ? <option value="">Nenhum jogo carregado</option>
+                : games.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+            </select>
+          )}
+          {newStepType === 'delay' && (
+            <label>Segundos de pausa<input type="number" min={1} max={300} value={newStepDelay} onChange={e => setNewStepDelay(Number(e.target.value))} /></label>
+          )}
+        </div>
+
+        <div className="device-actions">
+          <button type="submit" disabled={busy || !editing.name.trim() || editing.steps.length === 0}>Salvar regra</button>
+          <button type="button" disabled={busy} onClick={() => setEditing(null)}>Cancelar</button>
+        </div>
+      </form>
+    </section>}
+
+    {config?.rules.map(rule => <section key={rule.id} className="card device-card">
+      <div className="device-heading">
+        <h2>{rule.name}</h2>
+        <button className="switch" role="switch" aria-checked={rule.enabled} aria-label={`Ativar ${rule.name}`} disabled={!native || busy}
+          onClick={() => void persist({ ...config, rules: config.rules.map(r => (r.id === rule.id ? { ...r, enabled: !r.enabled } : r)) })}>
+          <span />
+        </button>
+      </div>
+      <p>{describeTrigger(rule.trigger)}</p>
+      <small>{rule.steps.map(s => describeStep(s, games)).join(' → ')}</small>
+      <div className="device-actions">
+        <button disabled={!native || busy} onClick={() => void executeRule(rule)}>Executar agora</button>
+        <button disabled={!native || busy} onClick={() => setEditing(rule)}>Editar</button>
+        <button disabled={!native || busy} onClick={() => void persist({ ...config, rules: config.rules.filter(r => r.id !== rule.id) }, 'Automação removida.')}>Excluir</button>
+      </div>
+    </section>)}
+
+    {logs.length > 0 && <section className="card device-card">
+      <h2>Histórico recente</h2>
+      <div className="logs-list">
+        {logs.slice(0, 6).map((entry, idx) => (
+          <div key={`${entry.timestamp}-${idx}`} className="log-row">
+            <strong>{entry.ruleName}</strong> · <span>{entry.triggerLabel}</span>
+            <small>{new Date(entry.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — {entry.summary}</small>
+          </div>
+        ))}
+      </div>
+    </section>}
+  </div>;
+}

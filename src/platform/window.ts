@@ -1,7 +1,7 @@
 import { isTauri, invoke } from '@tauri-apps/api/core';
 export const native = isTauri();
-export async function resizePanel(expanded: boolean, height?: number) {
-  if (native) await invoke('resize_panel', { expanded, height });
+export async function resizePanel(expanded: boolean, width?: number, height?: number) {
+  if (native) await invoke('resize_panel', { expanded, width, height });
 }
 export async function dragWindow() {
   if (native) {

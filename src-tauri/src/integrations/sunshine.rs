@@ -28,6 +28,23 @@ fn parse_server_info(text: &str) -> Option<bool> {
     }
 }
 
+pub fn probe_busy(port: u16) -> Option<bool> {
+    let client = reqwest::blocking::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_millis(1000))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .ok()?;
+    let response = client
+        .get(format!("http://127.0.0.1:{port}/serverinfo"))
+        .send()
+        .ok()?;
+    if !response.status().is_success() {
+        return None;
+    }
+    parse_server_info(&response.text().ok()?)
+}
+
 pub fn probe(port: u16) -> SunshineStatus {
     let installed = ["ProgramFiles", "ProgramFiles(x86)"]
         .iter()
@@ -38,22 +55,7 @@ pub fn probe(port: u16) -> SunshineStatus {
                 .join("sunshine.exe")
                 .is_file()
         });
-    let session = (|| {
-        let client = reqwest::blocking::Client::builder()
-            .no_proxy()
-            .timeout(Duration::from_millis(1000))
-            .redirect(reqwest::redirect::Policy::none())
-            .build()
-            .ok()?;
-        let response = client
-            .get(format!("http://127.0.0.1:{port}/serverinfo"))
-            .send()
-            .ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        parse_server_info(&response.text().ok()?)
-    })();
+    let session = probe_busy(port);
     SunshineStatus {
         installed,
         reachable: session.is_some(),
