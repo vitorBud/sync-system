@@ -1,4 +1,4 @@
-name: Publicar Sync System para Windows
+name: Publicar Sync System
 
 on:
   push:
@@ -10,12 +10,14 @@ permissions:
   contents: read
 
 jobs:
-  release:
+  windows:
     if: github.ref_type == 'tag'
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
       contents: write
+    outputs:
+      release_id: ${{ steps.bundle.outputs.releaseId }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -39,7 +41,8 @@ jobs:
       - run: npm test
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
 
-      - name: Gerar e publicar o instalador assinado
+      - name: Gerar o instalador Windows e anexar ao rascunho
+        id: bundle
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -49,7 +52,84 @@ jobs:
           args: --config src-tauri/tauri.release.conf.json
           tagName: ${{ github.ref_name }}
           releaseName: Sync System ${{ github.ref_name }}
-          releaseBody: Baixe o instalador Windows x64 nos arquivos desta versão. O Sync verifica novas versões pelo rodapé do aplicativo.
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: true
+          releaseBody: |
+            - **Windows x64:** baixe o arquivo `x64-setup.exe` ou atualize pelo rodapé do Sync.
+            - **Mac com Apple Silicon (M1 ou posterior):** baixe o arquivo `aarch64.dmg` e arraste o Sync System para Aplicativos. Esta prévia tem assinatura ad hoc. Na primeira abertura, o macOS pode pedir confirmação em Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim.
+          releaseDraft: true
+          uploadUpdaterJson: true
+
+  macos:
+    needs: windows
+    runs-on: macos-15
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.18'
+          cache: npm
+
+      - run: npm ci
+      - run: npm run build
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+
+      - name: Gerar o instalador Apple Silicon e anexar ao rascunho
+        id: bundle
+        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          args: --target aarch64-apple-darwin --config src-tauri/tauri.release.macos.json
+          releaseId: ${{ needs.windows.outputs.release_id }}
+          tagName: ${{ github.ref_name }}
+          uploadUpdaterJson: true
+
+      - name: Validar o instalador no macOS
+        shell: bash
+        env:
+          ARTIFACT_PATHS: ${{ steps.bundle.outputs.artifactPaths }}
+        run: |
+          dmg=$(jq -er '.[] | select(endswith(".dmg"))' <<< "$ARTIFACT_PATHS")
+          mount_dir=$(mktemp -d "$RUNNER_TEMP/sync-dmg.XXXXXX")
+          hdiutil attach "$dmg" -readonly -nobrowse -mountpoint "$mount_dir"
+          trap 'hdiutil detach "$mount_dir"' EXIT
+          app="$mount_dir/Sync System.app"
+          plist="$app/Contents/Info.plist"
+          binary="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")"
+          test "$(lipo -archs "$binary")" = arm64
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "${GITHUB_REF_NAME#v}"
+          codesign --verify --deep --strict "$app"
+          log="$RUNNER_TEMP/sync-launch.log"
+          "$binary" > "$log" 2>&1 &
+          pid=$!
+          sleep 5
+          if ! kill -0 "$pid"; then
+            cat "$log"
+            exit 1
+          fi
+          kill "$pid"
+          wait "$pid" || true
+
+      - name: Validar os canais de atualização e publicar
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_ID: ${{ needs.windows.outputs.release_id }}
+        run: |
+          release="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
+          manifest_id=$(gh api "$release" --jq '.assets[] | select(.name == "latest.json").id')
+          manifest="$RUNNER_TEMP/sync-update.json"
+          gh api "repos/$GITHUB_REPOSITORY/releases/assets/$manifest_id" -H 'Accept: application/octet-stream' > "$manifest"
+          jq -e --arg version "${GITHUB_REF_NAME#v}" '
+            .version == $version and
+            ([.platforms["windows-x86_64"], .platforms["darwin-aarch64"]] |
+             all((.url | startswith("https://")) and (.signature | length > 0)))
+          ' "$manifest"
+          gh api --method PATCH "$release" -F draft=false -f make_latest=true --jq .html_url

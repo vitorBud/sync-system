@@ -8,6 +8,12 @@ Baixe o instalador `x64-setup.exe` na [release mais recente do Sync System](http
 
 A partir da versão 0.1.1, o Sync confere novas versões ao abrir e a cada 30 minutos enquanto estiver rodando. Você também pode usar **Verificar atualizações** no rodapé. Quando houver uma nova versão, **Atualizar agora** baixa e instala o pacote.
 
+## Instalar no Mac com Apple Silicon
+
+Baixe o arquivo `aarch64.dmg` na [release mais recente do Sync System](https://github.com/vitorBud/sync-system/releases/latest). Abra o arquivo, arraste **Sync System** para **Aplicativos** e abra o app dessa pasta. Na Visão Geral, selecione **Mac** para identificar seu computador.
+
+A prévia para Mac M1 ou posterior usa assinatura ad hoc. Se o macOS pedir confirmação na primeira abertura, use **Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim** após conferir que o arquivo veio da release oficial. [Guia de abertura da Apple](https://support.apple.com/pt-br/guide/mac-help/mh40616/mac)
+
 ## Executar
 
 Pré-requisitos Windows: Node.js 22.18+ (testes usam execução de TypeScript do Node), Rust stable MSVC, Visual Studio Build Tools com C++/Windows SDK e WebView2. Veja os [pré-requisitos do Tauri](https://v2.tauri.app/start/prerequisites/).
@@ -51,11 +57,11 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib
 
 ## Publicar uma versão
 
-Atualize o número da versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, mantenha os lockfiles atualizados e faça o commit. Envie uma tag que corresponda à versão do app, como `v0.1.2`. O GitHub Actions roda os testes e publica o instalador Windows x64 e o manifesto de atualização. Os valores de assinatura ficam nos segredos `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` do repositório.
+Atualize o número da versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, mantenha os lockfiles atualizados e faça o commit. Envie uma tag que corresponda à versão do app, como `v0.1.3`. O GitHub Actions testa e publica juntos os instaladores para Windows x64 e Apple Silicon e o manifesto de atualização. A assinatura do atualizador usa os segredos `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` do repositório.
 
 ## Limites do protótipo
 
-O instalador de Windows tem assinatura do atualizador do Tauri. A assinatura de editor do Windows é separada. O Sync para macOS precisa de validação em um Mac.
+Os pacotes de atualização têm assinatura do Tauri. A assinatura de editor do Windows e a notarização da Apple são processos distintos. As rotinas de desligamento local, inicialização com o sistema e detecção automática de jogos são voltadas ao Windows.
 
 ## Tutoriais no aplicativo
 

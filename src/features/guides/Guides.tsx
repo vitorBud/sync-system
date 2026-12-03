@@ -24,7 +24,7 @@ const guides: GuideDefinition[] = [
     badge: 'Windows e Mac · RustDesk',
     requirements: [
       'Os dois computadores precisam estar ligados, conectados à internet e com o RustDesk aberto ou rodando.',
-      'Use o Sync no Windows para iniciar o teste. Um Mac pode receber a conexão pelo RustDesk.',
+      'Inicie a conexão pelo Sync no Windows ou no Mac, ou digite o ID do destino diretamente no RustDesk.',
     ],
     steps: [
       {
