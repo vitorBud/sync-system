@@ -22,10 +22,16 @@ type Filament = {
 
 type StrokeLayer = { color: string; width: number; coordinates: number[] };
 
-export type OrbScene = {
+export type OrbDetail = 'full' | 'balanced' | 'economy';
+
+type OrbGeometry = {
   particles: Particle[];
   dust: Particle[];
   filaments: Filament[];
+};
+
+export type OrbScene = {
+  geometry: Record<OrbDetail, OrbGeometry>;
   glow: HTMLCanvasElement;
   layers: StrokeLayer[];
   painted: boolean;
@@ -113,7 +119,26 @@ export function createOrbScene(): OrbScene {
       color: `rgba(${color},${(step + 0.5) * opacityDelta * (width > 1 ? 1.58 : 1)})`, width, coordinates: [],
     }))));
 
-  return { particles, dust, filaments, glow, layers, painted: false };
+  function subset(mask: (index: number) => boolean, dustCount: number): OrbGeometry {
+    const points = particles.filter((_, index) => mask(index));
+    const kept = new Set(points);
+    return {
+      particles: points,
+      dust: dust.slice(0, dustCount),
+      filaments: filaments.filter(edge => kept.has(edge.from) && kept.has(edge.to)),
+    };
+  }
+
+  return {
+    geometry: {
+      full: { particles, dust, filaments },
+      balanced: subset(index => index % 5 !== 1, 65),
+      economy: subset(index => index % 3 !== 1, 38),
+    },
+    glow,
+    layers,
+    painted: false,
+  };
 }
 
 function project(point: Particle, time: number, centerX: number, centerY: number, scale: number,
@@ -134,8 +159,9 @@ function project(point: Particle, time: number, centerX: number, centerY: number
 }
 
 export function paintOrb(
-  ctx: CanvasRenderingContext2D, scene: OrbScene, width: number, height: number, time: number, trails: boolean,
+  ctx: CanvasRenderingContext2D, scene: OrbScene, width: number, height: number, time: number, detail: OrbDetail, trails: boolean,
 ) {
+  const { particles, dust, filaments } = scene.geometry[detail];
   ctx.clearRect(0, 0, width, height);
   const scale = Math.min(width, height) * 0.465;
   const yaw = 0.34 + time * 0.123;
@@ -144,21 +170,21 @@ export function paintOrb(
   const cosYaw = Math.cos(yaw);
   const sinPitch = Math.sin(pitch);
   const cosPitch = Math.cos(pitch);
-  for (const group of [scene.dust, scene.particles]) {
+  for (const group of [dust, particles]) {
     for (const point of group) {
       project(point, time, width / 2, height / 2, scale, sinYaw, cosYaw, sinPitch, cosPitch);
     }
   }
 
   ctx.fillStyle = '#dce3f5';
-  for (const point of scene.dust) {
+  for (const point of dust) {
     ctx.globalAlpha = point.light * (0.08 + point.depth * 0.36);
     ctx.fillRect(point.px, point.py, 0.55 + point.depth * 0.45, 0.55 + point.depth * 0.45);
   }
   ctx.globalAlpha = 1;
 
   ctx.lineCap = 'round';
-  for (const edge of scene.filaments) {
+  for (const edge of filaments) {
     const { from, to, phase, curl } = edge;
     const dx = to.px - from.px;
     const dy = to.py - from.py;
@@ -179,7 +205,7 @@ export function paintOrb(
     const base = (tone * 2 + Number(foreground)) * opacitySteps;
     const step = Math.min(opacitySteps - 1, Math.floor(alpha / opacityDelta));
     scene.layers[base + step].coordinates.push(from.px, from.py, c1x, c1y, c2x, c2y, to.px, to.py);
-    if (edge.echo && depth > 0.32) {
+    if (detail !== 'economy' && edge.echo && depth > 0.32) {
       const echoStep = Math.floor(alpha * 0.4 / opacityDelta);
       scene.layers[base + echoStep].coordinates.push(
         from.px, from.py, c1x + dy * 0.17, c1y - dx * 0.17, c2x + dy * 0.17, c2y - dx * 0.17, to.px, to.py,
@@ -201,7 +227,7 @@ export function paintOrb(
     coordinates.length = 0;
   }
 
-  for (const point of scene.particles) {
+  for (const point of particles) {
     const light = point.light * (0.8 + Math.sin(time * 1.42 + point.phase) * 0.19);
     if (trails && scene.painted && light > 0.52 && point.depth > 0.37) {
       const dx = point.px - point.prevX;

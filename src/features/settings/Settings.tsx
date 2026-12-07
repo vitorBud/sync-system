@@ -1,23 +1,67 @@
-import { orbMotions, type OrbMotion } from '../../components/SyncOrb/motion';
+import { useState } from 'react';
+import { useMotionSettings } from '../../design-system/motion/MotionProvider';
+import { motionModes } from '../../design-system/motion/preferences';
+import { native } from '../../platform/window';
 
-export function Settings({ orbMotion, onOrbMotionChange }: {
-  orbMotion: OrbMotion;
-  onOrbMotionChange: (motion: OrbMotion) => void;
-}) {
+function runtimeLabel() {
+  const agent = navigator.userAgent;
+  if (/Windows/.test(agent)) return native ? 'Windows · WebView2' : 'Windows · navegador';
+  if (/Macintosh/.test(agent)) return native ? 'macOS · WKWebView' : 'macOS · navegador';
+  if (/Linux/.test(agent)) return native ? 'Linux · WebKitGTK' : 'Linux · navegador';
+  return native ? 'Desktop · motor não identificado' : 'Navegador';
+}
+
+export function Settings() {
+  const { preference, mode, systemReduced, window, setPreference, orb } = useMotionSettings();
+  const [report, setReport] = useState('');
+  const options = preference === 'off' ? [...motionModes, { value: 'off', label: 'Desativado (preferência anterior)' } as const] : motionModes;
+
+  function refreshDiagnostics() {
+    const sample = orb.current;
+    const engine = /(?:Chrome|Chromium|Edg)\/([0-9.]+)/.exec(navigator.userAgent);
+    const webKit = /AppleWebKit\/([0-9.]+)/.exec(navigator.userAgent);
+    setReport([
+      runtimeLabel(),
+      engine ? 'Chromium informado · ' + engine[1] : webKit ? 'WebKit informado · ' + webKit[1] : '',
+      `Modo escolhido · ${preference}`,
+      `Modo efetivo · ${mode}`,
+      `Redução de movimento do sistema · ${systemReduced ? 'ativa' : 'inativa'}`,
+      `Janela · ${window.visible ? 'visível' : 'oculta'} · ${window.source}`,
+      `Foco · ${window.focused ? 'sim' : 'não'}`,
+      `Documento · ${document.visibilityState}`,
+      `Canvas · ${sample?.context ?? 'sem amostra'}`,
+      `SyncOrb · ${sample?.state ?? 'sem amostra'}`,
+      sample ? `Última posição da esfera · ${sample.inView ? 'na área visível' : 'fora da área visível'}` : '',
+      sample ? `Qualidade · ${sample.quality} · ${sample.particles} partículas · ${sample.size} CSS px · escala ${sample.pixelRatio}` : '',
+      sample?.fps === undefined ? '' : `Última amostra · ${sample.fps} FPS do canvas · ${sample.frameMs} ms entre callbacks · ${sample.paintMs} ms por desenho`,
+      `Observadores · Resize ${typeof ResizeObserver === 'function'} · Intersection ${typeof IntersectionObserver === 'function'}`,
+      `Web Animations · ${typeof HTMLElement.prototype.animate === 'function'}`,
+    ].filter(Boolean).join('\n'));
+  }
+
   return <section className="module preferences-view" aria-labelledby="preferences-title">
     <header className="module-header"><h1 id="preferences-title">Configurações</h1></header>
     <div className="module-panel glass-surface preference-line">
       <div>
-        <h2><label htmlFor="orb-motion">Movimento da esfera</label></h2>
-        <p id="orb-motion-help">Controla a esfera e as transições da interface. O movimento reduzido do sistema tem prioridade.</p>
+        <h2><label htmlFor="sync-motion">Movimento da interface</label></h2>
+        <p id="sync-motion-help">Controla a esfera e as transições. O movimento reduzido do sistema tem prioridade.</p>
+        {systemReduced && <p role="status">O sistema está solicitando movimento reduzido.</p>}
       </div>
-      <select className="orb-motion-select" id="orb-motion" value={orbMotion} aria-describedby="orb-motion-help"
+      <select className="orb-motion-select" id="sync-motion" value={preference} aria-describedby="sync-motion-help"
         onChange={event => {
-          const selected = orbMotions.find(option => option.value === event.target.value);
-          if (selected) onOrbMotionChange(selected.value);
+          const selected = options.find(option => option.value === event.target.value);
+          if (selected) setPreference(selected.value);
         }}>
-        {orbMotions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
+        {options.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select>
     </div>
+    <details className="module-panel glass-surface motion-diagnostics" onToggle={event => {
+      if (event.currentTarget.open) refreshDiagnostics();
+    }}>
+      <summary className="module-summary">Diagnóstico de movimento</summary>
+      <p>Abra a Visão Geral durante alguns segundos para gerar uma amostra da esfera.</p>
+      <pre aria-label="Diagnóstico local">{report}</pre>
+      <button className="ui-button" type="button" onClick={refreshDiagnostics}>Atualizar diagnóstico</button>
+    </details>
   </section>;
 }

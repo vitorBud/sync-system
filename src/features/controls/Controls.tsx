@@ -70,7 +70,7 @@ export function Controls({ onOpenGuide, entry }: {
       save={value => controlCenter.saveSettings(value)} close={() => setEditing(false)}/>}
     {catalog && catalog.checkedAt > 0 && <small className="checked-at">Verificado às {new Date(catalog.checkedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</small>}
     {shutdown && <ShutdownDialog machine={shutdown.detail} busy={busy !== null} error={error} cancel={() => setShutdown(null)}
-      confirm={() => { void controlCenter.execute({ deviceId: shutdown.id, actionId: 'shutdown', confirmed: true })
-        .then(success => { if (success) setShutdown(null); }); }}/>}
+      confirm={close => { void controlCenter.execute({ deviceId: shutdown.id, actionId: 'shutdown', confirmed: true })
+        .then(success => { if (success) close(() => setShutdown(null)); }); }}/>}
   </div>;
 }

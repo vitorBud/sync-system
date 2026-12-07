@@ -168,6 +168,16 @@
   list-style: none;
 }
 .memory-track-stop { position: relative; min-width: 0; z-index: 1; }
+.memory-track-stop, .memory-record-list > li {
+  animation: motion-feedback var(--motion-normal) var(--ease-enter) both;
+}
+.memory-time-label {
+  display: inline-block;
+  animation: surface-enter var(--motion-fast-duration) var(--ease-enter) backwards;
+}
+.memory-counts, .memory-collector-state {
+  animation: motion-feedback var(--motion-fast-duration) var(--ease-enter) both;
+}
 .memory-track-path { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .memory-anchor {
   position: absolute;
@@ -228,7 +238,10 @@
   border-radius: var(--radius-pill);
   background: #c5c2ff1a;
   color: var(--color-lavender);
+  transition: transform var(--motion-fast-duration) var(--spring-interactive);
 }
+.memory-record:is(:hover, :focus-visible) .memory-record-icon { transform: translateY(calc(var(--motion-distance) * -.3)); }
+.memory-record:active .memory-record-icon { transform: scale(var(--motion-press-scale)); }
 .memory-record-copy { min-width: 0; }
 .memory-record-copy > small {
   display: block;

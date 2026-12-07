@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Activity, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryDetails, MemoryRecord } from './MemoryRecord';
@@ -90,14 +90,20 @@ export function MemoryHistory({ day, view, collectionAvailable, liveRevision, ac
 
   const selected = detail && page.records.find(record => record.id === detail.id && record.kind === detail.kind);
   return <>
-    <div className="memory-stage memory-stage-populated" key={view}>
-      {view === 'timeline' ? <MemoryTimeline records={page.records} onOpen={setDetail} activeId={activeId} /> :
+    <Activity mode={view === 'timeline' ? 'visible' : 'hidden'}>
+      <div className="memory-stage memory-stage-populated motion-enter">
+        <MemoryTimeline records={page.records} onOpen={setDetail} activeId={activeId} />
+      </div>
+    </Activity>
+    <Activity mode={view === 'list' ? 'visible' : 'hidden'}>
+      <div className="memory-stage memory-stage-populated motion-enter">
         <ol className="memory-record-list" aria-label="Registros em ordem cronológica">
           {page.records.map(record => <li key={record.kind + ':' + record.id}>
             <MemoryRecord record={record} onOpen={setDetail} active={activeId === record.id} />
           </li>)}
-        </ol>}
-    </div>
+        </ol>
+      </div>
+    </Activity>
     {error && <p className="control-feedback" role="alert">{error}</p>}
     {(!collectionAvailable || page.nextCursor) && <div className="memory-history-tools">
       {!collectionAvailable && <p>A coleta automática está indisponível.</p>}

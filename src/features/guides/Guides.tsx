@@ -140,7 +140,7 @@ export function Guides({
         ))}
       </nav>
 
-    <article className="guide-content">
+    <article className="guide-content motion-enter" key={current.id}>
       <header className="guide-header">
         <div>
           <span className="guide-badge">{current.badge}</span>

@@ -165,7 +165,7 @@ export function Automations() {
     {feedback && <p className="control-feedback" role="status">{feedback}</p>}
     {!native && <p className="module-note">Abra o aplicativo desktop para configurar automações.</p>}
     {native && !windowsDesktop && <p className="module-note">Horário diário, detecção de jogos em execução, início com o sistema e desligamento local estão disponíveis no Windows.</p>}
-    {!config && busy && <p className="module-note" role="status">Carregando automações…</p>}
+    {!config && busy && <p className="module-note motion-loading" role="status">Carregando automações…</p>}
 
     {config && <details className="module-panel glass-surface automation-preferences">
       <summary className="module-summary">Configurações do motor <small>{config.enabled ? 'Ativo' : 'Pausado'}</small></summary>
@@ -210,7 +210,7 @@ export function Automations() {
       </label>
     </details>}
 
-    {editing && <section className="module-panel glass-surface">
+    {editing && <section className="module-panel glass-surface motion-enter">
       <h2>{config?.rules.some(r => r.id === editing.id) ? 'Editar automação' : 'Nova automação'}</h2>
       <form className="device-settings" onSubmit={saveEditedRule}>
         <label>Nome da rotina<input required disabled={busy} value={editing.name} placeholder="Ex.: Acordar PC pela manhã"

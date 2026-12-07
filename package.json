@@ -9,7 +9,7 @@
     "preview": "vite preview --host 127.0.0.1",
     "tauri": "tauri",
     "desktop": "tauri dev",
-    "test": "node --experimental-strip-types --test src/core/controlCenter.test.ts src/features/memory/memory.test.ts"
+    "test": "node --experimental-strip-types --test src/core/controlCenter.test.ts src/features/memory/memory.test.ts src/design-system/motion/motion.test.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",

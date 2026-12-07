@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { native } from '../../platform/window';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
 import { computerSetup, readLocalSetup, saveLocalSetup, SetupIcon, SetupPicker } from '../overview/LocalSetup';
 
@@ -207,21 +207,21 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, startEditId,
       </div>}
     </section>
     {identifying && <Dialog title="Identificar este computador" onCancel={() => setIdentifying(false)}>
-      <SetupPicker current={localSetup} onSelect={setup => {
+      {close => <><SetupPicker current={localSetup} onSelect={setup => {
         saveLocalSetup(setup);
         setLocalSetup(setup);
-        setIdentifying(false);
+        close();
       }} />
       <div className="sync-dialog-actions">
-        <button type="button" className="ui-button" onClick={() => setIdentifying(false)}>Cancelar</button>
-      </div>
+        <DialogDismiss className="ui-button">Cancelar</DialogDismiss>
+      </div></>}
     </Dialog>}
     {removing && <RemoveComputerDialog computer={removing} busy={busy === 'remove'}
       error={feedback?.error ? feedback.text : undefined} onCancel={() => { setRemoving(null); setFeedback(null); }}
-      onConfirm={() => void run('remove', async () => {
+      onConfirm={close => void run('remove', async () => {
         const settings = await removeRemoteComputer(computers, removing.id);
         setState(current => current && { ...current, settings });
-        setRemoving(null);
+        close(() => setRemoving(null));
         setDraft(null);
         setFeedback({ text: 'Computador removido.' });
       })} />}

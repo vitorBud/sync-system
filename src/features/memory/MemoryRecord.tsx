@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon, type IconName } from '../../components/layout/Icon';
 import { memoryApi } from './api';
 import { formatDateTime, formatDuration, formatTime } from './time';
@@ -97,7 +97,7 @@ export function MemoryDetails({ record, onClose, active }: { record: HistoryReco
         ? 'Localização indisponível ou sem autorização.' : <>{location.path}{!location.exists && <p>Arquivo ausente neste caminho.</p>}</>}</dd></div>}
     </dl>
     <div className="sync-dialog-actions">
-      <button className="ui-button" type="button" onClick={onClose}>Fechar</button>
+      <DialogDismiss className="ui-button">Fechar</DialogDismiss>
     </div>
   </Dialog>;
 }

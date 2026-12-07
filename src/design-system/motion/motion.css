@@ -1,0 +1,156 @@
+:root, .app-window {
+  --motion-instant: 95ms;
+  --motion-fast-duration: 155ms;
+  --motion-normal: 230ms;
+  --motion-slow: 350ms;
+  --motion-spatial: 540ms;
+  --motion-travel: var(--motion-normal);
+  --motion-dismiss: 155ms;
+  --motion-ambient-cycle: 20s;
+  --motion-loading-cycle: 950ms;
+  --motion-skeleton-cycle: 1650ms;
+  --motion-distance: 5px;
+  --motion-page-distance: 11px;
+  --motion-hover-scale: 1.075;
+  --motion-press-scale: .955;
+  --motion-enter-scale: .982;
+  --ease-enter: cubic-bezier(.16, .78, .22, 1);
+  --ease-exit: cubic-bezier(.45, 0, .78, .45);
+  --ease-standard: cubic-bezier(.23, .66, .3, 1);
+  --spring-subtle: cubic-bezier(.2, .76, .3, 1.09);
+  --spring-interactive: cubic-bezier(.25, .78, .35, 1.22);
+  --spring-spatial: cubic-bezier(.14, .74, .25, 1.06);
+  --ease-ui: var(--ease-enter);
+  --motion-fast: var(--motion-fast-duration) var(--ease-standard);
+  --motion-slide: var(--motion-travel) var(--spring-subtle);
+  --motion-enter: var(--motion-normal);
+}
+
+.app-window[data-motion="reduced"] {
+  --motion-travel: 0ms;
+  --motion-dismiss: 0ms;
+  --motion-fast-duration: 90ms;
+  --motion-normal: 110ms;
+  --motion-slow: 120ms;
+  --motion-spatial: 0ms;
+  --motion-distance: 0px;
+  --motion-page-distance: 0px;
+  --motion-hover-scale: 1;
+  --motion-press-scale: 1;
+  --motion-enter-scale: 1;
+}
+
+/* This also covers the first paint, older webviews and delayed React initialization. */
+@media (prefers-reduced-motion: reduce) {
+  :root, .app-window:not([data-motion="off"]) {
+    --motion-travel: 0ms;
+    --motion-dismiss: 0ms;
+    --motion-fast-duration: 90ms;
+    --motion-normal: 110ms;
+    --motion-slow: 120ms;
+    --motion-spatial: 0ms;
+    --motion-distance: 0px;
+    --motion-page-distance: 0px;
+    --motion-hover-scale: 1;
+    --motion-press-scale: 1;
+    --motion-enter-scale: 1;
+  }
+}
+
+.app-window[data-motion="off"] {
+  --motion-instant: 0ms;
+  --motion-fast-duration: 0ms;
+  --motion-normal: 0ms;
+  --motion-slow: 0ms;
+  --motion-spatial: 0ms;
+  --motion-travel: 0ms;
+  --motion-dismiss: 0ms;
+  --motion-distance: 0px;
+  --motion-page-distance: 0px;
+  --motion-hover-scale: 1;
+  --motion-press-scale: 1;
+  --motion-enter-scale: 1;
+}
+
+@keyframes motion-page {
+  from {
+    opacity: .65;
+    transform: translate(
+      calc(var(--motion-page-distance) * var(--screen-direction, 1)),
+      calc(var(--motion-distance) * .45)
+    ) scale(var(--motion-enter-scale));
+  }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes surface-enter {
+  from { opacity: .65; transform: translateY(var(--motion-distance)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes motion-feedback {
+  from { opacity: .65; }
+  to { opacity: 1; }
+}
+
+@keyframes motion-dialog-in {
+  from { opacity: .45; transform: translateY(var(--motion-distance)) scale(var(--motion-enter-scale)); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes motion-dialog-out {
+  to { opacity: 0; transform: translateY(var(--motion-distance)) scale(var(--motion-enter-scale)); }
+}
+
+@keyframes motion-backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes motion-backdrop-out {
+  to { opacity: 0; }
+}
+
+.motion-enter { animation: surface-enter var(--motion-enter) var(--ease-enter) backwards; }
+
+.motion-diagnostics pre { font-size: var(--text-small); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.motion-loading::before {
+  display: inline-block;
+  width: .8em;
+  height: .8em;
+  margin-inline-end: .5em;
+  border: 1px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+  vertical-align: -.05em;
+  content: '';
+  animation: motion-spin var(--motion-loading-cycle) linear infinite;
+}
+
+.motion-skeleton {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background-color: var(--surface-recessed);
+}
+.motion-skeleton::after {
+  position: absolute;
+  inset: 0;
+  content: '';
+  background: linear-gradient(90deg, transparent, #c7d6ff18, transparent);
+  animation: motion-sheen var(--motion-skeleton-cycle) var(--ease-standard) infinite;
+}
+@keyframes motion-spin { to { transform: rotate(360deg); } }
+@keyframes motion-sheen {
+  from { transform: translateX(-100%); }
+  80%, to { transform: translateX(100%); }
+}
+.app-window[data-window-hidden] .motion-loading::before,
+.app-window[data-window-hidden] .motion-skeleton::after { animation-play-state: paused; }
+.app-window:is([data-motion="off"], [data-motion="reduced"]) .motion-loading::before,
+.app-window:is([data-motion="off"], [data-motion="reduced"], [data-motion="economy"]) .motion-skeleton::after { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .motion-loading::before, .motion-skeleton::after { animation: none; }
+}

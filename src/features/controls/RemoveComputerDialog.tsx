@@ -1,4 +1,4 @@
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogDismiss, type CloseDialog } from '../../components/Dialog';
 import type { RemoteComputer } from './api';
 
 export function RemoveComputerDialog({ computer, busy, error, onCancel, onConfirm }: {
@@ -6,16 +6,16 @@ export function RemoveComputerDialog({ computer, busy, error, onCancel, onConfir
   busy: boolean;
   error?: string;
   onCancel: () => void;
-  onConfirm: () => void;
+  onConfirm: (close: CloseDialog) => void;
 }) {
   return <Dialog title="Remover computador?" description={`O cadastro de ${computer.name} será removido deste SYNC.`}
     busy={busy} onCancel={onCancel}>
-    {error && <p className="control-feedback" role="alert">{error}</p>}
+    {close => <>{error && <p className="control-feedback" role="alert">{error}</p>}
     <div className="sync-dialog-actions">
-      <button className="ui-button" type="button" autoFocus disabled={busy} onClick={onCancel}>Cancelar</button>
-      <button className="ui-button ui-button-danger" type="button" disabled={busy} onClick={onConfirm}>
+      <DialogDismiss className="ui-button" autoFocus disabled={busy}>Cancelar</DialogDismiss>
+      <button className="ui-button ui-button-danger" type="button" disabled={busy} onClick={() => onConfirm(close)}>
         {busy ? 'Removendo…' : 'Remover cadastro'}
       </button>
-    </div>
+    </div></>}
   </Dialog>;
 }

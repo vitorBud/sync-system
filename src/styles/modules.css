@@ -162,11 +162,16 @@
   flex-direction: column;
   --glass-tint: #181c2ebf;
   border-radius: var(--radius-float);
-  transition: border-color var(--motion-fast), translate var(--motion-fast);
+  transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 .game-tile:hover, .game-tile:focus-within { border-color: var(--glass-edge-active); }
-.game-tile:hover { translate: 0 calc(-.5 * var(--motion-distance)); }
-.game-tile-cover { position: relative; }
+.game-tile-cover {
+  position: relative;
+  transition: transform var(--motion-fast-duration) var(--spring-interactive);
+}
+.game-tile:is(:hover, :focus-within) .game-tile-cover {
+  transform: translateY(calc(-.42 * var(--motion-distance)));
+}
 .game-artwork {
   --poster-accent: #5074ad;
   position: relative;
@@ -198,6 +203,11 @@
   font-size: 17px;
 }
 .fav-btn.active { color: #f5d57a; }
+.fav-btn { transition: color var(--motion-fast), transform var(--motion-fast-duration) var(--spring-interactive); }
+.fav-btn:active:not(:disabled) { transform: scale(var(--motion-press-scale)); transition-duration: var(--motion-instant); }
+.games-list { position: relative; }
+.games-loading { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 10px; }
+.games-loading .motion-skeleton { min-height: 85px; }
 .game-tile-body { display: grid; flex: 1; grid-template-rows: 1fr auto auto; gap: 7px; padding: 10px; }
 .game-tile-body h2 { font-size: 14px; overflow-wrap: anywhere; }
 .source-tag { font-size: var(--text-small); color: var(--color-muted); }
@@ -231,7 +241,10 @@
   border: 1px solid var(--glass-edge-active);
   border-radius: var(--radius-pill);
   background: var(--surface-field);
+  transition: background-color var(--motion-fast), border-color var(--motion-fast),
+    transform var(--motion-fast-duration) var(--spring-interactive);
 }
+.switch:active:not(:disabled) { transform: scale(var(--motion-press-scale)); transition-duration: var(--motion-instant); }
 .switch span {
   display: block;
   width: 18px;
@@ -242,6 +255,7 @@
 }
 .switch[aria-checked="true"] { background: var(--color-accent-surface); border-color: var(--color-accent); }
 .switch[aria-checked="true"] span { transform: translateX(20px); background: var(--color-accent); }
+.automation-rule, .automation-flow li, .log-row { animation: motion-feedback var(--motion-enter) var(--ease-enter) both; }
 .automation-flow { display: grid; gap: 8px; list-style: none; padding: 0 0 0 17px; margin: 12px 0; }
 .automation-flow li {
   position: relative;

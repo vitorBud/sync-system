@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryCollectors } from './MemoryCollectors';
@@ -133,12 +133,12 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
   const settings = storage?.preferences;
   const chosenRetention = retentionDays === undefined ? settings?.retentionDays : retentionDays;
   const isPreferences = panel === 'preferences';
-  const confirmationFooter = isPreferences ? null : <div className="sync-dialog-actions">
-    <button className="ui-button" type="button" autoFocus disabled={busy} onClick={returnToPreferences}>Cancelar</button>
+  const confirmationFooter = (close: () => void) => <div className="sync-dialog-actions">
+    <DialogDismiss className="ui-button" autoFocus disabled={busy}>Cancelar</DialogDismiss>
     {panel === 'consent' && <button className="ui-button ui-button-primary" type="button"
       disabled={!settings || busy} onClick={() => void perform(async () => {
         saved(await memoryApi.enable(status.requiredConsentVersion));
-        if (initialPanel === 'consent') onClose();
+        if (initialPanel === 'consent') close();
         else {
           setPanel('preferences');
           setFeedback('Preferências da memória habilitadas.');
@@ -158,8 +158,9 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
   </div>;
 
   return <Dialog title={panelTitles[panel]} className={isPreferences ? 'memory-preferences-dialog' : 'memory-confirm-dialog'}
-    busy={busy} onCancel={isPreferences ? onClose : returnToPreferences}>
-    {panel === 'consent' && <div className="memory-consent">
+    busy={busy} animateDismiss={isPreferences || (panel === 'consent' && initialPanel === 'consent')}
+    onCancel={isPreferences ? onClose : returnToPreferences}>
+    {close => <>{panel === 'consent' && <div className="memory-consent">
       <p>O SYNC Memory organiza sua atividade digital em um banco local neste computador.</p>
       <p>Cada coletor exige autorização própria. As autorizações já salvas voltam a valer ao reativar a memória.</p>
       <p>Você poderá pausar ou desativar a memória, definir o prazo de retenção e excluir seu histórico.</p>
@@ -201,7 +202,10 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
       </section>
       <section className="memory-preference-section">
         <h3>Armazenamento</h3>
-        <p>Banco local disponível{storage.counts && ` · ${storage.counts.activityEvents} eventos · ${storage.counts.usageSessions} sessões`}</p>
+        <p>Banco local disponível{storage.counts && <span className="memory-counts"
+          key={storage.counts.activityEvents + ':' + storage.counts.usageSessions}>
+          { ` · ${storage.counts.activityEvents} eventos · ${storage.counts.usageSessions} sessões` }
+        </span>}</p>
         <details>
           <summary className="module-summary">Identidade e consentimento</summary>
           <dl className="memory-details">
@@ -273,7 +277,7 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
     {storage && error && <p className="control-feedback memory-preferences-message" role="alert">{error}</p>}
     {feedback && <p className="control-feedback memory-preferences-message" role="status">{feedback}</p>}
     {isPreferences ? <div className="sync-dialog-actions">
-      <button className="ui-button" type="button" disabled={busy} onClick={onClose}>Fechar</button>
-    </div> : confirmationFooter}
+      <DialogDismiss className="ui-button" disabled={busy}>Fechar</DialogDismiss>
+    </div> : confirmationFooter(close)}</>}
   </Dialog>;
 }

@@ -4,7 +4,7 @@ import { formatDay, formatWeekday, localDay } from './time';
 export function MemoryTimeNavigator({ day, onChange }: { day: Date; onChange: (day: Date) => void }) {
   const today = localDay();
   return <div className="memory-time">
-    <p aria-live="polite">{formatDay(day)}</p>
+    <p aria-live="polite"><span className="memory-time-label" key={day.getTime()}>{formatDay(day)}</span></p>
     <nav aria-label="Navegação por dia" className="memory-time-nav glass-surface">
       <button type="button" className="icon-button memory-day-arrow" aria-label="Dia anterior"
         onClick={() => onChange(localDay(day, -1))}><Icon name="chevron" /></button>

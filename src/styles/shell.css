@@ -153,7 +153,8 @@ html[data-runtime="native"] { background: transparent; }
 }
 
 .app-content > .control-feedback { margin-bottom: var(--space-3); }
-.app-content:not([data-view="overview"]) .app-page { animation: surface-enter var(--motion-enter) var(--ease-ui) backwards; }
+.app-page[data-enter] { animation: motion-page var(--motion-slow) var(--ease-enter) backwards; }
+.app-page[data-enter="back"] { --screen-direction: -1; }
 
 .dock-area {
   position: relative;
@@ -169,10 +170,15 @@ html[data-runtime="native"] { background: transparent; }
   display: flex;
   align-items: stretch;
   justify-content: space-between;
-  gap: clamp(2px, .5vw, 7px);
+  --dock-gap: clamp(2px, .5vw, 7px);
+  --dock-padding-x: clamp(8px, 1.15vw, 16px);
+  --dock-padding-y: clamp(4px, .8dvh, 7px);
+  position: relative;
+  isolation: isolate;
+  gap: var(--dock-gap);
   width: min(100%, clamp(310px, 38vw, 535px));
   height: var(--dock-height);
-  padding: clamp(4px, .8dvh, 7px) clamp(8px, 1.15vw, 16px);
+  padding: var(--dock-padding-y) var(--dock-padding-x);
   border-radius: var(--radius-pill);
   border-top-color: #d8dbff52;
   background-image: linear-gradient(160deg, #dce1ff1e, #bdbbf503 58%, #bdbbf51a);
@@ -197,30 +203,46 @@ html[data-runtime="native"] { background: transparent; }
   border-radius: var(--radius-pill);
   background: transparent;
   color: var(--color-silver);
-  transition: color var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast),
-    box-shadow var(--motion-fast);
+  transition: color var(--motion-fast), background-color var(--motion-fast);
 }
 
 .dock-item .ui-icon {
   width: clamp(19px, 3.3dvh, 26px);
   height: clamp(19px, 3.3dvh, 26px);
-  transition: translate var(--motion-fast);
+  transition: transform var(--motion-fast-duration) var(--spring-interactive);
 }
 
 .dock-item:hover, .dock-item:focus-visible { background-color: #b2b9ff17; color: var(--color-text); }
-.dock-item:hover .ui-icon { translate: 0 calc(var(--motion-distance) / -2); }
+.dock-item:is(:hover, :focus-visible) .ui-icon {
+  transform: translateY(calc(var(--motion-distance) * -0.65)) scale(var(--motion-hover-scale));
+}
 .dock-item:active { background-color: #b2b9ff37; }
+.dock-item:active .ui-icon {
+  transform: scale(var(--motion-press-scale));
+  transition-duration: var(--motion-instant);
+}
 
-.dock-item[aria-current="page"] {
-  border-color: #ccceff52;
+.dock-item[aria-current="page"] { color: var(--color-text); }
+
+.dock-selection {
+  position: absolute;
+  z-index: -1;
+  top: var(--dock-padding-y);
+  bottom: var(--dock-padding-y);
+  left: var(--dock-padding-x);
+  width: calc((100% - 2 * var(--dock-padding-x) - (var(--dock-count) - 1) * var(--dock-gap)) / var(--dock-count));
+  border: 1px solid #ccceff52;
+  border-radius: var(--radius-pill);
   background:
     radial-gradient(ellipse at 36% 0%, #c1d2ff61, transparent 60%),
     linear-gradient(156deg, #7382b057, #6f61c246);
-  color: var(--color-text);
   box-shadow: inset 0 1px 8px #d2d6ff40, inset 0 -3px 8px #8778f24a, 0 2px 12px #6c61c830;
+  transform: translateX(calc(var(--dock-index) * (100% + var(--dock-gap))));
+  transition: transform var(--motion-travel) var(--spring-subtle);
+  pointer-events: none;
 }
 
-.dock-indicator, .dock-update {
+.dock-selection::after, .dock-update {
   position: absolute;
   width: 4px;
   height: 4px;
@@ -230,7 +252,7 @@ html[data-runtime="native"] { background: transparent; }
   pointer-events: none;
 }
 
-.dock-indicator { bottom: 0; translate: 0 50%; }
+.dock-selection::after { bottom: -2px; left: 50%; transform: translateX(-50%); content: ''; }
 .dock-update { inset: 20% 21% auto auto; background: var(--color-accent); }
 
 .dock-item[data-tooltip]::after {

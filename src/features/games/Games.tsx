@@ -1,6 +1,7 @@
 import { GameArtwork } from './GameArtwork';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/layout/Icon';
+import { useListMotion } from '../../design-system/motion/useListMotion';
 import { native, windowsDesktop } from '../../platform/window';
 import {
   addCustomGame, addScanFolder, launchGame, pickGameFile, pickGameFolder,
@@ -28,9 +29,10 @@ function nameFromPath(path: string) {
   return (path.split(/[\\/]/).pop() ?? '').replace(/\.(exe|lnk|url)$/i, '');
 }
 
-export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: string; onOpenGuide?: () => void }) {
+export function Games({ search, onOpenGuide }: { search?: { query: string }; onOpenGuide?: () => void }) {
   const [catalog, setCatalog] = useState<GamesCatalog | null>(null);
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState(search?.query ?? '');
+  const lastSearch = useRef(search);
   const [favoritesOnly, setFavoritesOnly] = useState(false);
   const [busy, setBusy] = useState(false);
   const [managingFolders, setManagingFolders] = useState(false);
@@ -41,9 +43,12 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
   const [folderInput, setFolderInput] = useState('');
 
   useEffect(() => {
-    setQuery(initialQuery);
-    setFavoritesOnly(false);
-  }, [initialQuery]);
+    if (search && search !== lastSearch.current) {
+      lastSearch.current = search;
+      setQuery(search.query);
+      setFavoritesOnly(false);
+    }
+  }, [search]);
 
   useEffect(() => {
     let active = true;
@@ -68,6 +73,7 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
     ));
     return { filtered: matching, favoriteCount: games.filter(game => game.favorite).length };
   }, [catalog, query, favoritesOnly]);
+  const gamesList = useListMotion(filtered);
 
   async function runAction(action: () => Promise<void>) {
     setBusy(true);
@@ -175,7 +181,10 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
 
     {!native && <p className="module-note">Abra o aplicativo desktop para carregar sua biblioteca.</p>}
     {native && !windowsDesktop && <p className="module-note">A detecção da Steam, Epic Games e Xbox é voltada ao Windows. O cadastro por caminho aceita .exe, .lnk e .url. A abertura depende da compatibilidade do arquivo com o sistema.</p>}
-    {native && !catalog && busy && <p className="control-feedback" role="status">Buscando jogos instalados…</p>}
+    {native && !catalog && busy && <div>
+      <p className="control-feedback motion-loading" role="status">Buscando jogos instalados…</p>
+      <div className="games-loading" aria-hidden="true"><span className="motion-skeleton" /><span className="motion-skeleton" /><span className="motion-skeleton" /></div>
+    </div>}
 
     {lastGame && !query.trim() && !favoritesOnly && (
       <section className="glass-surface resume-card" aria-labelledby="resume-title">
@@ -207,9 +216,9 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
         {favoritesOnly && favoriteCount === 0 ? 'Use a estrela ao lado de um jogo para adicioná-lo aos favoritos.' : 'Nenhum jogo corresponde à busca.'}
       </p>}
 
-      <div className="games-list">
+      <div className="games-list" ref={gamesList}>
         {filtered.map(game => (
-          <article key={game.id} className="glass-surface game-tile">
+          <article key={game.id} data-motion-key={game.id} className="glass-surface game-tile">
             <div className="game-tile-cover">
               <GameArtwork game={game} />
               <button type="button" className={'fav-btn' + (game.favorite ? ' active' : '')}

@@ -58,7 +58,7 @@ export function MemoryCollectors({ status, busy, perform, onStatus, onFeedback }
         <div className="memory-preference-line">
           <div>
             <strong>{labels[kind]}</strong>
-            <span className="memory-collector-state" data-state={collector.state}>{states[collector.state]}</span>
+            <span className="memory-collector-state" key={collector.state} data-state={collector.state}>{states[collector.state]}</span>
           </div>
           <button type="button" className="ui-button" disabled={busy || collector.state === 'unavailable'}
             aria-label={(collector.authorized ? 'Desativar ' : 'Configurar ') + labels[kind]}

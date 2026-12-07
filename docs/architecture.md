@@ -26,3 +26,7 @@ O [serviço local do SYNC Memory](memory.md) possui banco e ciclo de inicializa�
 - `npm test` verifica capacidades, confirmação, concorrência e tratamento de erros.
 - `npm run build` verifica TypeScript e gera o frontend.
 - `cargo test --manifest-path src-tauri/Cargo.toml --lib` verifica o núcleo nativo, a validação das configurações, as rotinas, as integrações de jogos e a persistência do Memory em bancos isolados.
+
+## Movimento da interface
+
+O [SYNC Motion System](motion-system.md) define tokens, transições, acessibilidade e o roteiro de validação para qualquer alteração de interface.

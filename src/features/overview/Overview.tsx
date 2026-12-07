@@ -1,8 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { Dialog } from '../../components/Dialog';
+import { Dialog, DialogDismiss, type CloseDialog } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
 import { SyncOrb } from '../../components/SyncOrb/SyncOrb';
-import type { OrbMotion } from '../../components/SyncOrb/motion';
 import { native } from '../../platform/window';
 import { connectRemoteComputer, readRemoteComputers, removeRemoteComputer,
   type RemoteComputer, type RemoteState } from '../controls/api';
@@ -41,12 +40,11 @@ function DeviceButton({ device, selected, detailsId, onSelect, position }: {
   </button>;
 }
 
-function Diagram({ local, computers, selected, detailsId, motion, onSelect }: {
+function Diagram({ local, computers, selected, detailsId, onSelect }: {
   local: DiagramDevice;
   computers: RemoteComputer[];
   selected: string | null | undefined;
   detailsId: string;
-  motion: OrbMotion;
   onSelect: (id: string | null) => void;
 }) {
   const orbit = computers.slice(0, remotePositions.length);
@@ -59,7 +57,7 @@ function Diagram({ local, computers, selected, detailsId, motion, onSelect }: {
   ];
 
   return <div className="ecosystem-diagram" role="group" aria-label="Mapa dos dispositivos cadastrados">
-    <div className="ecosystem-orb"><SyncOrb motion={motion} /></div>
+    <div className="ecosystem-orb"><SyncOrb /></div>
     {nodes.map(({ device, position: { x, y } }) => {
       const left = x < 50;
       const originX = 50 + (x - 50) * 0.49;
@@ -84,8 +82,7 @@ function Diagram({ local, computers, selected, detailsId, motion, onSelect }: {
   </div>;
 }
 
-export function Overview({ motion, onOpenDevices }: {
-  motion: OrbMotion;
+export function Overview({ onOpenDevices }: {
   onOpenDevices: (entry?: DeviceEntry) => void;
 }) {
   const [setup, setSetup] = useState(readLocalSetup);
@@ -140,12 +137,12 @@ export function Overview({ motion, onOpenDevices }: {
     }
   }
 
-  function removeSelected() {
+  function removeSelected(close: CloseDialog) {
     if (!remote || !removing || busy) return;
     void operate('remove', async () => {
       const settings = await removeRemoteComputer(remote.settings.computers, removing.id);
       setRemote({ ...remote, settings });
-      setRemoving(null);
+      close(() => setRemoving(null));
       setSelectedId(undefined);
       return 'Computador removido.';
     });
@@ -224,7 +221,7 @@ export function Overview({ motion, onOpenDevices }: {
     </div>}
 
     {mode === 'map' ? <>
-      <Diagram local={local} computers={computers} selected={selectedId} detailsId={detailsId} motion={motion} onSelect={select} />
+      <Diagram local={local} computers={computers} selected={selectedId} detailsId={detailsId} onSelect={select} />
       {hasOverflow && <button className="text-link ecosystem-overflow" type="button" onClick={() => setMode('list')}>
         Ver todos os {computers.length} computadores
       </button>}
@@ -239,14 +236,14 @@ export function Overview({ motion, onOpenDevices }: {
     {mode === 'list' && !showDetails && message}
 
     {editingSetup && <Dialog title="Identificar este computador" onCancel={() => setEditingSetup(false)}>
-      <SetupPicker current={setup} onSelect={choice => {
+      {close => <><SetupPicker current={setup} onSelect={choice => {
         saveLocalSetup(choice);
         setSetup(choice);
-        setEditingSetup(false);
+        close();
       }} />
       <div className="sync-dialog-actions">
-        <button className="ui-button" type="button" onClick={() => setEditingSetup(false)}>Cancelar</button>
-      </div>
+        <DialogDismiss className="ui-button">Cancelar</DialogDismiss>
+      </div></>}
     </Dialog>}
     {removing && <RemoveComputerDialog computer={removing} busy={busy === 'remove'}
       error={feedback?.error ? feedback.text : undefined} onConfirm={removeSelected}

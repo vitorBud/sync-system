@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { Activity, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { NavigationDock } from './components/layout/NavigationDock';
 import { SpatialBackground } from './components/layout/SpatialBackground';
 import { TopBar } from './components/layout/TopBar';
-import { viewTitle, type PanelView } from './components/layout/navigation';
-import { readOrbMotion, saveOrbMotion, type OrbMotion } from './components/SyncOrb/motion';
+import { navigation, viewTitle, type PanelView } from './components/layout/navigation';
+import { useMotionSettings } from './design-system/motion/MotionProvider';
 import { Controls, type DeviceEntry } from './features/controls/Controls';
 import { Games } from './features/games/Games';
 import { Automations } from './features/automations/Automations';
@@ -15,27 +15,46 @@ import { AppUpdates } from './features/updates/AppUpdates';
 import { macTitlebar, native } from './platform/window';
 
 export function App() {
-  const [view, setView] = useState<PanelView>('overview');
+  const [route, setRoute] = useState<{ view: PanelView; visited: PanelView[]; direction: 'forward' | 'back' }>({
+    view: 'overview', visited: ['overview'], direction: 'forward',
+  });
+  const { view } = route;
+  const motion = useMotionSettings();
   const [deviceEntry, setDeviceEntry] = useState<DeviceEntry>();
-  const [orbMotion, setOrbMotion] = useState(readOrbMotion);
   const [guideTopic, setGuideTopic] = useState<GuideTopic>('remote');
   const [searchQuery, setSearchQuery] = useState('');
+  const [gameSearch, setGameSearch] = useState<{ query: string }>();
   const [error, setError] = useState('');
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const content = useRef<HTMLElement>(null);
+  const scroll = useRef<Partial<Record<PanelView, number>>>({});
+  const focusContent = useRef(false);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.runtime = native ? 'native' : 'browser';
   }, []);
 
   useLayoutEffect(() => {
-    if (content.current) content.current.scrollTop = 0;
+    if (!content.current) return;
+    content.current.scrollTop = scroll.current[view] ?? 0;
+    if (focusContent.current) content.current.focus({ preventScroll: true });
+    focusContent.current = false;
   }, [view]);
 
   function navigate(tab: PanelView) {
     setDeviceEntry(undefined);
     setSearchQuery('');
-    setView(tab);
+    if (view === tab) return;
+    if (content.current) {
+      scroll.current[view] = content.current.scrollTop;
+      focusContent.current = content.current.contains(document.activeElement);
+    }
+    setRoute(current => ({
+      view: tab,
+      visited: current.visited.includes(tab) ? current.visited : [...current.visited, tab],
+      direction: navigation.findIndex(item => item.id === tab) < navigation.findIndex(item => item.id === current.view)
+        ? 'back' : 'forward',
+    }));
   }
 
   function openGuide(topic: GuideTopic) {
@@ -48,11 +67,6 @@ export function App() {
     setDeviceEntry(entry);
   }
 
-  function changeOrbMotion(motion: OrbMotion) {
-    setOrbMotion(motion);
-    saveOrbMotion(motion);
-  }
-
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const query = searchQuery.trim().toLowerCase();
@@ -62,25 +76,33 @@ export function App() {
     } else if (/wake.on.lan|despertar|acordar/.test(query)) {
       openGuide('wol');
     } else {
-      setView('games');
+      setGameSearch({ query });
+      navigate('games');
     }
   }
 
-  return <div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={orbMotion}>
+  const pages = {
+    overview: <Overview onOpenDevices={openDevices} />,
+    devices: <Controls onOpenGuide={openGuide} entry={deviceEntry} />,
+    memory: <Memory />,
+    games: <Games search={gameSearch} onOpenGuide={() => openGuide('games')} />,
+    automations: <Automations />,
+    guides: <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} />,
+    settings: <Settings />,
+  };
+
+  return <div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={motion.mode}
+    data-window-hidden={!motion.window.visible || undefined}>
     <SpatialBackground />
     <TopBar title={viewTitle(view)} showSearch={view !== 'games'} query={searchQuery}
       onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError} />
-    <main className="app-content" data-view={view} ref={content}>
+    <main className="app-content" data-view={view} ref={content} tabIndex={-1} aria-label={viewTitle(view)}>
       {error && <p className="control-feedback" role="alert">{error}</p>}
-      <div className="app-page" key={view}>
-        {view === 'overview' && <Overview motion={orbMotion} onOpenDevices={openDevices} />}
-        {view === 'devices' && <Controls onOpenGuide={openGuide} entry={deviceEntry} />}
-        {view === 'memory' && <Memory />}
-        {view === 'games' && <Games initialQuery={searchQuery} onOpenGuide={() => openGuide('games')} />}
-        {view === 'automations' && <Automations />}
-        {view === 'guides' && <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} />}
-        {view === 'settings' && <Settings orbMotion={orbMotion} onOrbMotionChange={changeOrbMotion} />}
-      </div>
+      {route.visited.map(page => <Activity key={page} mode={page === view ? 'visible' : 'hidden'}>
+        <div className="app-page" data-panel={page} data-enter={page === view ? route.direction : undefined}>
+          {pages[page]}
+        </div>
+      </Activity>)}
       <AppUpdates visible={view === 'settings'} onAvailability={setUpdateAvailable} />
     </main>
     <footer className="dock-area">
