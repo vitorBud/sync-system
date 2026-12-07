@@ -170,3 +170,93 @@ pub(crate) async fn memory_retry(
     })
     .await
 }
+
+#[tauri::command]
+pub(crate) async fn memory_set_collector(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    kind: super::models::CollectorKind,
+    enabled: bool,
+    accepted: bool,
+    consent_version: u16,
+) -> MemoryResult<MemoryStatus> {
+    run(window, service, move |service| {
+        service.set_collector(kind, enabled, accepted, consent_version)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_watched_folders(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+) -> MemoryResult<Vec<super::models::WatchedFolder>> {
+    run(window, service, MemoryService::watched_folders).await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_choose_folder(
+    app: AppHandle,
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    kind: super::models::CollectorKind,
+) -> MemoryResult<Option<Vec<super::models::WatchedFolder>>> {
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    {
+        if kind == super::models::CollectorKind::Applications {
+            return Err(MemoryError::InvalidFolder);
+        }
+        let parent = window.clone();
+        run(window, service, move |service| {
+            use tauri::{Emitter, Manager};
+            use tauri_plugin_dialog::DialogExt;
+            let mut picker = app
+                .dialog()
+                .file()
+                .set_title("Autorizar pasta para o SYNC Memory")
+                .set_parent(&parent);
+            if kind == super::models::CollectorKind::Downloads {
+                if let Ok(downloads) = app.path().download_dir() {
+                    picker = picker.set_directory(downloads);
+                }
+            }
+            let Some(path) = picker.blocking_pick_folder() else {
+                return Ok(None);
+            };
+            let path = path.into_path().map_err(|_| MemoryError::InvalidFolder)?;
+            let folders = service.authorize_folder(&path, kind)?;
+            let _ = app.emit("memory:changed", false);
+            Ok(Some(folders))
+        })
+        .await
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = (app, window, service, kind);
+        Err(MemoryError::CollectorUnavailable)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn memory_revoke_folder(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    folder_id: String,
+) -> MemoryResult<Vec<super::models::WatchedFolder>> {
+    run(window, service, move |service| {
+        service.revoke_folder(&folder_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_record_location(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    record_id: String,
+) -> MemoryResult<Option<super::models::FileLocation>> {
+    run(window, service, move |service| {
+        service.record_location(&record_id)
+    })
+    .await
+}

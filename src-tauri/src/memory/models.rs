@@ -1,7 +1,8 @@
 use serde::{Deserialize, Serialize};
 
-pub(crate) const SCHEMA_VERSION: i32 = 1;
+pub(crate) const SCHEMA_VERSION: i32 = 2;
 pub(crate) const CONSENT_VERSION: u16 = 1;
+pub(crate) const COLLECTOR_CONSENT_VERSION: u16 = 1;
 pub(super) const DAY_MS: i64 = 86_400_000;
 pub(super) const MAX_DATE_MS: i64 = 8_640_000_000_000_000;
 
@@ -19,6 +20,12 @@ pub(crate) enum MemoryError {
     MemoryDisabled,
     InvalidRetention,
     InvalidHistoryQuery,
+    InvalidFolder,
+    FolderLimit,
+    FolderOverlap,
+    FolderUnavailable,
+    FolderPermissionRequired,
+    CollectorUnavailable,
     InvalidExclusion,
     DuplicateExclusion,
     ConfirmationRequired,
@@ -78,6 +85,89 @@ pub(crate) struct MemoryStatus {
     pub(super) paused: bool,
     pub(super) collection_available: bool,
     pub(super) required_consent_version: u16,
+    pub(super) collectors: Vec<CollectorStatus>,
+    pub(super) active_application: Option<ActiveApplication>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum CollectorKind {
+    Applications,
+    Files,
+    Downloads,
+}
+
+impl CollectorKind {
+    pub(super) fn index(self) -> usize {
+        match self {
+            Self::Applications => 0,
+            Self::Files => 1,
+            Self::Downloads => 2,
+        }
+    }
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::Applications => "applications",
+            Self::Files => "files",
+            Self::Downloads => "downloads",
+        }
+    }
+    pub(super) fn from_storage(value: &str) -> MemoryResult<Self> {
+        match value {
+            "applications" => Ok(Self::Applications),
+            "files" => Ok(Self::Files),
+            "downloads" => Ok(Self::Downloads),
+            _ => Err(MemoryError::InvalidSchema),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum CollectorState {
+    Disabled,
+    AwaitingConsent,
+    Initializing,
+    Recording,
+    Idle,
+    Paused,
+    Unavailable,
+    PermissionRequired,
+    Error,
+    NoFolders,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CollectorStatus {
+    pub(super) kind: CollectorKind,
+    pub(super) authorized: bool,
+    pub(super) state: CollectorState,
+    pub(super) required_consent_version: u16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ActiveApplication {
+    pub(super) id: String,
+    pub(super) name: String,
+    pub(super) started_at_utc_ms: i64,
+    pub(super) last_activity_at_utc_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WatchedFolder {
+    pub(super) id: String,
+    pub(super) path: String,
+    pub(super) kind: CollectorKind,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct FileLocation {
+    pub(super) path: String,
+    pub(super) exists: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
@@ -164,6 +254,7 @@ pub(crate) struct HistoryRecord {
     pub(super) record_type: Option<String>,
     pub(super) source: Option<String>,
     pub(super) local_device: bool,
+    pub(super) title: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

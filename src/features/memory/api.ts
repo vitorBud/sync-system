@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import type {
   DeviceIdentity, Exclusion, HistoryPage, HistoryQuery, MemoryPreferences, MemoryStatus, RecordCounts, Retention,
+  CollectorKind, FileLocation, FolderKind, WatchedFolder,
 } from './types.ts';
 
 export function createMemoryApi(call: typeof invoke = invoke) {
@@ -20,6 +21,12 @@ export function createMemoryApi(call: typeof invoke = invoke) {
     removeExclusion: (exclusion: Exclusion) => call<boolean>('memory_remove_exclusion', { exclusion }),
     clearHistory: (confirmed: true) => call<RecordCounts>('memory_clear_history', { confirmed }),
     retry: () => call<MemoryStatus>('memory_retry'),
+    setCollector: (kind: CollectorKind, enabled: boolean, consentVersion: number) =>
+      call<MemoryStatus>('memory_set_collector', { kind, enabled, accepted: enabled, consentVersion }),
+    watchedFolders: () => call<WatchedFolder[]>('memory_watched_folders'),
+    chooseFolder: (kind: FolderKind) => call<WatchedFolder[] | null>('memory_choose_folder', { kind }),
+    revokeFolder: (folderId: string) => call<WatchedFolder[]>('memory_revoke_folder', { folderId }),
+    recordLocation: (recordId: string) => call<FileLocation | null>('memory_record_location', { recordId }),
   };
 }
 
@@ -38,6 +45,12 @@ export function memoryErrorMessage(error: unknown, fallback: string) {
     case 'memoryDisabled': return 'Ative a memória para alterar a pausa.';
     case 'confirmationRequired': return 'Confirme a limpeza antes de continuar.';
     case 'invalidHistoryQuery': return 'Não foi possível consultar este período.';
+    case 'invalidFolder': return 'Escolha uma pasta local dentro da sua pasta de usuário, fora das exclusões.';
+    case 'folderLimit': return 'Você pode autorizar até 24 pastas.';
+    case 'folderOverlap': return 'Esta pasta já está coberta por uma autorização ou contém uma pasta autorizada.';
+    case 'folderUnavailable': return 'Não foi possível acessar a pasta selecionada.';
+    case 'folderPermissionRequired': return 'O sistema exige permissão para acessar a pasta selecionada.';
+    case 'collectorUnavailable': return 'Este coletor está indisponível nesta plataforma.';
     default: return fallback;
   }
 }

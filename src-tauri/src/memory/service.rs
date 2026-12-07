@@ -1,15 +1,19 @@
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use rusqlite::{Connection, TransactionBehavior};
+use rusqlite::{Connection, Transaction, TransactionBehavior};
 
 use super::{
+    collection_store,
+    collectors::{self, application, filesystem, Control, KINDS},
     db,
     models::{
-        DatabaseStatus, DeviceIdentity, Exclusion, HistoryPage, HistoryQuery, MemoryError,
-        MemoryResult, MemoryStatus, Preferences, RecordCounts, CONSENT_VERSION, SCHEMA_VERSION,
+        CollectorKind, CollectorState, CollectorStatus, DatabaseStatus, DeviceIdentity, Exclusion,
+        FileLocation, HistoryPage, HistoryQuery, MemoryError, MemoryResult, MemoryStatus,
+        Preferences, RecordCounts, WatchedFolder, COLLECTOR_CONSENT_VERSION, CONSENT_VERSION,
+        SCHEMA_VERSION,
     },
     privacy, repository,
 };
@@ -23,13 +27,22 @@ enum Database {
 #[derive(Clone)]
 pub(crate) struct MemoryService {
     database: Arc<Mutex<Database>>,
+    pub(super) control: Arc<Control>,
+    home: Option<PathBuf>,
 }
 
 impl MemoryService {
     pub(crate) fn new() -> Self {
         Self {
             database: Arc::new(Mutex::new(Database::Initializing)),
+            control: Arc::default(),
+            home: None,
         }
+    }
+
+    pub(super) fn with_home(mut self, home: Option<PathBuf>) -> Self {
+        self.home = home;
+        self
     }
 
     fn lock(&self) -> MemoryResult<MutexGuard<'_, Database>> {
@@ -47,16 +60,17 @@ impl MemoryService {
                 Ok(connection) => Database::Available(connection),
                 Err(reason) => Database::Unavailable(reason),
             };
+            self.control.invalidate();
         }
-        Self::snapshot(&state)
+        self.snapshot(&state)
     }
 
     pub(crate) fn status(&self) -> MemoryResult<MemoryStatus> {
         let state = self.lock()?;
-        Self::snapshot(&state)
+        self.snapshot(&state)
     }
 
-    fn snapshot(state: &Database) -> MemoryResult<MemoryStatus> {
+    fn snapshot(&self, state: &Database) -> MemoryResult<MemoryStatus> {
         let (database, enabled, paused) = match state {
             Database::Initializing => (DatabaseStatus::Initializing, false, false),
             Database::Unavailable(reason) => (
@@ -77,11 +91,52 @@ impl MemoryService {
                 )
             }
         };
+        let ready = matches!(database, DatabaseStatus::Available { .. });
+        let live = self.control.live(self.control.epoch());
+        let permissions = match state {
+            Database::Available(connection) => collection_store::permissions(connection)?,
+            _ => [(false, false); 3],
+        };
+        let collectors = KINDS
+            .into_iter()
+            .map(|kind| {
+                let (authorized, accepted) = permissions[kind.index()];
+                let state = if !collectors::supported() {
+                    CollectorState::Unavailable
+                } else if !ready {
+                    CollectorState::Initializing
+                } else if !enabled || (accepted && !authorized) {
+                    CollectorState::Disabled
+                } else if !authorized {
+                    CollectorState::AwaitingConsent
+                } else if paused {
+                    CollectorState::Paused
+                } else if self.control.worker_failed() {
+                    CollectorState::Error
+                } else {
+                    live.as_ref().map_or(CollectorState::Initializing, |state| {
+                        state.states[kind.index()]
+                    })
+                };
+                CollectorStatus {
+                    kind,
+                    authorized,
+                    state,
+                    required_consent_version: COLLECTOR_CONSENT_VERSION,
+                }
+            })
+            .collect();
         Ok(MemoryStatus {
             database,
             enabled,
             paused,
-            collection_available: false,
+            collection_available: ready && collectors::supported(),
+            collectors,
+            active_application: if enabled && !paused && permissions[0].0 {
+                live.and_then(|live| live.active)
+            } else {
+                None
+            },
             required_consent_version: CONSENT_VERSION,
         })
     }
@@ -114,11 +169,162 @@ impl MemoryService {
         self.with_connection(|connection| repository::history(connection, query))
     }
 
+    fn change_privacy<T>(
+        &self,
+        operation: impl FnOnce(&Transaction<'_>) -> MemoryResult<T>,
+    ) -> MemoryResult<T> {
+        self.with_connection(|connection| {
+            let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            let result = operation(&tx)?;
+            if let Some(active) = self
+                .control
+                .live(self.control.epoch())
+                .and_then(|live| live.active)
+            {
+                collection_store::checkpoint(&tx, &active.id, active.last_activity_at_utc_ms)?;
+            }
+            collection_store::close_open(&tx)?;
+            tx.commit()?;
+            self.control.invalidate();
+            Ok(result)
+        })
+    }
+
+    pub(crate) fn watched_folders(&self) -> MemoryResult<Vec<WatchedFolder>> {
+        self.with_connection(|connection| collection_store::folders(connection))
+    }
+
+    pub(crate) fn authorize_folder(
+        &self,
+        path: &Path,
+        kind: CollectorKind,
+    ) -> MemoryResult<Vec<WatchedFolder>> {
+        if !collectors::supported() || kind == CollectorKind::Applications {
+            return Err(MemoryError::CollectorUnavailable);
+        }
+        let home = self.home.as_deref().ok_or(MemoryError::FolderUnavailable)?;
+        let path = filesystem::validate_folder(path, home)?;
+        self.change_privacy(|tx| {
+            let policy = collection_store::policy(tx, self.home.clone())?;
+            policy.files.validate_root(&path)?;
+            collection_store::add_folder(tx, &path, kind, db::utc_now_ms()?)?;
+            collection_store::folders(tx)
+        })
+    }
+
+    pub(crate) fn revoke_folder(&self, id: &str) -> MemoryResult<Vec<WatchedFolder>> {
+        if uuid::Uuid::parse_str(id).is_err() {
+            return Err(MemoryError::InvalidFolder);
+        }
+        self.change_privacy(|tx| {
+            collection_store::remove_folder(tx, id)?;
+            collection_store::folders(tx)
+        })
+    }
+
+    pub(crate) fn set_collector(
+        &self,
+        kind: CollectorKind,
+        enabled: bool,
+        accepted: bool,
+        version: u16,
+    ) -> MemoryResult<MemoryStatus> {
+        if enabled && (!accepted || version != COLLECTOR_CONSENT_VERSION) {
+            return Err(MemoryError::InvalidConsent);
+        }
+        if enabled && !collectors::supported() {
+            return Err(MemoryError::CollectorUnavailable);
+        }
+        self.change_privacy(|tx| {
+            collection_store::set_permission(tx, kind, enabled, db::utc_now_ms()?)
+        })?;
+        self.status()
+    }
+
+    pub(crate) fn record_location(&self, id: &str) -> MemoryResult<Option<FileLocation>> {
+        if uuid::Uuid::parse_str(id).is_err() {
+            return Ok(None);
+        }
+        self.with_connection(|connection| {
+            collection_store::location(connection, id, self.home.clone())
+        })
+    }
+
+    pub(super) fn policy(&self, epoch: u64) -> MemoryResult<Option<collection_store::Policy>> {
+        self.with_connection(|connection| {
+            if self.control.epoch() != epoch || self.control.stopped() {
+                return Ok(None);
+            }
+            collection_store::policy(connection, self.home.clone()).map(Some)
+        })
+    }
+
+    pub(super) fn write_samples(
+        &self,
+        epoch: u64,
+        policy: &collection_store::Policy,
+        applications: &[application::Change],
+        files: &[filesystem::Entry],
+        now: i64,
+    ) -> MemoryResult<Option<(MemoryResult<bool>, MemoryResult<bool>)>> {
+        self.with_connection(|connection| {
+            if self.control.epoch() != epoch || self.control.stopped() {
+                return Ok(None);
+            }
+            let apps = (|| {
+                if applications.is_empty() || !policy.files.allowed[0] {
+                    return Ok(false);
+                }
+                let tx = connection.transaction()?;
+                let changed =
+                    collection_store::app_changes(&tx, applications, &policy.excluded_apps)?;
+                tx.commit()?;
+                Ok(changed)
+            })();
+            let files = (|| {
+                if files.is_empty() {
+                    return Ok(false);
+                }
+                let tx = connection.transaction()?;
+                let changed = collection_store::store_files(&tx, files, &policy.files, now)?;
+                tx.commit()?;
+                Ok(changed)
+            })();
+            Ok(Some((apps, files)))
+        })
+    }
+
+    pub(super) fn finish_sessions(&self, changes: &[application::Change]) -> MemoryResult<()> {
+        self.with_connection(|connection| {
+            let tx = connection.transaction()?;
+            for change in changes {
+                if let application::Change::Close(session) = change {
+                    collection_store::checkpoint(&tx, &session.id, session.evidence)?;
+                }
+            }
+            collection_store::close_open(&tx)?;
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub(super) fn maintain_retention(&self, now: i64) -> MemoryResult<bool> {
+        self.with_connection(|connection| {
+            let Some(days) = repository::preferences(connection)?.retention_days else {
+                return Ok(false);
+            };
+            let tx = connection.transaction()?;
+            let count = repository::expire(&tx, now, days)?;
+            tx.commit()?;
+            Ok(count != 0)
+        })
+    }
+
     pub(crate) fn enable(&self, accepted: bool, version: u16) -> MemoryResult<Preferences> {
         if !accepted || version != CONSENT_VERSION {
             return Err(MemoryError::InvalidConsent);
         }
-        self.with_connection(|connection| {
+        self.change_privacy(|connection| {
             let current = repository::preferences(connection)?;
             if current.enabled && current.consent_version == Some(version) {
                 return Ok(current);
@@ -129,14 +335,14 @@ impl MemoryService {
     }
 
     pub(crate) fn disable(&self) -> MemoryResult<Preferences> {
-        self.with_connection(|connection| {
+        self.change_privacy(|connection| {
             repository::disable(connection)?;
             repository::preferences(connection)
         })
     }
 
     pub(crate) fn set_paused(&self, paused: bool) -> MemoryResult<Preferences> {
-        self.with_connection(|connection| {
+        self.change_privacy(|connection| {
             repository::set_paused(connection, paused)?;
             repository::preferences(connection)
         })
@@ -163,25 +369,19 @@ impl MemoryService {
 
     pub(crate) fn add_exclusion(&self, exclusion: Exclusion) -> MemoryResult<Exclusion> {
         let exclusion = privacy::normalize_exclusion(exclusion)?;
-        self.with_connection(|connection| repository::add_exclusion(connection, &exclusion))?;
+        self.change_privacy(|connection| repository::add_exclusion(connection, &exclusion))?;
         Ok(exclusion)
     }
 
     pub(crate) fn remove_exclusion(&self, exclusion: Exclusion) -> MemoryResult<bool> {
         let exclusion = privacy::normalize_exclusion(exclusion)?;
-        self.with_connection(|connection| repository::remove_exclusion(connection, &exclusion))
+        self.change_privacy(|connection| repository::remove_exclusion(connection, &exclusion))
     }
 
     pub(crate) fn clear_history(&self, confirmed: bool) -> MemoryResult<RecordCounts> {
         if !confirmed {
             return Err(MemoryError::ConfirmationRequired);
         }
-        self.with_connection(|connection| {
-            let transaction =
-                connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-            let deleted = repository::clear(&transaction)?;
-            transaction.commit()?;
-            Ok(deleted)
-        })
+        self.change_privacy(repository::clear)
     }
 }

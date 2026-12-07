@@ -45,7 +45,9 @@ function scrollTrack(event: KeyboardEvent<HTMLDivElement>) {
   event.preventDefault();
 }
 
-export function MemoryTimeline({ records, onOpen }: { records: HistoryRecord[]; onOpen: (record: HistoryRecord) => void }) {
+export function MemoryTimeline({ records, onOpen, activeId }: {
+  records: HistoryRecord[]; onOpen: (record: HistoryRecord) => void; activeId?: string;
+}) {
   const gradient = useId();
   const style = { '--memory-columns': records.length } as CSSProperties;
   return <div className="memory-track-scroll" role="region" aria-label="Timeline horizontal" tabIndex={0} onKeyDown={scrollTrack}>
@@ -53,7 +55,7 @@ export function MemoryTimeline({ records, onOpen }: { records: HistoryRecord[]; 
       <ol className="memory-track-records">{records.map((record, index) => <li key={record.kind + ':' + record.id} className="memory-track-stop"
         style={{ '--anchor-height': anchorHeight(index) + '%' } as CSSProperties}>
         <span className="memory-anchor" aria-hidden="true" />
-        <MemoryRecord record={record} onOpen={onOpen} />
+        <MemoryRecord record={record} onOpen={onOpen} active={record.id === activeId} />
       </li>)}</ol>
       <svg viewBox={`0 0 ${records.length * 100} 100`} preserveAspectRatio="none" className="memory-track-path"
         aria-hidden="true" focusable="false">

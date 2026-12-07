@@ -5,7 +5,23 @@ export type MemoryStatus = {
   paused: boolean;
   collectionAvailable: boolean;
   requiredConsentVersion: number;
+  collectors: CollectorStatus[];
+  activeApplication: ActiveApplication | null;
 };
+
+export type CollectorKind = 'applications' | 'files' | 'downloads';
+export type FolderKind = Exclude<CollectorKind, 'applications'>;
+export type CollectorState = 'disabled' | 'awaitingConsent' | 'initializing' | 'recording' | 'idle' |
+  'paused' | 'unavailable' | 'permissionRequired' | 'error' | 'noFolders';
+export type CollectorStatus = { kind: CollectorKind; authorized: boolean; state: CollectorState; requiredConsentVersion: number };
+export type ActiveApplication = {
+  id: string;
+  name: string;
+  startedAtUtcMs: number;
+  lastActivityAtUtcMs: number;
+};
+export type WatchedFolder = { id: string; path: string; kind: FolderKind };
+export type FileLocation = { path: string; exists: boolean };
 
 export type MemoryPreferences = {
   enabled: boolean;
@@ -33,6 +49,7 @@ export type HistoryRecord = HistoryCursor & {
   recordType: string | null;
   source: string | null;
   localDevice: boolean;
+  title: string | null;
 };
 
 export type HistoryQuery = {

@@ -60,6 +60,28 @@ test('erros desconhecidos não exibem caminhos ou dados retornados pelo backend'
   assert.match(memoryErrorMessage({ code: 'unsupportedSchema' }, 'Falha local'), /mais recente/);
 });
 
+test('coletores enviam aceite por categoria e operam sobre identificadores e seleção nativa', async () => {
+  const calls: [string, unknown][] = [];
+  const api = createMemoryApi(async <T>(command: string, args?: unknown): Promise<T> => {
+    calls.push([command, args]);
+    return {} as T;
+  });
+  await api.setCollector('applications', true, 1);
+  await api.setCollector('files', false, 1);
+  await api.watchedFolders();
+  await api.chooseFolder('downloads');
+  await api.revokeFolder('folder-id');
+  await api.recordLocation('record-id');
+  assert.deepEqual(calls, [
+    ['memory_set_collector', { kind: 'applications', enabled: true, accepted: true, consentVersion: 1 }],
+    ['memory_set_collector', { kind: 'files', enabled: false, accepted: false, consentVersion: 1 }],
+    ['memory_watched_folders', undefined],
+    ['memory_choose_folder', { kind: 'downloads' }],
+    ['memory_revoke_folder', { folderId: 'folder-id' }],
+    ['memory_record_location', { recordId: 'record-id' }],
+  ]);
+});
+
 test('duração usa os timestamps do registro', () => {
   assert.equal(formatDuration(0, 500), 'Menos de 1 s');
   assert.equal(formatDuration(2000, 2000 + 83 * 60_000), '1 h 23 min');

@@ -131,6 +131,7 @@ pub(super) fn history(connection: &Connection, query: HistoryQuery) -> MemoryRes
                 record_type: history_label(row.get(5)?),
                 source: history_label(row.get(6)?),
                 local_device: row.get(7)?,
+                title: row.get(8)?,
             })
         },
     )?;
@@ -188,17 +189,17 @@ pub(super) fn remove_exclusion(
     Ok(changed != 0)
 }
 
-pub(super) fn expire(transaction: &Transaction<'_>, now: i64, days: u16) -> MemoryResult<()> {
+pub(super) fn expire(transaction: &Transaction<'_>, now: i64, days: u16) -> MemoryResult<usize> {
     let cutoff = now - i64::from(days) * DAY_MS;
-    transaction.execute(
+    let events = transaction.execute(
         "DELETE FROM activity_events WHERE occurred_at_utc_ms < ?1",
         [cutoff],
     )?;
-    transaction.execute(
+    let sessions = transaction.execute(
         "DELETE FROM usage_sessions WHERE ended_at_utc_ms IS NOT NULL AND ended_at_utc_ms < ?1",
         [cutoff],
     )?;
-    Ok(())
+    Ok(events + sessions)
 }
 
 pub(super) fn clear(transaction: &Transaction<'_>) -> MemoryResult<RecordCounts> {

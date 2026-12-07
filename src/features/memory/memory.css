@@ -310,3 +310,12 @@
   .memory-exclusion-form label:nth-child(2) { grid-column: 1; }
   .memory-time-nav { padding-inline: 4px; gap: 1px; }
 }
+
+.memory-live-app { margin: 4px 0 0; color: var(--color-lavender); font-size: var(--text-small); overflow-wrap: anywhere; }
+.memory-record-copy .memory-record-device[data-active] { color: var(--color-lavender); }
+.memory-collector { margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--glass-edge); }
+.memory-collector-state { margin-inline-start: 8px; color: var(--color-muted); font-size: var(--text-small); }
+.memory-collector-state[data-state="recording"] { color: var(--color-lavender); }
+.memory-collector-state:is([data-state="error"], [data-state="permissionRequired"]) { color: #ffc5ae; }
+.memory-collector-consent { margin-top: 8px; padding: 8px; border-radius: var(--radius-control); }
+.memory-collector-consent .module-tools, .memory-watched-folders > button { margin-top: 6px; }

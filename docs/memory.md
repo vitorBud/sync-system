@@ -6,6 +6,7 @@ O Memory é um módulo Rust local por instalação. A inicialização cria `memo
 
 - `db.rs` prepara o diretório, abre a conexão, valida o banco e aplica a retenção. Em Unix, o arquivo novo recebe modo `0600` e o diretório, quando criado pelo Memory, recebe modo `0700`, sujeitos ao umask. No Windows, o arquivo herda as permissões do diretório de dados local. Arquivos e diretórios preexistentes mantêm as permissões.
 - `migrations.rs` aplica as migrações e grava `PRAGMA user_version` na mesma transação. A versão 1 também define um `application_id` próprio. Bancos alheios, inválidos ou de versão superior são preservados. A falha é exposta pelo estado do Memory e o app continua com os demais módulos disponíveis.
+- `schema_v2.sql` acrescenta as tabelas dos coletores. A migração preserva o UUID, as preferências, as exclusões e o histórico da v1. As três novas autorizações começam desativadas.
 - O UUID v4 é gerado na primeira migração junto das preferências. Ele identifica a instalação e permanece após reinício e limpeza do histórico. A identidade tem finalidade de origem e deduplicação futura. Autenticação exigirá um mecanismo próprio.
 - A conexão usa chaves estrangeiras, `trusted_schema=OFF` e tempo limite de três segundos para bloqueios. A abertura rejeita links simbólicos no arquivo do banco. As operações aceitam dados apenas por parâmetros ou tipos de domínio.
 
@@ -16,6 +17,10 @@ O Memory é um módulo Rust local por instalação. A inicialização cria `memo
 | `privacy_exclusions` | Par único de tipo e valor para aplicativos e pastas. |
 | `activity_events` | Eventos pontuais com ID estável, origem, categoria, tipo e horário. Metadados opcionais limitados a 8 KiB para uso futuro. |
 | `usage_sessions` | Sessões com início e, quando encerradas, término maior ou igual ao início. |
+| `collector_permissions` | Estado, versão e data do aceite para aplicativos, arquivos e Downloads. |
+| `watched_folders` | Pastas selecionadas, finalidade da autorização e data do aceite. |
+| `foreground_sessions` | Nome, identificador de aplicativo, plataforma e última atividade confirmada, vinculados a `usage_sessions`. |
+| `file_activities` | Nome e caminho relativo do arquivo, vínculos com o evento e a pasta autorizada. Remover a autorização preserva o evento anterior. |
 
 Datas e horários são inteiros em milissegundos UTC. Índices por hora, categoria e instalação preparam consultas por período e paginação futura. A retenção de sessões usa um índice parcial por data de encerramento. A interface poderá converter os horários para o fuso local na apresentação.
 
@@ -23,15 +28,33 @@ Datas e horários são inteiros em milissegundos UTC. Índices por hora, categor
 
 O Tauri mantém um `MemoryService` compartilhado. Uma conexão é serializada por mutex. A inicialização e os comandos IPC executam em trabalhadores de operações bloqueantes, com transações curtas. O modo `DELETE` usa um journal de rollback transitório e simplifica a operação com um arquivo principal quando a conexão está ociosa. WAL poderá ser reavaliado quando houver leitores e gravações concorrentes. A cópia para backup deve ocorrer com o app fechado até existir uma rotina própria de backup. [PRAGMAs do SQLite](https://www.sqlite.org/pragma.html) · [Trabalhadores bloqueantes do Tauri](https://docs.rs/tauri/latest/tauri/async_runtime/fn.spawn_blocking.html)
 
+Um trabalhador Rust controla os coletores durante a execução do SYNC, inclusive com a janela minimizada ou na bandeja. Ao sair pelo menu da bandeja, o trabalhador encerra a sessão e libera os observadores. O serviço aplica alterações de privacidade e limpeza sob o mesmo mutex usado pela gravação. Uma revisão de configuração invalida as filas antigas e reinicia os coletores com as permissões atuais. Sessões e lotes de arquivos usam transações separadas.
+
 ## Consentimento, exclusões e retenção
 
-O Memory inicia desativado, sem consentimento e com retenção de 90 dias. O backend exige aceite explícito da versão atual do consentimento. A desativação limpa a pausa e preserva a data e a versão do último aceite. Ativar após desativar exige novo aceite. Pausar e retomar preservam o aceite. O estado distingue o banco disponível, a preferência habilitada, a pausa e a disponibilidade efetiva de coleta. A coleta permanece indisponível nesta fase.
+O Memory inicia desativado, sem consentimento e com retenção de 90 dias. O backend exige aceite explícito da versão atual do consentimento geral e, separadamente, de cada coletor. Pausar ou desativar interrompe todos os coletores. Reativar exige um novo aceite geral e retoma as autorizações individuais que continuarem habilitadas. Arquivos e Downloads exigem também uma pasta autorizada para a finalidade correspondente.
 
-Exclusões de aplicativos aceitam identificadores ou nomes separados de caminhos, com normalização para minúsculas e limite de 255 bytes. Exclusões de pastas exigem caminhos absolutos do sistema, sem componentes de caminho pai e com limite de 4096 bytes. O Windows usa comparação normalizada em ASCII para caminhos. O módulo armazena essas regras localmente e evita acessar os caminhos cadastrados.
+Exclusões de aplicativos aceitam nome, identificador de bundle ou executável, com normalização para minúsculas e limite de 255 bytes. No Windows, o executável pode ser informado com ou sem `.exe`. Exclusões de pastas exigem caminhos absolutos, sem componentes de caminho pai e com limite de 4096 bytes. A coleta aplica as exclusões a todos os subdiretórios e compara esses caminhos sem distinção de caixa no Windows e no macOS, de forma conservadora inclusive em volumes que distinguem caixa. O histórico anterior é preservado ao adicionar exclusões.
 
-A retenção aceita 7, 30, 90, 180 e 365 dias, ou ilimitada, representada por `NULL`. Ela é aplicada na inicialização bem-sucedida e quando a retenção é salva. Uma alteração de prazo e a limpeza correspondente ocorrem na mesma transação. A limpeza remove eventos anteriores ao corte e sessões encerradas antes do corte, preservando sessões abertas. A retenção ilimitada pula a limpeza. A exclusão explícita, por sua vez, remove todo o histórico em uma transação, inclusive sessões abertas. Identidade, consentimento, preferências, exclusões e dados de outros módulos são preservados.
+A retenção aceita 7, 30, 90, 180 e 365 dias, ou ilimitada, representada por `NULL`. Ela é aplicada na inicialização, ao salvar o prazo e a cada hora de execução nas plataformas com coletores. A limpeza periódica remove eventos anteriores ao corte e sessões encerradas antes do corte, preservando sessões abertas. A exclusão explícita remove todo o histórico em uma transação, inclusive sessões abertas. A identidade, os consentimentos, as pastas autorizadas, as exclusões, as preferências e os arquivos do computador são preservados.
 
 As permissões do sistema operacional protegem os dados locais. O SQLite convencional armazena o conteúdo sem criptografia em repouso. `secure_delete` reduz resíduos deixados pelas linhas no arquivo principal. A exclusão é lógica e cópias, journals, backups e vestígios físicos podem permanecer recuperáveis. Os erros IPC são códigos de domínio e deixam caminhos e valores privados fora dos logs.
+
+## Memory 1.3 · Aplicativos
+
+- No macOS, o AppKit fornece o aplicativo em primeiro plano, seu nome e o identificador de bundle. O Quartz fornece o tempo agregado desde a última interação e o estado da sessão de console. A indicação de tela bloqueada usa uma chave não documentada quando disponível. A saída do console e o processo de login também interrompem a sessão. [NSWorkspace](https://developer.apple.com/documentation/appkit/nsworkspace/frontmostapplication) · [CGSession](https://developer.apple.com/documentation/coregraphics/cgsessioncopycurrentdictionary%28%29?changes=_9&language=objc)
+- No Windows, a janela em primeiro plano identifica o processo e `QueryFullProcessImageNameW` fornece o nome do executável. Só o nome sem diretório é salvo para agrupar sessões. Executáveis diferentes com o mesmo nome podem compartilhar um identificador. `GetLastInputInfo` fornece o tempo agregado e a API de sessões do Windows fornece o estado de bloqueio. [GetLastInputInfo](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getlastinputinfo) · [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew) · [WTSINFOEX_LEVEL1_W](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/ns-wtsapi32-wtsinfoex_level1_w)
+- A amostra é feita a cada 2 segundos enquanto o coletor está autorizado. Duas amostras do mesmo aplicativo com intervalo mínimo de 1,8 segundo confirmam a abertura e registram o primeiro horário observado. Uma troca encerra a sessão anterior. Focos curtos demais para confirmação podem ficar de fora e alternâncias breves podem dividir uma sessão em duas.
+- Aos 5 minutos sem interação, a sessão termina na última evidência de uso dentro da sessão. Bloqueio, perda do primeiro plano e intervalos entre amostras superiores a 7 segundos também encerram a sessão, sem contar o intervalo interrompido. Vídeos, leitura e jogos com controles podem ter o tempo subestimado. O coletor guarda uma referência de atividade a cada 20 segundos de avanço confirmado. Após uma falha, a inicialização usa a última referência persistida como término.
+- A identificação dispensa títulos de janelas e argumentos de processos. O coletor usa somente tempo agregado de interação, sem registrar teclas, capturar a tela ou solicitar permissões amplas de Acessibilidade ou Gravação de Tela.
+
+## Memory 1.4 · Arquivos e Downloads
+
+- O seletor nativo autoriza até 24 pastas específicas da pasta pessoal local, incluindo a opção de começar pelo diretório Downloads. São recusados a pasta pessoal completa, pastas sobrepostas, caminhos fora do escopo, links simbólicos, junctions e travessias para outros volumes. O sistema operacional ainda pode exigir acesso a pastas protegidas. [Tauri Dialog](https://v2.tauri.app/plugin/dialog/)
+- O `notify` usa FSEvents no macOS e o observador nativo do Windows. O coletor reage a notificações de criação, alteração e exclusão de arquivos. Renomeação e movimentação exigem um par antigo/novo fornecido pelo sistema. Quando o par falta, uma alteração detectável aparece como **Alteração detectada**. Exclusões ambíguas podem ser descartadas quando o tipo não puder ser confirmado. [notify](https://docs.rs/notify/8.2.0/notify/)
+- Salvamentos repetidos no mesmo caminho são agrupados em uma janela de 700 ms. Uma criação ou renomeação correlacionada de um temporário para um nome final na pasta autorizada de Downloads precisa manter tamanho e data de modificação por 1,5 segundo para virar **Novo arquivo em Downloads**. Um candidato que segue instável pode expirar após 120 segundos. O mesmo caminho com os mesmos metadados é deduplicado por 15 segundos. A classificação não inclui URL ou prova de origem.
+- A política exclui componentes que começam com ponto, `node_modules`, `target`, `dist`, `build`, `venv`, `__pycache__`, caches, `Library`, `AppData`, diretórios de credenciais, logs e arquivos comuns de chaves privadas. Arquivos temporários como `.crdownload`, `.part` e `.download` só são considerados para interpretar uma renomeação correlacionada. O Memory guarda metadados de atividade, sem conteúdo, cópias ou hashes de arquivos.
+- A fila de eventos e o lote pendente têm limite de 256 entradas cada. O trabalhador processa notificações a cada 500 ms com um observador ativo. Sob sobrecarga ou erro do observador, eventos podem se perder, o estado passa a **Erro** e o trabalhador tenta reiniciar a observação. O Memory evita varreduras periódicas de arquivos. CPU, memória, disco e bateria ainda não foram medidos.
 
 ## Comandos Tauri
 
@@ -53,15 +76,33 @@ Os comandos são registrados para uso pela janela principal e operam através do
 | `memory_remove_exclusion` | Mesmo argumento da inclusão. Retorna se houve remoção. |
 | `memory_clear_history` | `{ confirmed: true }`. Retorna as quantidades removidas. |
 | `memory_retry` | Repete a inicialização após falha e devolve o estado atual. |
+| `memory_set_collector` | `{ kind, enabled, accepted, consentVersion }` autoriza ou desativa `applications`, `files` ou `downloads`. Ao habilitar, exige aceite explícito. |
+| `memory_watched_folders` | Lista os IDs, caminhos e finalidades das pastas autorizadas. |
+| `memory_choose_folder` | `{ kind }` abre o seletor nativo para `files` ou `downloads`. Retorna a lista atualizada ou `null` quando cancelado. |
+| `memory_revoke_folder` | `{ folderId }` retira a autorização e retorna a lista atualizada. |
+| `memory_record_location` | `{ recordId }` retorna o caminho revalidado e informa se o arquivo está presente. Retorna `null` quando a localização não pode mais ser consultada. |
 
 ## Interface da memória
 
-Use **Memória** no dock para abrir a Timeline ou a Lista. As duas visualizações usam as mesmas páginas de registros. O seletor consulta um dia do calendário local, do início desse dia ao início do seguinte, convertido em UTC no IPC. A posição de cada registro segue a ordem cronológica, com distância visual uniforme para preservar a legibilidade. Cada sessão aparece no dia em que começou. O banco mantém o esquema v1.
+Use **Memória** no dock para abrir a Timeline ou a Lista. As duas visualizações usam as mesmas páginas de registros. O seletor consulta um dia do calendário local, convertido em UTC no IPC. A posição de cada registro segue a ordem cronológica, com distância visual uniforme para preservar a legibilidade. Cada sessão aparece no dia em que começou.
 
 A consulta combina eventos e sessões com filtros parametrizados. Aceita intervalos de até 32 dias e páginas de até 100 registros. O cursor ordena por horário, tipo de registro e ID, inclusive quando vários registros têm o mesmo horário. A resposta usa os campos necessários para os detalhes e omite o JSON de metadados. A interface usa o fuso local e calcula a duração das sessões encerradas.
 
-O painel **Privacidade** reúne o aceite, o estado da memória, a identidade local, as contagens reais, a retenção, as exclusões e a limpeza confirmada. A preferência Timeline/Lista é salva no webview. As preferências de privacidade são gravadas no SQLite. A prévia web permite navegar pela composição e informa a indisponibilidade do banco nativo.
+O painel **Privacidade** reúne o aceite, o estado de cada coletor, as pastas autorizadas, a identidade local, as contagens, a retenção, as exclusões e a limpeza confirmada. O evento Tauri `memory:changed` sinaliza quando atualizar o estado, o histórico e as contagens. A interface agrupa notificações por 500 ms quando está visível. A indicação **Em utilização** mostra o tempo confirmado mais recente. Os detalhes de arquivo consultam o caminho apenas ao abrir o registro, e sinalizam quando o arquivo está ausente ou a localização perdeu a autorização.
 
-## Limites desta versão
+## Validação local
 
-O histórico começa vazio. Coleta automática, pesquisa textual, sincronização e integração com assistentes pertencem a etapas futuras. Futuros produtores devem usar operações de domínio validadas, conferir consentimento e exclusões na mesma operação de gravação e definir os esquemas de metadados por origem. Os IDs e os horários permitem evoluir para replicação autorizada, com autenticação, permissões e propagação de exclusões a definir em etapa própria.
+A partir da raiz do projeto, execute os comandos abaixo no macOS Apple Silicon e no Windows x64.
+
+| Comando | Resultado esperado |
+| --- | --- |
+| `cargo check --locked --manifest-path src-tauri/Cargo.toml` | Confere a compilação nativa com o `Cargo.lock` existente e baixa dependências ausentes, se necessário. |
+| `cargo test --locked --manifest-path src-tauri/Cargo.toml --lib` | Executa os testes do backend, incluindo lógica simulada e o observador nativo em pasta temporária. |
+| `npm run build` e `npm test` | Validam o build e os testes do frontend. |
+| `npm run desktop` | Abre o SYNC a partir do código deste checkout. |
+
+1. Em **Memória › Privacidade**, ative o Memory e confirme que os coletores ainda exigem consentimento individual. Ative somente **Aplicativos**. Alterne entre dois aplicativos por alguns segundos e confira os registros e a indicação de uso. Bloqueie a sessão, suspenda e teste mais de 5 minutos sem interação. Confira se o intervalo ocioso ficou fora da duração.
+2. Use duas pastas de teste novas dentro da pasta pessoal. Autorize uma em **Arquivos** e outra em **Downloads**. Crie, edite, renomeie, mova e apague um `.txt` dentro da primeira. Na segunda, crie um arquivo final e depois simule um temporário `.crdownload` que ganha o nome final. Confira Timeline, Lista e detalhes. Alguns sistemas reportam somente uma alteração genérica para a renomeação.
+3. Com as pastas de teste, minimize o app, feche a janela para a bandeja e repita uma alteração. Pause a coleta, revogue uma pasta e confira se as novas alterações ficam fora do histórico. Saia pelo menu da bandeja e verifique o histórico após reabrir. Repita com a rede desconectada. Use uma instalação de teste para exercitar **Limpar histórico** sem afetar registros que queira conservar.
+
+Linux e a prévia web ficam sem coleta nativa. A matriz inicial cobre macOS Apple Silicon e Windows x64. Consulte o estado em **Privacidade** quando o sistema limitar o acesso a uma sessão ou pasta.

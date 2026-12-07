@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Dialog } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
+import { MemoryCollectors } from './MemoryCollectors';
 import { formatDateTime } from './time';
 import type { DeviceIdentity, Exclusion, MemoryStatus, RecordCounts, Retention, MemoryPreferences as Preferences } from './types';
 
@@ -16,12 +17,14 @@ const panelTitles: Record<Panel, string> = {
   retention: 'Aplicar o prazo de retenção?',
 };
 
-export function MemoryPreferences({ initialPanel, status, onClose, onPreferences, onHistoryChange }: {
+export function MemoryPreferences({ initialPanel, status, onClose, onPreferences, onHistoryChange, onStatus, liveRevision }: {
   initialPanel: 'preferences' | 'consent';
   status: MemoryStatus;
   onClose: () => void;
   onPreferences: (value: Preferences) => void;
   onHistoryChange: () => void;
+  onStatus: (status: MemoryStatus) => void;
+  liveRevision: number;
 }) {
   const [panel, setPanel] = useState<Panel>(initialPanel);
   const [storage, setStorage] = useState<Storage>();
@@ -44,6 +47,15 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
       });
     return () => { active = false; };
   }, [attempt]);
+
+  useEffect(() => {
+    if (!liveRevision) return;
+    let active = true;
+    void memoryApi.counts().then(counts => {
+      if (active) setStorage(current => current && { ...current, counts });
+    }).catch(() => {});
+    return () => { active = false; };
+  }, [liveRevision]);
 
   async function perform(operation: () => Promise<void>) {
     if (pending.current) return;
@@ -149,7 +161,7 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
     busy={busy} onCancel={isPreferences ? onClose : returnToPreferences}>
     {panel === 'consent' && <div className="memory-consent">
       <p>O SYNC Memory organiza sua atividade digital em um banco local neste computador.</p>
-      <p>A coleta automática ainda está indisponível. Quando houver coletores, eles dependerão das permissões que você escolher.</p>
+      <p>Cada coletor exige autorização própria. As autorizações já salvas voltam a valer ao reativar a memória.</p>
       <p>Você poderá pausar ou desativar a memória, definir o prazo de retenção e excluir seu histórico.</p>
       <small>Consentimento · versão {status.requiredConsentVersion}</small>
     </div>}
@@ -157,7 +169,7 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
       Registros anteriores ao prazo de {chosenRetention} dias serão excluídos ao aplicar. Sessões em aberto serão preservadas.
     </p>}
     {panel === 'clear' && <p className="sync-dialog-description">
-      Todos os eventos e sessões deste banco serão apagados permanentemente. Sua identidade, preferências e exclusões serão preservadas.
+      Todos os eventos e sessões deste banco serão apagados. A identidade, as preferências e os arquivos do computador serão preservados.
     </p>}
 
     {!storage && (error ? <div className="memory-preferences-feedback">
@@ -204,6 +216,7 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
           })}>Copiar identidade</button>
         </details>
       </section>
+      <MemoryCollectors status={status} busy={busy} perform={perform} onStatus={onStatus} onFeedback={setFeedback} />
       <form className="memory-preference-section memory-retention" onSubmit={event => {
         event.preventDefault();
         if (chosenRetention === null) void setRetention({ mode: 'unlimited' });
@@ -221,6 +234,7 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
       </form>
       <section className="memory-preference-section">
         <h3>Exclusões</h3>
+        <p>Exclusões impedem novas coletas e preservam o histórico anterior.</p>
         <form className="memory-exclusion-form" onSubmit={addExclusion}>
           <label>Tipo
             <select className="memory-field" value={kind} disabled={busy} onChange={event => {

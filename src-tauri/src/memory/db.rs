@@ -8,7 +8,7 @@ use std::{
 use rusqlite::{Connection, OpenFlags};
 
 use super::{
-    migrations,
+    collection_store, migrations,
     models::{MemoryError, MemoryResult},
     repository,
 };
@@ -79,10 +79,11 @@ pub(super) fn open(directory: &Path) -> MemoryResult<Connection> {
     // Prepare reads before taking any retention action on an existing database.
     repository::counts(&connection)?;
     connection.prepare("SELECT kind, value FROM privacy_exclusions")?;
+    let transaction = connection.transaction()?;
+    collection_store::close_open(&transaction)?;
     if let Some(days) = preferences.retention_days {
-        let transaction = connection.transaction()?;
         repository::expire(&transaction, now, days)?;
-        transaction.commit()?;
     }
+    transaction.commit()?;
     Ok(connection)
 }

@@ -30,6 +30,9 @@ pub fn run() {
             desktop::setup(app)
         });
 
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let builder = builder.plugin(tauri_plugin_dialog::init());
+
     let builder = builder.invoke_handler(tauri::generate_handler![
         core::device_catalog,
         remote_computers::remote_computers,
@@ -68,6 +71,11 @@ pub fn run() {
         memory::commands::memory_remove_exclusion,
         memory::commands::memory_clear_history,
         memory::commands::memory_retry,
+        memory::commands::memory_set_collector,
+        memory::commands::memory_watched_folders,
+        memory::commands::memory_choose_folder,
+        memory::commands::memory_revoke_folder,
+        memory::commands::memory_record_location,
         desktop::minimize_window,
         desktop::toggle_maximize_window,
         desktop::quit_app,
@@ -86,6 +94,7 @@ pub fn run() {
         .expect("Falha ao iniciar o Sync System")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                memory::stop(app);
                 window_geometry::save(app);
             }
         });

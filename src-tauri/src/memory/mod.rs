@@ -1,3 +1,5 @@
+mod collection_store;
+mod collectors;
 pub(crate) mod commands;
 mod db;
 mod migrations;
@@ -25,9 +27,16 @@ fn local_directory(app: &AppHandle) -> MemoryResult<PathBuf> {
 
 pub(crate) fn setup(app: &App) {
     let handle = app.handle().clone();
-    let service = MemoryService::new();
+    let service = MemoryService::new().with_home(app.path().home_dir().ok());
     app.manage(service.clone());
+    app.manage(collectors::start(handle.clone(), service.clone()));
     tauri::async_runtime::spawn_blocking(move || {
         let _ = service.initialize(local_directory(&handle));
     });
+}
+
+pub(crate) fn stop(app: &AppHandle) {
+    if let Some(worker) = app.try_state::<collectors::Worker>() {
+        worker.stop();
+    }
 }

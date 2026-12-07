@@ -77,7 +77,7 @@ fn app(value: &str) -> Exclusion {
 }
 
 #[test]
-fn creates_database_and_v1_schema_with_private_defaults_and_no_history() {
+fn creates_database_and_current_schema_with_private_defaults_and_no_history() {
     let temporary = tempfile::tempdir().unwrap();
     let data = temporary.path().join("new-data-dir");
     let service = reopen(&data);
@@ -94,10 +94,14 @@ fn creates_database_and_v1_schema_with_private_defaults_and_no_history() {
         table_names,
         [
             "activity_events",
+            "collector_permissions",
             "devices",
+            "file_activities",
+            "foreground_sessions",
             "memory_settings",
             "privacy_exclusions",
-            "usage_sessions"
+            "usage_sessions",
+            "watched_folders",
         ]
     );
     let version: i32 = connection
@@ -105,7 +109,14 @@ fn creates_database_and_v1_schema_with_private_defaults_and_no_history() {
         .unwrap();
     assert_eq!(version, SCHEMA_VERSION);
     let status = service.status().unwrap();
-    assert!(!status.enabled && !status.paused && !status.collection_available);
+    assert!(
+        !status.enabled
+            && !status.paused
+            && status
+                .collectors
+                .iter()
+                .all(|collector| !collector.authorized)
+    );
     let preferences = service.preferences().unwrap();
     assert_eq!(preferences.retention_days, Some(90));
     assert_eq!(preferences.consent_version, None);
@@ -153,7 +164,7 @@ fn requires_current_consent_and_handles_pause_resume_and_disable() {
     let disabled = service.disable().unwrap();
     assert!(!disabled.enabled && !disabled.paused);
     assert_eq!(disabled.consented_at_utc_ms, granted.consented_at_utc_ms);
-    assert!(!service.status().unwrap().collection_available);
+    assert!(service.status().unwrap().active_application.is_none());
 }
 
 #[test]
@@ -518,4 +529,421 @@ fn history_rejects_invalid_bounds_page_sizes_and_cursors() {
         }),
     });
     assert!(matches!(result, Err(MemoryError::InvalidHistoryQuery)));
+}
+
+#[test]
+fn migrates_v1_without_enabling_any_collector_or_replacing_identity() {
+    let temporary = tempfile::tempdir().unwrap();
+    let path = temporary.path().join(db::FILE_NAME);
+    let connection = Connection::open(path).unwrap();
+    connection
+        .execute_batch(include_str!("schema_v1.sql"))
+        .unwrap();
+    let id = Uuid::new_v4().to_string();
+    connection
+        .execute("INSERT INTO devices VALUES (?1, 10)", [&id])
+        .unwrap();
+    connection.execute("INSERT INTO memory_settings (singleton, local_device_id, enabled, consent_version, consented_at_utc_ms, retention_days)
+        VALUES (1, ?1, 1, 1, 20, NULL)", [&id]).unwrap();
+    connection
+        .pragma_update(None, "application_id", 0x53594E43)
+        .unwrap();
+    connection.pragma_update(None, "user_version", 1).unwrap();
+    add_event(&connection, &id, 21);
+    drop(connection);
+
+    let service = reopen(temporary.path());
+    let status = service.status().unwrap();
+    assert!(status.enabled);
+    assert!(status
+        .collectors
+        .iter()
+        .all(|collector| !collector.authorized));
+    assert_eq!(service.identity().unwrap().id, id);
+    assert_eq!(service.counts().unwrap().activity_events, 1);
+}
+
+#[test]
+fn foreground_tracking_confirms_switches_and_excludes_idle_and_interruption() {
+    use super::collectors::application::{Application, Change, Tracker, IDLE_LIMIT_MS};
+    let first = Application::new("com.example.editor", "Editor", "macos").unwrap();
+    let second = Application::new("viewer.exe", "Viewer", "windows").unwrap();
+    assert!(first.excluded(&["editor".into()]));
+    assert!(second.excluded(&["viewer.exe".into()]));
+    assert!(Application::new("C:\\Users\\Test", "Test", "windows").is_none());
+
+    let mut tracker = Tracker::default();
+    let started = 300_000;
+    assert!(tracker
+        .advance(started, Some((first.clone(), 0)))
+        .is_empty());
+    let changes = tracker.advance(started + 2_000, Some((first.clone(), 10)));
+    assert!(matches!(&changes[..], [Change::Open(session)] if session.start == started));
+    assert!(tracker
+        .advance(started + 4_000, Some((first.clone(), 0)))
+        .is_empty());
+    let switched = tracker.advance(started + 6_000, Some((second, 0)));
+    assert!(
+        matches!(&switched[..], [Change::Close(session)] if session.evidence == started + 4_000)
+    );
+    assert!(tracker
+        .advance(started + 6_500, Some((first.clone(), 0)))
+        .is_empty());
+    assert!(matches!(
+        &tracker.advance(started + 8_500, Some((first.clone(), 0)))[..],
+        [Change::Open(_)]
+    ));
+    let idle = tracker.advance(started + 10_500, Some((first.clone(), IDLE_LIMIT_MS)));
+    assert!(matches!(&idle[..], [Change::Close(session)] if session.evidence == started + 8_500));
+    tracker.advance(started + 12_500, Some((first.clone(), 0)));
+    tracker.advance(started + 14_500, Some((first.clone(), 0)));
+    let lock = tracker.advance(started + 16_500, None);
+    assert!(matches!(&lock[..], [Change::Close(session)] if session.evidence == started + 14_500));
+    tracker.advance(started + 18_500, Some((first.clone(), 0)));
+    tracker.advance(started + 20_500, Some((first.clone(), 0)));
+    let suspension = tracker.advance(started + 120_000, Some((first, 0)));
+    assert!(
+        matches!(&suspension[..], [Change::Close(session)] if session.evidence == started + 20_500)
+    );
+    assert!(tracker.active().is_none());
+}
+
+#[test]
+fn specific_consent_and_privacy_epoch_block_queued_writes() {
+    use super::{
+        collectors::{
+            self,
+            application::{Application, Tracker},
+        },
+        models::CollectorKind,
+    };
+    if !collectors::supported() {
+        return;
+    }
+    let (_temporary, service) = setup();
+    service.enable(true, CONSENT_VERSION).unwrap();
+    assert!(
+        !service
+            .policy(service.control.epoch())
+            .unwrap()
+            .unwrap()
+            .files
+            .allowed[0]
+    );
+    let kind = CollectorKind::Applications;
+    assert!(matches!(
+        service.set_collector(kind, true, false, 1),
+        Err(MemoryError::InvalidConsent)
+    ));
+    service.set_collector(kind, true, true, 1).unwrap();
+    let epoch = service.control.epoch();
+    let policy = service.policy(epoch).unwrap().unwrap();
+    let app = Application::new("example.exe", "Example", "windows").unwrap();
+    let mut tracker = Tracker::default();
+    let now = db::utc_now_ms().unwrap();
+    tracker.advance(now, Some((app.clone(), 0)));
+    let changes = tracker.advance(now + 2_000, Some((app, 0)));
+    assert!(service
+        .write_samples(epoch, &policy, &changes, &[], now + 2_000)
+        .unwrap()
+        .unwrap()
+        .0
+        .unwrap());
+    service.set_paused(true).unwrap();
+    assert!(service
+        .policy(service.control.epoch())
+        .unwrap()
+        .unwrap()
+        .files
+        .allowed
+        .iter()
+        .all(|allowed| !allowed));
+    assert!(service
+        .write_samples(epoch, &policy, &changes, &[], now + 2_000)
+        .unwrap()
+        .is_none());
+    service.set_paused(false).unwrap();
+    service.clear_history(true).unwrap();
+    assert!(service
+        .write_samples(epoch, &policy, &changes, &[], now + 2_000)
+        .unwrap()
+        .is_none());
+    assert_eq!(service.counts().unwrap(), EMPTY);
+    service.set_collector(kind, false, false, 1).unwrap();
+    assert!(
+        !service
+            .policy(service.control.epoch())
+            .unwrap()
+            .unwrap()
+            .files
+            .allowed[0]
+    );
+}
+
+#[test]
+fn recovers_a_foreground_session_at_last_persisted_activity() {
+    use super::{
+        collectors::{
+            self,
+            application::{Application, Tracker},
+        },
+        models::{CollectorKind, HistoryQuery},
+    };
+    if !collectors::supported() {
+        return;
+    }
+    let (temporary, service) = setup();
+    let now = db::utc_now_ms().unwrap() - 60_000;
+    service.enable(true, CONSENT_VERSION).unwrap();
+    service
+        .set_collector(CollectorKind::Applications, true, true, 1)
+        .unwrap();
+    let epoch = service.control.epoch();
+    let policy = service.policy(epoch).unwrap().unwrap();
+    let mut tracker = Tracker::default();
+    let app = Application::new("editor.exe", "Editor", "windows").unwrap();
+    tracker.advance(now, Some((app.clone(), 0)));
+    let changes = tracker.advance(now + 2_000, Some((app, 0)));
+    service
+        .write_samples(epoch, &policy, &changes, &[], now + 2_000)
+        .unwrap()
+        .unwrap()
+        .0
+        .unwrap();
+    drop(service);
+
+    let service = reopen(temporary.path());
+    let page = service
+        .history(HistoryQuery {
+            from_utc_ms: now - 1,
+            to_utc_ms: now + 10_000,
+            limit: 10,
+            after: None,
+        })
+        .unwrap();
+    assert_eq!(page.records.len(), 1);
+    assert_eq!(page.records[0].title.as_deref(), Some("Editor"));
+    assert_eq!(page.records[0].ended_at_utc_ms, Some(now + 2_000));
+}
+
+#[test]
+fn files_and_downloads_follow_consent_grants_and_revoke_queued_data() {
+    use super::{
+        collectors::{
+            self,
+            filesystem::{Batch, Change, Notice},
+        },
+        models::{CollectorKind, HistoryQuery},
+    };
+    if !collectors::supported() {
+        return;
+    }
+    let temporary = tempfile::tempdir().unwrap();
+    let home = temporary.path().canonicalize().unwrap();
+    let folder = home.join("selected");
+    let downloads = home.join("downloads");
+    fs::create_dir_all(&folder).unwrap();
+    fs::create_dir_all(&downloads).unwrap();
+    let db_dir = home.join("db");
+    let service = MemoryService::new().with_home(Some(home.clone()));
+    service.initialize(Ok(db_dir)).unwrap();
+    service.enable(true, CONSENT_VERSION).unwrap();
+    let folders = service
+        .authorize_folder(&folder, CollectorKind::Files)
+        .unwrap();
+    service
+        .authorize_folder(&downloads, CollectorKind::Downloads)
+        .unwrap();
+    service
+        .set_collector(CollectorKind::Files, true, true, 1)
+        .unwrap();
+    let file = folder.join("document.txt");
+    let secret = folder.join(".env");
+    let incoming = downloads.join("part.pdf.crdownload");
+    let complete = downloads.join("part.pdf");
+    fs::write(&file, b"test").unwrap();
+    fs::write(&secret, b"secret fixture").unwrap();
+    fs::write(&incoming, b"temporary").unwrap();
+
+    let epoch = service.control.epoch();
+    let policy = service.policy(epoch).unwrap().unwrap();
+    let mut batch = Batch::default();
+    let now = db::utc_now_ms().unwrap();
+    batch.notice(
+        &policy.files,
+        Notice::Create,
+        &[file.clone(), secret, incoming.clone()],
+        now,
+    );
+    batch.notice(&policy.files, Notice::Modify, &[file.clone()], now + 1);
+    let events = batch.ready(&policy.files, now + 900);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].change, Change::Created);
+    assert!(service
+        .write_samples(epoch, &policy, &[], &events, now + 900)
+        .unwrap()
+        .unwrap()
+        .1
+        .unwrap());
+
+    service
+        .set_collector(CollectorKind::Downloads, true, true, 1)
+        .unwrap();
+    let epoch = service.control.epoch();
+    let policy = service.policy(epoch).unwrap().unwrap();
+    fs::rename(&incoming, &complete).unwrap();
+    batch.notice(
+        &policy.files,
+        Notice::Rename,
+        &[incoming, complete.clone()],
+        now + 1_000,
+    );
+    assert!(batch.ready(&policy.files, now + 2_000).is_empty());
+    let events = batch.ready(&policy.files, now + 3_000);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].change, Change::NewInDownloads);
+    service
+        .write_samples(epoch, &policy, &[], &events, now + 3_000)
+        .unwrap()
+        .unwrap()
+        .1
+        .unwrap();
+
+    batch.notice(
+        &policy.files,
+        Notice::Create,
+        std::slice::from_ref(&complete),
+        now + 3_100,
+    );
+    assert!(batch.ready(&policy.files, now + 4_700).is_empty());
+
+    let unstable = downloads.join("growing.pdf");
+    fs::write(&unstable, b"small").unwrap();
+    batch.notice(
+        &policy.files,
+        Notice::Create,
+        std::slice::from_ref(&unstable),
+        now + 4_800,
+    );
+    let changed_during_write = batch.ready(&policy.files, now + 6_400);
+    assert_eq!(changed_during_write.len(), 1);
+    fs::write(&unstable, b"larger after stability check").unwrap();
+    assert!(!service
+        .write_samples(epoch, &policy, &[], &changed_during_write, now + 6_400)
+        .unwrap()
+        .unwrap()
+        .1
+        .unwrap());
+
+    let page = service
+        .history(HistoryQuery {
+            from_utc_ms: now - 1,
+            to_utc_ms: now + 5_000,
+            limit: 10,
+            after: None,
+        })
+        .unwrap();
+    assert_eq!(page.records.len(), 2);
+    assert_eq!(page.records[1].title.as_deref(), Some("part.pdf"));
+    let record = &page.records[0].cursor.id;
+    assert!(service.record_location(record).unwrap().unwrap().exists);
+    service.revoke_folder(&folders[0].id).unwrap();
+    assert!(file.exists() && service.record_location(record).unwrap().is_none());
+    assert!(service
+        .write_samples(epoch, &policy, &[], &events, now + 4_000)
+        .unwrap()
+        .is_none());
+    assert_eq!(service.counts().unwrap().activity_events, 2);
+    service.clear_history(true).unwrap();
+    assert_eq!(service.counts().unwrap(), EMPTY);
+    assert!(file.exists() && complete.exists());
+}
+
+#[test]
+fn file_policy_does_not_follow_symlinks_or_watch_the_home_itself() {
+    use super::{
+        collectors::filesystem::{self, Policy},
+        models::{CollectorKind, WatchedFolder},
+    };
+    let temporary = tempfile::tempdir().unwrap();
+    let home = temporary.path().canonicalize().unwrap();
+    let root = home.join("allowed");
+    let external = home.join("other");
+    fs::create_dir_all(&root).unwrap();
+    fs::create_dir_all(&external).unwrap();
+    assert_eq!(
+        filesystem::validate_folder(&home, &home),
+        Err(MemoryError::InvalidFolder)
+    );
+    assert_eq!(filesystem::validate_folder(&root, &home).unwrap(), root);
+    let policy = Policy {
+        home: Some(home.clone()),
+        folders: vec![WatchedFolder {
+            path: root.to_string_lossy().into_owned(),
+            kind: CollectorKind::Files,
+            id: "test-folder".into(),
+        }],
+        allowed: [false, true, false],
+        ..Default::default()
+    };
+    assert!(policy
+        .locate(&external.join("outside.pdf"), false)
+        .is_none());
+    assert!(policy.locate(&root.join(".git/config"), false).is_none());
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&external, root.join("link")).unwrap();
+        fs::write(external.join("file.pdf"), b"isolated").unwrap();
+        assert!(policy.locate(&root.join("link/file.pdf"), false).is_none());
+    }
+}
+
+#[test]
+fn native_event_classification_distinguishes_rename_move_delete_and_debounce() {
+    use super::{
+        collectors::filesystem::{Batch, Change, Notice, Policy},
+        models::{CollectorKind, WatchedFolder},
+    };
+    let temporary = tempfile::tempdir().unwrap();
+    let home = temporary.path().canonicalize().unwrap();
+    let root = home.join("selected");
+    let sub = root.join("sub");
+    fs::create_dir_all(&sub).unwrap();
+    let policy = Policy {
+        home: Some(home),
+        folders: vec![WatchedFolder {
+            path: root.to_string_lossy().into_owned(),
+            kind: CollectorKind::Files,
+            id: "id".into(),
+        }],
+        allowed: [false, true, false],
+        ..Default::default()
+    };
+    let before = root.join("old.txt");
+    let renamed = root.join("renamed.txt");
+    let moved = sub.join("renamed.txt");
+    fs::write(&before, b"isolated").unwrap();
+    fs::rename(&before, &renamed).unwrap();
+    let mut batch = Batch::default();
+    batch.notice(&policy, Notice::Rename, &[before, renamed.clone()], 1);
+    batch.notice(&policy, Notice::Modify, &[renamed.clone()], 2);
+    assert_eq!(
+        batch
+            .ready(&policy, 900)
+            .iter()
+            .map(|item| item.change)
+            .collect::<Vec<_>>(),
+        [Change::Renamed]
+    );
+    fs::rename(&renamed, &moved).unwrap();
+    batch.notice(&policy, Notice::Rename, &[renamed, moved.clone()], 1_000);
+    assert_eq!(batch.ready(&policy, 2_000)[0].change, Change::Moved);
+    fs::remove_file(&moved).unwrap();
+    batch.notice(
+        &policy,
+        Notice::Remove { known_file: false },
+        &[moved],
+        3_000,
+    );
+    assert_eq!(batch.ready(&policy, 4_000)[0].change, Change::Removed);
 }
