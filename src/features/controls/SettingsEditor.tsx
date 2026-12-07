@@ -20,7 +20,7 @@ export function SettingsEditor({ settings, busy, save, close }: {
   const [mac, setMac] = useState(draft.wakeTarget?.mac ?? '');
   const [broadcast, setBroadcast] = useState(draft.wakeTarget?.broadcast ?? '255.255.255.255');
 
-  return <section className="card device-card">
+  return <section className="module-panel glass-surface">
     <h2>Despertar pela rede</h2>
     <form className="device-settings" onSubmit={async e => {
       e.preventDefault();
@@ -38,8 +38,8 @@ export function SettingsEditor({ settings, busy, save, close }: {
       </>}
 
       {!native && <p className="control-feedback" role="status">Para salvar as configurações, abra o app desktop com <code>npm run desktop</code>.</p>}
-      <div className="device-actions"><button disabled={!native || busy} type="submit">Salvar configuração</button>
-        <button disabled={busy} type="button" onClick={close}>Cancelar</button></div>
+      <div className="device-actions"><button className="ui-button ui-button-primary" type="submit" disabled={!native || busy}>Salvar configuração</button>
+        <button className="ui-button" type="button" disabled={busy} onClick={close}>Cancelar</button></div>
     </form>
   </section>;
 }

@@ -31,7 +31,8 @@ export function Controls({ onOpenGuide, entry }: {
     if (capability.confirmationRequired) { setShutdown(device); return; }
     void controlCenter.execute({ deviceId: device.id, actionId: capability.actionId });
   }
-  return <div className="controls devices-view">
+  return <div className="module devices-view">
+    <header className="module-header"><h1>Dispositivos</h1></header>
     {error && <p className="control-feedback" role="alert">{error}</p>}
     {feedback && <p className="control-feedback" role="status">{feedback}</p>}
     <RemoteComputers
@@ -39,30 +40,30 @@ export function Controls({ onOpenGuide, entry }: {
       startEditId={entry?.type === 'edit' ? entry.id : undefined}
       onOpenGuide={onOpenGuide ? () => onOpenGuide('remote') : undefined}
       localDetail={localDevice?.detail}
-      localAction={localDevice && shutdownAction && <button type="button" className="danger-btn"
+      localAction={localDevice && shutdownAction && <button type="button" className="ui-button ui-button-danger"
         disabled={busy !== null || !shutdownAction.enabled} title={shutdownAction.reason ?? undefined}
         onClick={() => execute(localDevice, shutdownAction)}>
         {busy === 'shutdown' ? 'Executando…' : 'Desligar este PC'}
       </button>}
     />
-    <section className="card device-card" aria-labelledby="wake-panel-title">
+    <section className="module-panel glass-surface" aria-labelledby="wake-panel-title">
       <div className="device-heading">
-        <h2 id="wake-panel-title">{wakeDevice?.name ?? 'Acordar PC gamer'}</h2>
+        <h2 id="wake-panel-title">Gerenciamento de energia</h2>
         {wakeDevice && <span className="device-badge">{wakeDevice.status}</span>}
       </div>
       <p>{wakeDevice?.detail ?? (busy ? 'Verificando os controles de energia…' : 'Atualize para verificar os controles de energia.')}</p>
       <div className="device-actions">
-        {wakeDevice && wakeAction && <button type="button" className="primary-action"
+        {wakeDevice && wakeAction && <button type="button" className="ui-button ui-button-primary"
           disabled={busy !== null || !wakeAction.enabled} title={wakeAction.reason ?? undefined}
           onClick={() => execute(wakeDevice, wakeAction)}>
           {busy === 'wake' ? 'Executando…' : 'Enviar despertar'}
         </button>}
-        <button type="button" disabled={busy === 'settings'} aria-expanded={editing}
+        <button className="ui-button" type="button" disabled={busy === 'settings'} aria-expanded={editing}
           onClick={() => setEditing(!editing)}>{editing ? 'Fechar configuração' : 'Configurar despertar'}</button>
-        <button type="button" disabled={busy !== null} onClick={() => void controlCenter.refresh()}>
+        <button className="ui-button" type="button" disabled={busy !== null} onClick={() => void controlCenter.refresh()}>
           {busy === 'refresh' ? 'Verificando…' : 'Atualizar'}
         </button>
-        {onOpenGuide && <button type="button" className="guide-link-btn" onClick={() => onOpenGuide('wol')}>Tutorial</button>}
+        {onOpenGuide && <button type="button" className="ui-button" onClick={() => onOpenGuide('wol')}>Tutorial</button>}
       </div>
     </section>
     {editing && <SettingsEditor settings={activeSettings} busy={busy !== null}

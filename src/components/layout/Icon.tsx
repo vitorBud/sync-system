@@ -10,6 +10,7 @@ const paths = {
   maximize: 'M5 5h14v14H5z',
   restore: 'M8 5h11v11 M5 8h11v11H5z',
   close: 'm6 6 12 12 M18 6 6 18',
+  chevron: 'm6 9 6 6 6-6',
   quit: 'M12 5H5v14h7 M9 12h11 M16 8l4 4-4 4',
   updates: 'M12 3v12 m-4-4 4 4 4-4 M5 15v5h14v-5',
   info: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z M12 11v5 M12 8h.01',

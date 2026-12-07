@@ -1,0 +1,102 @@
+use serde::{Deserialize, Serialize};
+
+pub(crate) const SCHEMA_VERSION: i32 = 1;
+pub(crate) const CONSENT_VERSION: u16 = 1;
+pub(super) const DAY_MS: i64 = 86_400_000;
+
+pub(crate) type MemoryResult<T> = Result<T, MemoryError>;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "code", rename_all = "camelCase")]
+pub(crate) enum MemoryError {
+    StorageUnavailable,
+    Database,
+    InvalidSchema,
+    UnsupportedSchema { found: i32, supported: i32 },
+    Initializing,
+    InvalidConsent,
+    MemoryDisabled,
+    InvalidRetention,
+    InvalidExclusion,
+    DuplicateExclusion,
+    ConfirmationRequired,
+    Clock,
+    Forbidden,
+}
+
+impl From<rusqlite::Error> for MemoryError {
+    fn from(_: rusqlite::Error) -> Self {
+        // SQLite diagnostics can contain local paths or values from the database.
+        Self::Database
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct DeviceIdentity {
+    pub(super) id: String,
+    pub(super) created_at_utc_ms: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Preferences {
+    pub(super) enabled: bool,
+    pub(super) paused: bool,
+    pub(super) consent_version: Option<u16>,
+    pub(super) consented_at_utc_ms: Option<i64>,
+    pub(super) retention_days: Option<u16>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RecordCounts {
+    pub(super) activity_events: u64,
+    pub(super) usage_sessions: u64,
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub(crate) enum DatabaseStatus {
+    Initializing,
+    Available {
+        #[serde(rename = "schemaVersion")]
+        schema_version: i32,
+    },
+    Unavailable {
+        reason: MemoryError,
+    },
+}
+
+#[derive(Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct MemoryStatus {
+    pub(super) database: DatabaseStatus,
+    pub(super) enabled: bool,
+    pub(super) paused: bool,
+    pub(super) collection_available: bool,
+    pub(super) required_consent_version: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ExclusionKind {
+    App,
+    Folder,
+}
+
+impl ExclusionKind {
+    pub(super) fn as_str(self) -> &'static str {
+        match self {
+            Self::App => "app",
+            Self::Folder => "folder",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Exclusion {
+    pub(super) kind: ExclusionKind,
+    pub(super) value: String,
+}

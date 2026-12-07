@@ -1,6 +1,7 @@
 import { GameArtwork } from './GameArtwork';
 import { useEffect, useMemo, useState } from 'react';
-import { native } from '../../platform/window';
+import { Icon } from '../../components/layout/Icon';
+import { native, windowsDesktop } from '../../platform/window';
 import {
   addCustomGame, addScanFolder, launchGame, pickGameFile, pickGameFolder,
   readGamesCatalog, removeCustomGame, removeScanFolder, toggleGameFavorite,
@@ -128,26 +129,25 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
 
   const lastGame = catalog?.games.find(game => game.id === lastGameId);
 
-  return <div className="controls library">
-    <header className="library-header">
-      <div>
-        <h1>Biblioteca de jogos</h1>
-        <p>Seus jogos instalados na Steam, Epic Games e Xbox em um só lugar.</p>
-      </div>
-      <div className="library-actions">
-        {onOpenGuide && <button type="button" className="soft-btn" onClick={onOpenGuide}>Como adicionar jogos</button>}
-        <button type="button" className="soft-btn" disabled={busy} onClick={() => void runAction(async () => {
+  return <div className="module library">
+    <header className="module-header">
+      <h1>Biblioteca de jogos</h1>
+      <div className="module-tools">
+        {onOpenGuide && <button type="button" className="ui-button" onClick={onOpenGuide}>Como adicionar jogos</button>}
+        <button type="button" className="ui-button" disabled={busy} onClick={() => void runAction(async () => {
           setCatalog(await readGamesCatalog());
         })}>Atualizar biblioteca</button>
-        <button type="button" className="play-btn" disabled={!native || busy || gameDraft !== null}
-          onClick={() => void addFromPicker()}>Adicionar jogo</button>
+        <button type="button" className="ui-button ui-button-primary" disabled={!native || busy || gameDraft !== null}
+          onClick={() => windowsDesktop ? void addFromPicker() : setGameDraft({ ...emptyGame })}>
+          <Icon name="add" /> Adicionar jogo
+        </button>
       </div>
     </header>
 
     {error && <p className="control-feedback" role="alert">{error}</p>}
     {feedback && <p className="control-feedback" role="status">{feedback}</p>}
 
-    {gameDraft && <section className="card device-card" aria-labelledby="add-game-title">
+    {gameDraft && <section className="module-panel glass-surface" aria-labelledby="add-game-title">
       <h2 id="add-game-title">Adicionar jogo</h2>
       <form className="device-settings" onSubmit={e => {
         e.preventDefault();
@@ -157,7 +157,7 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
           <input autoFocus required value={gameDraft.name} disabled={busy} onChange={e => setGameDraft({ ...gameDraft, name: e.target.value })} />
         </label>
         <label>Arquivo do jogo
-          <input required value={gameDraft.path} disabled={busy} placeholder="Arquivo .exe ou atalho"
+          <input required value={gameDraft.path} disabled={busy} placeholder="Caminho do arquivo ou atalho"
             onChange={e => setGameDraft({ ...gameDraft, path: e.target.value })} />
         </label>
         <details>
@@ -167,23 +167,25 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
           </label>
         </details>
         <div className="device-actions">
-          <button type="submit" disabled={busy || !gameDraft.name.trim() || !gameDraft.path.trim()}>Salvar jogo</button>
-          <button type="button" disabled={busy} onClick={() => setGameDraft(null)}>Cancelar</button>
+          <button className="ui-button ui-button-primary" type="submit" disabled={busy || !gameDraft.name.trim() || !gameDraft.path.trim()}>Salvar jogo</button>
+          <button className="ui-button" type="button" disabled={busy} onClick={() => setGameDraft(null)}>Cancelar</button>
         </div>
       </form>
     </section>}
 
-    {!native && <p className="control-feedback">Abra o Sync System no Windows para carregar os seus jogos.</p>}
+    {!native && <p className="module-note">Abra o aplicativo desktop para carregar sua biblioteca.</p>}
+    {native && !windowsDesktop && <p className="module-note">A detecção da Steam, Epic Games e Xbox é voltada ao Windows. O cadastro por caminho aceita .exe, .lnk e .url. A abertura depende da compatibilidade do arquivo com o sistema.</p>}
     {native && !catalog && busy && <p className="control-feedback" role="status">Buscando jogos instalados…</p>}
 
     {lastGame && !query.trim() && !favoritesOnly && (
-      <section className="card resume-card" aria-labelledby="resume-title">
+      <section className="glass-surface resume-card" aria-labelledby="resume-title">
         <GameArtwork key={lastGame.id} game={lastGame} compact />
         <div className="resume-info">
-          <h2 id="resume-title">Jogar de novo</h2>
-          <p>{lastGame.name}</p>
+          <span>Jogar de novo</span>
+          <h2 id="resume-title">{lastGame.name}</h2>
+          <p>{sourceLabels[lastGame.source]}</p>
         </div>
-        <button type="button" className="play-btn" disabled={busy}
+        <button type="button" className="ui-button ui-button-primary" disabled={busy}
           aria-label={'Jogar de novo: ' + lastGame.name} onClick={() => void play(lastGame)}>Jogar</button>
       </section>
     )}
@@ -192,10 +194,11 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
       <div className="games-toolbar">
         <input className="search-input" aria-label="Buscar na biblioteca" type="search" placeholder="Buscar na biblioteca…"
           value={query} onChange={e => setQuery(e.target.value)} />
-        <div className="filter-pills" aria-label="Filtros da biblioteca">
-          <button type="button" className={'pill' + (!favoritesOnly ? ' active' : '')}
+        <div className="segmented-control glass-surface library-filters" role="group" aria-label="Filtros da biblioteca"
+          data-favorites={favoritesOnly || undefined}>
+          <button type="button"
             aria-pressed={!favoritesOnly} onClick={() => setFavoritesOnly(false)}>Todos ({catalog.games.length})</button>
-          <button type="button" className={'pill' + (favoritesOnly ? ' active' : '')}
+          <button type="button"
             aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(true)}>Favoritos ({favoriteCount})</button>
         </div>
       </div>
@@ -206,7 +209,7 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
 
       <div className="games-list">
         {filtered.map(game => (
-          <article key={game.id} className="card game-tile">
+          <article key={game.id} className="glass-surface game-tile">
             <div className="game-tile-cover">
               <GameArtwork game={game} />
               <button type="button" className={'fav-btn' + (game.favorite ? ' active' : '')}
@@ -218,10 +221,10 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
               <h2 title={game.name}>{game.name}</h2>
               <span className="source-tag">{sourceLabels[game.source]}</span>
               <div className="game-row-actions">
-                <button type="button" className="play-btn" aria-label={'Jogar ' + game.name}
+                <button type="button" className="ui-button ui-button-primary" aria-label={'Jogar ' + game.name}
                   disabled={busy} onClick={() => void play(game)}>Jogar</button>
                 {managingFolders && game.source === 'manual' && (
-                  <button type="button" className="icon-btn" aria-label={'Remover atalho: ' + game.name} disabled={busy}
+                  <button type="button" className="icon-button ui-button-danger" aria-label={'Remover atalho: ' + game.name} disabled={busy}
                     onClick={() => void runAction(async () => {
                       await removeCustomGame(game.id);
                       setCatalog(await readGamesCatalog());
@@ -234,9 +237,9 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
       </div>
     </>}
 
-    {native && catalog && catalog.games.length === 0 && <section className="card device-card">
+    {native && catalog && catalog.games.length === 0 && <section className="module-empty">
       <h2>Nenhum jogo encontrado</h2>
-      <p>Use Adicionar jogo para escolher um executável ou atalho deste PC.</p>
+      <p>Use Adicionar jogo para incluir um jogo deste computador.</p>
     </section>}
 
     {native && <div className="library-footer">
@@ -244,7 +247,7 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
         onClick={() => setManagingFolders(!managingFolders)}>Pastas e atalhos</button>
     </div>}
 
-    {managingFolders && <section id="library-settings" className="card device-card" aria-labelledby="library-settings-title">
+    {managingFolders && <section id="library-settings" className="module-panel glass-surface" aria-labelledby="library-settings-title">
       <h2 id="library-settings-title">Pastas e atalhos</h2>
       <form className="device-settings" onSubmit={e => {
         e.preventDefault();
@@ -258,19 +261,19 @@ export function Games({ initialQuery = '', onOpenGuide }: { initialQuery?: strin
         <label>Pasta de jogos
           <div className="inline-input">
             <input value={folderInput} disabled={busy} onChange={e => setFolderInput(e.target.value)} />
-            <button type="button" disabled={busy} onClick={() => void browseFolder()}>Procurar…</button>
+            {windowsDesktop && <button className="ui-button" type="button" disabled={busy} onClick={() => void browseFolder()}>Procurar…</button>}
           </div>
         </label>
         <div className="device-actions">
-          <button type="submit" disabled={busy || !folderInput.trim()}>Adicionar pasta</button>
-          <button type="button" disabled={busy || gameDraft !== null}
+          <button className="ui-button ui-button-primary" type="submit" disabled={busy || !folderInput.trim()}>Adicionar pasta</button>
+          <button className="ui-button" type="button" disabled={busy || gameDraft !== null}
             onClick={() => setGameDraft({ ...emptyGame })}>Adicionar jogo por caminho</button>
         </div>
       </form>
       {!!catalog?.scanFolders.length && <div className="folder-list">
         {catalog.scanFolders.map(folder => <div key={folder} className="folder-chip">
           <span title={folder}>{folder}</span>
-          <button type="button" disabled={busy} aria-label={'Remover pasta: ' + folder}
+          <button className="ui-button" type="button" disabled={busy} aria-label={'Remover pasta: ' + folder}
             onClick={() => void runAction(async () => {
               await removeScanFolder(folder);
               setCatalog(await readGamesCatalog());

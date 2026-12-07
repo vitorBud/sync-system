@@ -83,12 +83,13 @@ export function AppUpdates({ visible, onAvailability }: {
 
   if (!visible) return null;
 
-  return <section className="preferences preference-row" aria-labelledby="updates-title">
+  return <section className="module-panel glass-surface preference-line preferences-updates" aria-labelledby="updates-title">
     <div aria-live="polite">
       <h2 id="updates-title">Atualizações</h2>
       <p>Versão {version}</p>
       {newVersion && <p>Versão {newVersion} disponível</p>}
       {feedback && <p>{feedback}{phase === 'installing' && progress !== null ? ` ${progress}%` : ''}</p>}
+      {phase === 'installing' && <progress max={100} value={progress ?? undefined} aria-label="Progresso da atualização" />}
     </div>
     {canUpdate && (newVersion
       ? <button type="button" className="ui-button ui-button-primary" disabled={phase !== null}

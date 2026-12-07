@@ -1,5 +1,6 @@
 import { isTauri, invoke } from '@tauri-apps/api/core';
 export const native = isTauri();
+export const windowsDesktop = native && /Windows/.test(navigator.userAgent);
 export const macTitlebar = native && /Macintosh/.test(navigator.userAgent);
 export async function dragWindow() {
   const { getCurrentWindow } = await import('@tauri-apps/api/window');

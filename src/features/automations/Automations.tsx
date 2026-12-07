@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { native } from '../../platform/window';
+import { Icon } from '../../components/layout/Icon';
+import { native, windowsDesktop } from '../../platform/window';
 import { readGamesCatalog, type GameEntry } from '../games/api';
 import {
   readAutomationConfig, readAutomationLogs, runAutomationRule, saveAutomationConfig,
@@ -36,6 +37,10 @@ function emptyRule(): AutomationRule {
     trigger: { type: 'manual' },
     steps: [],
   };
+}
+
+function windowsTrigger(trigger: Trigger['type']) {
+  return trigger === 'schedule' || trigger === 'game_started' || trigger === 'game_stopped';
 }
 
 export function Automations() {
@@ -75,13 +80,16 @@ export function Automations() {
   useEffect(() => {
     void loadAll();
     if (!native) return;
+    let mounted = true;
     let unlisten: (() => void) | undefined;
     void import('@tauri-apps/api/event').then(async ({ listen }) => {
-      unlisten = await listen<AutomationLogEntry>('automation:log', event => {
-        setLogs(prev => [event.payload, ...prev].slice(0, 30));
+      const unsubscribe = await listen<AutomationLogEntry>('automation:log', event => {
+        if (mounted) setLogs(prev => [event.payload, ...prev].slice(0, 30));
       });
-    });
-    return () => { unlisten?.(); };
+      if (mounted) unlisten = unsubscribe;
+      else unsubscribe();
+    }).catch(() => {});
+    return () => { mounted = false; unlisten?.(); };
   }, []);
 
   async function persist(next: AutomationConfig, note?: string) {
@@ -92,8 +100,10 @@ export function Automations() {
       await saveAutomationConfig(next);
       setConfig(next);
       if (note) setFeedback(note);
+      return true;
     } catch (err) {
       setError(String(err instanceof Error ? err.message : err));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -120,7 +130,7 @@ export function Automations() {
   }
 
   function addStepToEditing() {
-    if (!editing) return;
+    if (!editing || (!windowsDesktop && newStepType === 'shutdown_local_pc')) return;
     let step: AutomationStep;
     switch (newStepType) {
       case 'wake_gamer_pc': step = { type: 'wake_gamer_pc' }; break;
@@ -142,24 +152,27 @@ export function Automations() {
     const rules = exists
       ? config.rules.map(r => (r.id === clean.id ? clean : r))
       : [...config.rules, clean];
-    void persist({ ...config, rules }, 'Automação salva.').then(() => setEditing(null));
+    void persist({ ...config, rules }, 'Automação salva.').then(saved => { if (saved) setEditing(null); });
   }
 
-  return <div className="controls">
-    <div className="section-heading"><span>OPÇÕES DE AUTOMAÇÃO</span>
-      <div className="section-tools">
-        <button disabled={!native || busy} onClick={() => setEditing(emptyRule())}>+ Nova regra</button>
-      </div>
-    </div>
+  return <div className="module automations-view">
+    <header className="module-header"><h1>Automações</h1>
+      <button className="ui-button ui-button-primary" type="button" disabled={!native || busy || !config}
+        onClick={() => setEditing(emptyRule())}><Icon name="add" /> Nova regra</button>
+    </header>
 
     {error && <p className="control-feedback" role="alert">{error}</p>}
     {feedback && <p className="control-feedback" role="status">{feedback}</p>}
+    {!native && <p className="module-note">Abra o aplicativo desktop para configurar automações.</p>}
+    {native && !windowsDesktop && <p className="module-note">Horário diário, detecção de jogos em execução, início com o sistema e desligamento local estão disponíveis no Windows.</p>}
+    {!config && busy && <p className="module-note" role="status">Carregando automações…</p>}
 
-    {config && <section className="card device-card">
+    {config && <details className="module-panel glass-surface automation-preferences">
+      <summary className="module-summary">Configurações do motor <small>{config.enabled ? 'Ativo' : 'Pausado'}</small></summary>
       <div className="setting-row">
         <div>
           <h2>Motor de automação</h2>
-          <p>{config.enabled ? 'Regras por horário, jogos e inicialização ativas.' : 'Apenas execuções manuais.'}</p>
+          <p>{config.enabled ? 'Gatilhos automáticos disponíveis estão ativos.' : 'Apenas execuções manuais.'}</p>
         </div>
         <button className="switch" role="switch" aria-checked={config.enabled} aria-label="Ativar automações" disabled={!native || busy}
           onClick={() => void persist({ ...config, enabled: !config.enabled }, !config.enabled ? 'Automações ativadas.' : 'Automações pausadas.')}>
@@ -167,7 +180,7 @@ export function Automations() {
         </button>
       </div>
 
-      <div className="setting-row spaced">
+      {windowsDesktop && <div className="setting-row spaced">
         <div>
           <h2>Iniciar com o Windows</h2>
           <p>Abre o Sync System na inicialização.</p>
@@ -176,7 +189,7 @@ export function Automations() {
           onClick={() => void persist({ ...config, launchOnStartup: !config.launchOnStartup }, 'Inicialização do Windows atualizada.')}>
           <span />
         </button>
-      </div>
+      </div>}
 
       <div className="setting-row spaced">
         <div>
@@ -195,9 +208,9 @@ export function Automations() {
           onChange={e => setConfig({ ...config, pollIntervalSecs: Number(e.target.value) })}
           onBlur={() => void persist(config)} />
       </label>
-    </section>}
+    </details>}
 
-    {editing && <section className="card device-card">
+    {editing && <section className="module-panel glass-surface">
       <h2>{config?.rules.some(r => r.id === editing.id) ? 'Editar automação' : 'Nova automação'}</h2>
       <form className="device-settings" onSubmit={saveEditedRule}>
         <label>Nome da rotina<input required disabled={busy} value={editing.name} placeholder="Ex.: Acordar PC pela manhã"
@@ -214,9 +227,9 @@ export function Automations() {
           }}>
             <option value="manual">Manual (botão 1-clique)</option>
             <option value="app_startup">Ao iniciar o Sync System</option>
-            <option value="schedule">Horário diário</option>
-            <option value="game_started">Quando um jogo abrir</option>
-            <option value="game_stopped">Quando um jogo fechar</option>
+            <option value="schedule" disabled={!windowsDesktop && editing.trigger.type !== 'schedule'}>Horário diário</option>
+            <option value="game_started" disabled={!windowsDesktop && editing.trigger.type !== 'game_started'}>Quando um jogo abrir</option>
+            <option value="game_stopped" disabled={!windowsDesktop && editing.trigger.type !== 'game_stopped'}>Quando um jogo fechar</option>
           </select>
         </label>
 
@@ -235,21 +248,24 @@ export function Automations() {
         )}
 
         <div className="steps-builder">
-          <span className="steps-title">Ações em sequência ({editing.steps.length})</span>
-          {editing.steps.map((step, idx) => (
-            <div key={idx} className="step-item">
-              <span>{idx + 1}. {describeStep(step, games)}</span>
-              <button type="button" onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, i) => i !== idx) })}>×</button>
-            </div>
-          ))}
+          <ol className="automation-flow" aria-label="Sequência da automação">
+            <li><small>Gatilho</small><span>{describeTrigger(editing.trigger)}</span></li>
+            {editing.steps.map((step, idx) => (
+              <li key={idx}><small>Ação {idx + 1}</small><span>{describeStep(step, games)}</span>
+                <button className="icon-button ui-button-danger" type="button" disabled={busy} aria-label={`Remover ação ${idx + 1}`}
+                  onClick={() => setEditing({ ...editing, steps: editing.steps.filter((_, i) => i !== idx) })}><Icon name="close" /></button>
+              </li>
+            ))}
+            <li><small>Finalização</small></li>
+          </ol>
           <div className="inline-input">
             <select value={newStepType} onChange={e => setNewStepType(e.target.value as AutomationStep['type'])}>
               <option value="wake_gamer_pc">Acordar PC gamer</option>
               <option value="launch_game">Abrir jogo do PC</option>
               <option value="delay">Pausa (segundos)</option>
-              <option value="shutdown_local_pc">Desligar este PC</option>
+              <option value="shutdown_local_pc" disabled={!windowsDesktop}>Desligar este PC</option>
             </select>
-            <button type="button" onClick={addStepToEditing}>+ Ação</button>
+            <button className="ui-button" type="button" disabled={busy} onClick={addStepToEditing}>+ Ação</button>
           </div>
           {newStepType === 'launch_game' && (
             <select value={newStepGameId} onChange={e => setNewStepGameId(e.target.value)}>
@@ -263,13 +279,18 @@ export function Automations() {
         </div>
 
         <div className="device-actions">
-          <button type="submit" disabled={busy || !editing.name.trim() || editing.steps.length === 0}>Salvar regra</button>
-          <button type="button" disabled={busy} onClick={() => setEditing(null)}>Cancelar</button>
+          <button className="ui-button ui-button-primary" type="submit" disabled={busy || !editing.name.trim() || editing.steps.length === 0}>Salvar regra</button>
+          <button className="ui-button" type="button" disabled={busy} onClick={() => setEditing(null)}>Cancelar</button>
         </div>
       </form>
     </section>}
 
-    {config?.rules.map(rule => <section key={rule.id} className="card device-card">
+    {config && config.rules.length === 0 && !editing && <section className="module-empty">
+      <h2>Nenhuma automação cadastrada</h2>
+      {native && <p>Use Nova regra para escolher um gatilho e montar a sequência de ações.</p>}
+    </section>}
+
+    {config?.rules.map(rule => <section key={rule.id} className="module-panel glass-surface automation-rule">
       <div className="device-heading">
         <h2>{rule.name}</h2>
         <button className="switch" role="switch" aria-checked={rule.enabled} aria-label={`Ativar ${rule.name}`} disabled={!native || busy}
@@ -277,21 +298,27 @@ export function Automations() {
           <span />
         </button>
       </div>
-      <p>{describeTrigger(rule.trigger)}</p>
-      <small>{rule.steps.map(s => describeStep(s, games)).join(' → ')}</small>
+      {!windowsDesktop && windowsTrigger(rule.trigger.type) && <p className="module-note">Gatilho automático disponível no Windows.</p>}
+      <ol className="automation-flow" aria-label={'Sequência de ' + rule.name}>
+        <li><small>Gatilho</small><span>{describeTrigger(rule.trigger)}</span></li>
+        {rule.steps.map((step, index) => <li key={index}><small>Ação {index + 1}</small><span>{describeStep(step, games)}</span></li>)}
+        <li><small>Finalização</small></li>
+      </ol>
       <div className="device-actions">
-        <button disabled={!native || busy} onClick={() => void executeRule(rule)}>Executar agora</button>
-        <button disabled={!native || busy} onClick={() => setEditing(rule)}>Editar</button>
-        <button disabled={!native || busy} onClick={() => void persist({ ...config, rules: config.rules.filter(r => r.id !== rule.id) }, 'Automação removida.')}>Excluir</button>
+        <button className="ui-button ui-button-primary" disabled={!native || busy || (!windowsDesktop && rule.steps.some(step => step.type === 'shutdown_local_pc'))}
+          title={!windowsDesktop && rule.steps.some(step => step.type === 'shutdown_local_pc') ? 'A rotina inclui desligamento local, disponível no Windows.' : undefined}
+          onClick={() => void executeRule(rule)}>Executar agora</button>
+        <button className="ui-button" type="button" disabled={!native || busy} onClick={() => setEditing(rule)}>Editar</button>
+        <button className="ui-button ui-button-danger" disabled={!native || busy} onClick={() => void persist({ ...config, rules: config.rules.filter(r => r.id !== rule.id) }, 'Automação removida.')}>Excluir</button>
       </div>
     </section>)}
 
-    {logs.length > 0 && <section className="card device-card">
+    {logs.length > 0 && <section className="module-panel glass-surface">
       <h2>Histórico recente</h2>
       <div className="logs-list">
         {logs.slice(0, 6).map((entry, idx) => (
-          <div key={`${entry.timestamp}-${idx}`} className="log-row">
-            <strong>{entry.ruleName}</strong> · <span>{entry.triggerLabel}</span>
+          <div key={`${entry.timestamp}-${idx}`} className="log-row" data-success={entry.success}>
+            <strong>{entry.ruleName}</strong> · <span>{entry.success ? 'Concluída' : 'Falhou'} · {entry.triggerLabel}</span>
             <small>{new Date(entry.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — {entry.summary}</small>
           </div>
         ))}

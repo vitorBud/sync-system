@@ -2,7 +2,9 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { native } from '../../platform/window';
-import { computerSetup, readLocalSetup, SetupIcon } from '../overview/LocalSetup';
+import { Dialog } from '../../components/Dialog';
+import { Icon } from '../../components/layout/Icon';
+import { computerSetup, readLocalSetup, saveLocalSetup, SetupIcon, SetupPicker } from '../overview/LocalSetup';
 
 import { connectRemoteComputer, readRemoteComputers, removeRemoteComputer, saveRemoteComputers,
   type RemoteComputer, type RemoteState } from './api';
@@ -18,7 +20,9 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, startEditId,
   localAction?: ReactNode;
 }) {
   const heading = useId();
-  const [localSetup] = useState(readLocalSetup);
+  const [localSetup, setLocalSetup] = useState(readLocalSetup);
+  const [identifying, setIdentifying] = useState(false);
+  const [activeId, setActiveId] = useState<string>();
   const [state, setState] = useState<RemoteState | null>(null);
   const [draft, setDraft] = useState<Draft | null>(() =>
     native && startAdding ? { originalId: null, computer: { name: '', id: '' } } : null,
@@ -102,14 +106,19 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, startEditId,
   const editedComputer = computers.find(computer => computer.id === draft?.originalId);
 
   return <>
-    <section className="card device-local-panel" aria-label="Este computador">
+    <section className="module-panel glass-surface device-local-panel" aria-label="Este computador">
       <div className="device-local-identity">
         <div className="device-emblem"><SetupIcon setup={localSetup} /></div>
         <div className="device-local-title">
           {localSetup && <span>Este computador</span>}
-          <h1 className="hero-title">{localSetup?.label ?? 'Este computador'}</h1>
+          <h2>{localSetup?.label ?? 'Este computador'}</h2>
           {native && localDetail && <p>{localDetail}</p>}
-          {localAction && <div className="device-actions">{localAction}</div>}
+          <div className="device-actions">
+            <button className="ui-button" type="button" onClick={() => setIdentifying(true)}>
+              {localSetup ? 'Alterar identificação' : 'Identificar dispositivo'}
+            </button>
+            {localAction}
+          </div>
         </div>
       </div>
       <div className="device-rustdesk">
@@ -120,17 +129,17 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, startEditId,
         {state && !state.clientInstalled && <p>Instale o RustDesk em cada computador que você quer conectar.</p>}
         {busy === 'refresh' && !state && <p role="status">Verificando RustDesk…</p>}
         <div className="device-actions">
-          {state?.localId && <button type="button" disabled={Boolean(busy)}
+          {state?.localId && <button className="ui-button" type="button" disabled={Boolean(busy)}
             onClick={() => void run('copy', async () => {
               if (!state.localId) return;
               await navigator.clipboard.writeText(state.localId);
               setFeedback({ text: 'ID copiado. Cole no Sync do outro computador.' });
             })}>Copiar meu ID</button>}
-          {state?.clientInstalled && <button type="button" disabled={Boolean(busy)}
+          {state?.clientInstalled && <button className="ui-button" type="button" disabled={Boolean(busy)}
             onClick={() => void run('open', () => invoke('open_remote_client'))}>Abrir RustDesk</button>}
-          {native && !state?.clientInstalled && <button type="button" disabled={Boolean(busy)}
+          {native && !state?.clientInstalled && <button className="ui-button" type="button" disabled={Boolean(busy)}
             onClick={() => void run('guide', () => invoke('open_rustdesk_guide'))}>Instalar RustDesk</button>}
-          {native && !state?.localId && <button type="button" disabled={Boolean(busy)}
+          {native && !state?.localId && <button className="ui-button" type="button" disabled={Boolean(busy)}
             onClick={() => void run('refresh', async () => setState(await readRemoteComputers()))}>
             {busy === 'refresh' ? 'Verificando…' : 'Verificar RustDesk'}
           </button>}
@@ -139,15 +148,15 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, startEditId,
     </section>
     <section className="remote-computers" aria-labelledby={heading}>
       <header className="device-list-header">
-        <h2 id={heading}>Acesso remoto</h2>
-        <div className="hero-cta-row">
-          {onOpenGuide && <button type="button" className="soft-btn" onClick={onOpenGuide}>Como conectar</button>}
-          {native && <button type="button" className="glow-cta" disabled={Boolean(busy || !state || draft)}
+        <h2 id={heading}>Computadores cadastrados</h2>
+        <div className="module-tools">
+          {onOpenGuide && <button type="button" className="ui-button" onClick={onOpenGuide}>Como conectar</button>}
+          {native && <button type="button" className="ui-button ui-button-primary" disabled={Boolean(busy || !state || draft)}
             onClick={() => edit()}>Adicionar computador</button>}
         </div>
       </header>
       {feedback && <p className="control-feedback" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
-      {draft && state && <form className="card device-settings remote-computer-settings" onSubmit={save}>
+      {draft && state && <form className="module-panel glass-surface device-settings remote-computer-settings" onSubmit={save}>
         <h2>{draft.originalId === null ? 'Novo computador' : 'Editar computador'}</h2>
         <div className="remote-computer-inputs">
           <label>Nome do outro computador
@@ -162,35 +171,51 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, startEditId,
           </label>
         </div>
         <div className="device-actions">
-          <button type="submit" className="primary-action" disabled={Boolean(busy)}>
+          <button type="submit" className="ui-button ui-button-primary" disabled={Boolean(busy)}>
             {busy === 'save' ? 'Salvando…' : 'Salvar computador'}
           </button>
-          <button type="button" disabled={Boolean(busy)} onClick={() => { setDraft(null); setFeedback(null); }}>
+          <button className="ui-button" type="button" disabled={Boolean(busy)} onClick={() => { setDraft(null); setFeedback(null); }}>
             Cancelar
           </button>
-          {editedComputer && <button type="button" className="danger-btn" disabled={Boolean(busy)}
+          {editedComputer && <button type="button" className="ui-button ui-button-danger" disabled={Boolean(busy)}
             onClick={() => { setFeedback(null); setRemoving(editedComputer); }}>Remover da lista</button>}
         </div>
       </form>}
       {computers.length > 0 && <ul className="remote-computer-list">
-        {computers.map(computer => <li key={computer.id} className="card device-card remote-device-card">
-          <div className="device-emblem"><SetupIcon setup={computerSetup(computer.name)} /></div>
-          <h3>{computer.name}</h3>
-          <p>ID <code>{computer.id}</code></p>
-          <div className="device-actions">
-            <button type="button" className="primary-action" aria-label={'Conectar a ' + computer.name}
-              disabled={Boolean(busy || draft || !state?.clientInstalled || state.localId === computer.id)}
-              onClick={() => connect(computer)}>{busy === computer.id ? 'Abrindo…' : 'Conectar'}</button>
-            <button type="button" aria-label={'Editar ' + computer.name}
-              disabled={Boolean(busy || draft)} onClick={() => edit(computer)}>Editar</button>
-          </div>
-        </li>)}
+        {computers.map(computer => {
+          const active = activeId === computer.id;
+          return <li key={computer.id} className="remote-device-card glass-surface">
+            <button type="button" className="remote-device-toggle" aria-expanded={active}
+              onClick={() => setActiveId(active ? undefined : computer.id)}>
+              <span className="device-emblem"><SetupIcon setup={computerSetup(computer.name)} /></span>
+              <span><strong>{computer.name}</strong><small>Cadastrado · ID <code>{computer.id}</code></small></span>
+              <Icon name="chevron" />
+            </button>
+            {active && <div className="device-actions remote-device-actions">
+              <button type="button" className="ui-button ui-button-primary" aria-label={'Conectar a ' + computer.name}
+                disabled={Boolean(busy || draft || !state?.clientInstalled || state.localId === computer.id)}
+                onClick={() => connect(computer)}>{busy === computer.id ? 'Abrindo…' : 'Conectar'}</button>
+              <button className="ui-button" type="button" aria-label={'Editar ' + computer.name}
+                disabled={Boolean(busy || draft)} onClick={() => edit(computer)}>Editar</button>
+            </div>}
+          </li>;
+        })}
       </ul>}
-      {state && computers.length === 0 && !draft && <div className="card remote-empty">
+      {state && computers.length === 0 && !draft && <div className="module-empty">
         <h3>Nenhum computador cadastrado</h3>
         <p>Para adicionar seu outro PC, notebook ou Mac, copie o ID que aparece no RustDesk dele.</p>
       </div>}
     </section>
+    {identifying && <Dialog title="Identificar este computador" onCancel={() => setIdentifying(false)}>
+      <SetupPicker current={localSetup} onSelect={setup => {
+        saveLocalSetup(setup);
+        setLocalSetup(setup);
+        setIdentifying(false);
+      }} />
+      <div className="sync-dialog-actions">
+        <button type="button" className="ui-button" onClick={() => setIdentifying(false)}>Cancelar</button>
+      </div>
+    </Dialog>}
     {removing && <RemoveComputerDialog computer={removing} busy={busy === 'remove'}
       error={feedback?.error ? feedback.text : undefined} onCancel={() => { setRemoving(null); setFeedback(null); }}
       onConfirm={() => void run('remove', async () => {

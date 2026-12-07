@@ -17,8 +17,12 @@
 
 `automations.json` guarda as rotinas. A leitura carrega rotinas cujos gatilhos e ações ainda são suportados. Uma rotina com uma ação descontinuada fica indisponível por inteiro para evitar a execução de uma sequência parcial.
 
+## Memory
+
+O [serviço local do SYNC Memory](memory.md) possui banco e ciclo de inicialização próprios. Uma falha nesse serviço é reportada pelos comandos do Memory e permite que os controles e integrações deste documento continuem disponíveis.
+
 ## Validação
 
 - `npm test` verifica capacidades, confirmação, concorrência e tratamento de erros.
 - `npm run build` verifica TypeScript e gera o frontend.
-- `cargo test --manifest-path src-tauri/Cargo.toml --lib` verifica o núcleo nativo, a validação das configurações, as rotinas e as integrações de jogos.
+- `cargo test --manifest-path src-tauri/Cargo.toml --lib` verifica o núcleo nativo, a validação das configurações, as rotinas, as integrações de jogos e a persistência do Memory em bancos isolados.

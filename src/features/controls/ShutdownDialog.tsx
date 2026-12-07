@@ -1,21 +1,15 @@
-import { useEffect, useRef } from 'react';
+import { Dialog } from '../../components/Dialog';
 
 export function ShutdownDialog({ machine, busy, error, confirm, cancel }: {
   machine: string; busy: boolean; error: string; confirm: () => void; cancel: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    element?.showModal();
-    return () => { element?.close(); };
-  }, []);
-  return <dialog ref={dialog} className="shutdown-dialog" aria-labelledby="shutdown-title" aria-describedby="shutdown-description"
-    onKeyDown={e => { if (e.key === 'Escape') e.stopPropagation(); }}
-    onCancel={e => { e.preventDefault(); if (!busy) cancel(); }}>
-    <h2 id="shutdown-title">Desligar este computador?</h2>
-    <p id="shutdown-description">{machine}. Salve seu trabalho antes de continuar. Esta ação encerra o Windows deste computador.</p>
+  return <Dialog title="Desligar este computador?"
+    description={machine + '. Salve seu trabalho antes de continuar. Esta ação encerra o Windows deste computador.'}
+    busy={busy} onCancel={cancel}>
     {error && <p className="control-feedback" role="alert">{error}</p>}
-    <div className="device-actions"><button autoFocus disabled={busy} onClick={cancel}>Cancelar</button>
-      <button className="danger-action" disabled={busy} onClick={confirm}>Sim, desligar este PC</button></div>
-  </dialog>;
+    <div className="sync-dialog-actions">
+      <button className="ui-button" type="button" autoFocus disabled={busy} onClick={cancel}>Cancelar</button>
+      <button className="ui-button ui-button-danger" type="button" disabled={busy} onClick={confirm}>Sim, desligar este PC</button>
+    </div>
+  </Dialog>;
 }

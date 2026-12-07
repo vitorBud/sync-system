@@ -49,6 +49,8 @@ Consulte [núcleo de dispositivos e ações](docs/architecture.md).
 
 O frontend apresenta o catálogo e solicita ações ao núcleo. O RustDesk abre e autentica as conexões de acesso remoto.
 
+A [fundação do SYNC Memory](docs/memory.md) cria um banco SQLite local por instalação e mantém as preferências de privacidade disponíveis no backend. A coleta de dados e a interface do Memory pertencem a etapas posteriores.
+
 ## Verificação
 
 ~~~powershell

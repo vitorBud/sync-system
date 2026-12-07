@@ -1,6 +1,7 @@
 mod core;
 mod desktop;
 mod integrations;
+mod memory;
 mod remote_computers;
 mod window_geometry;
 
@@ -25,6 +26,7 @@ pub fn run() {
             integrations::games::setup_games_store(app)?;
             core::automation::setup_automation_store(app)?;
             core::automation::start_automation_loop(app.handle().clone());
+            memory::setup(app);
             desktop::setup(app)
         });
 
@@ -52,6 +54,19 @@ pub fn run() {
         core::automation::save_automation_config,
         core::automation::automation_logs,
         core::automation::run_automation_rule,
+        memory::commands::memory_status,
+        memory::commands::memory_identity,
+        memory::commands::memory_preferences,
+        memory::commands::memory_counts,
+        memory::commands::memory_enable,
+        memory::commands::memory_disable,
+        memory::commands::memory_set_paused,
+        memory::commands::memory_set_retention,
+        memory::commands::memory_exclusions,
+        memory::commands::memory_add_exclusion,
+        memory::commands::memory_remove_exclusion,
+        memory::commands::memory_clear_history,
+        memory::commands::memory_retry,
         desktop::minimize_window,
         desktop::toggle_maximize_window,
         desktop::quit_app,

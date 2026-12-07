@@ -33,15 +33,15 @@ const guides: GuideDefinition[] = [
       },
       {
         title: '2. Pegue o ID do computador que você quer controlar',
-        detail: 'Abra o RustDesk nesse computador e copie o número chamado Seu ID. Se ele também estiver com o Sync aberto, você pode usar Copiar meu ID no cartão Acesso remoto.',
+        detail: 'Abra o RustDesk nesse computador e copie o número chamado Seu ID. Se ele também estiver com o Sync aberto, você pode usar Copiar meu ID em Dispositivos, na seção RustDesk.',
       },
       {
         title: '3. Adicione o computador no Sync',
-        detail: 'Neste computador, vá em Dispositivos → Acesso remoto → Adicionar computador. Escolha um nome, como Meu notebook, cole o ID do outro computador e clique em Salvar computador.',
+        detail: 'Neste computador, vá em Dispositivos → Computadores cadastrados → Adicionar computador. Escolha um nome, como Meu notebook, cole o ID do outro computador e clique em Salvar computador.',
       },
       {
         title: '4. Conecte e confirme do outro lado',
-        detail: 'Clique em Conectar. Na janela do RustDesk, use a opção de pedir aprovação ou a senha temporária mostrada no computador que você quer controlar. Deixe a pessoa que está nele aceitar o primeiro teste, se o RustDesk pedir.',
+        detail: 'Selecione o computador cadastrado e clique em Conectar. Na janela do RustDesk, use a opção de pedir aprovação ou a senha temporária mostrada no computador que você quer controlar. Deixe a pessoa que está nele aceitar o primeiro teste, se o RustDesk pedir.',
       },
       {
         title: '5. Repita no sentido contrário',
@@ -63,15 +63,15 @@ const guides: GuideDefinition[] = [
     steps: [
       {
         title: '1. Abra a Biblioteca de jogos',
-        detail: 'Expanda o widget para ver a biblioteca. O Sync procura os jogos instalados da Steam, Epic Games e Xbox neste PC. Se acabou de instalar um, clique em Atualizar biblioteca.',
+        detail: 'Abra a Biblioteca pelo dock. No Windows, o Sync procura os jogos instalados da Steam, Epic Games e Xbox. Se acabou de instalar um jogo, clique em Atualizar biblioteca.',
       },
       {
         title: '2. Adicione um jogo que ficou de fora',
-        detail: 'Clique em Adicionar jogo, selecione o arquivo .exe ou o atalho que você usa para jogar, confira o nome e clique em Salvar jogo.',
+        detail: 'Clique em Adicionar jogo. No Windows, selecione o executável ou atalho. Nos demais sistemas, informe o caminho do jogo. Confira o nome e clique em Salvar jogo.',
       },
       {
         title: '3. Adicione uma pasta com vários jogos',
-        detail: 'No final da Biblioteca, abra Pastas e atalhos. Clique em Procurar…, escolha a pasta que contém os jogos ou atalhos e clique em Adicionar pasta.',
+        detail: 'No final da Biblioteca, abra Pastas e atalhos. Informe o caminho da pasta ou use Procurar… no Windows. Depois, clique em Adicionar pasta.',
       },
       {
         title: '4. Abra seus jogos pelo Sync',
@@ -122,23 +122,23 @@ export function Guides({
   const [linkError, setLinkError] = useState('');
   const current = guides.find(g => g.id === selected) ?? guides[0];
 
-  return <div className="guides-layout">
-    <div className="guides-nav">
-      <div className="section-heading"><span>TUTORIAIS</span></div>
-      <div className="guides-topics">
+  return <div className="module">
+    <header className="module-header"><h1>Tutoriais</h1></header>
+    <div className="guides-layout">
+      <nav className="guides-topics" aria-label="Assuntos dos tutoriais">
         {guides.map(item => (
           <button
             key={item.id}
             type="button"
-            className={'guide-topic-btn' + (item.id === current.id ? ' active' : '')}
+            className="guide-topic-btn"
+            aria-current={item.id === current.id ? 'true' : undefined}
             onClick={() => { setSelected(item.id); setLinkError(''); }}
           >
             <strong>{item.title}</strong>
             <span>{item.badge}</span>
           </button>
         ))}
-      </div>
-    </div>
+      </nav>
 
     <article className="guide-content">
       <header className="guide-header">
@@ -149,37 +149,38 @@ export function Guides({
         </div>
         <div className="guide-header-actions">
           {current.id === 'remote' && native && (
-            <button type="button" className="steam-btn-secondary" onClick={() => {
+            <button type="button" className="ui-button" onClick={() => {
               setLinkError('');
               void invoke('open_rustdesk_guide').catch(error => setLinkError(String(error)));
             }}>Site do RustDesk ↗</button>
           )}
-          <button type="button" className="steam-btn-primary" onClick={() => onNavigate(current.targetTab)}>
+          <button type="button" className="ui-button ui-button-primary" onClick={() => onNavigate(current.targetTab)}>
             {current.ctaLabel}
           </button>
         </div>
       </header>
 
       {linkError && <p className="control-feedback" role="alert">{linkError}</p>}
-      <section className="steam-box">
+      <section className="guide-requirements">
         <h3>Pré-requisitos</h3>
         <ul className="guide-req-list">
           {current.requirements.map((req, idx) => <li key={idx}>{req}</li>)}
         </ul>
       </section>
 
-      <section className="guide-steps">
+      <ol className="guide-steps">
         {current.steps.map((step, idx) => (
-          <div key={idx} className="steam-box guide-step-card">
-            <h4>{step.title}</h4>
+          <li key={idx}>
+            <h3>{step.title.replace(/^\d+\. /, '')}</h3>
             <p>{step.detail}</p>
-          </div>
+          </li>
         ))}
-      </section>
+      </ol>
 
       <aside className="guide-tip">
         <strong>Dica:</strong> {current.tip}
       </aside>
     </article>
+    </div>
   </div>;
 }
