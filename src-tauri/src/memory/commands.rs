@@ -4,8 +4,8 @@ use tauri::{AppHandle, State, WebviewWindow};
 use super::{
     local_directory,
     models::{
-        DeviceIdentity, Exclusion, MemoryError, MemoryResult, MemoryStatus, Preferences,
-        RecordCounts,
+        DeviceIdentity, Exclusion, HistoryPage, HistoryQuery, MemoryError, MemoryResult,
+        MemoryStatus, Preferences, RecordCounts,
     },
     service::MemoryService,
 };
@@ -61,6 +61,15 @@ pub(crate) async fn memory_counts(
     service: State<'_, MemoryService>,
 ) -> MemoryResult<RecordCounts> {
     run(window, service, MemoryService::counts).await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_history(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    query: HistoryQuery,
+) -> MemoryResult<HistoryPage> {
+    run(window, service, move |service| service.history(query)).await
 }
 
 #[tauri::command]

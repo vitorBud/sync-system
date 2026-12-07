@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 
-export function Dialog({ title, description, busy, onCancel, children }: {
+export function Dialog({ title, description, busy, onCancel, children, className }: {
   title: string;
   description?: string;
   busy?: boolean;
   onCancel: () => void;
   children: ReactNode;
+  className?: string;
 }) {
   const titleId = useId();
   const descriptionId = useId();
@@ -17,7 +18,7 @@ export function Dialog({ title, description, busy, onCancel, children }: {
     return () => dialog?.close();
   }, []);
 
-  return <dialog ref={ref} className="ui-panel glass-surface glass-floating sync-dialog" aria-labelledby={titleId}
+  return <dialog ref={ref} className={'ui-panel glass-surface glass-floating sync-dialog' + (className ? ' ' + className : '')} aria-labelledby={titleId}
     aria-describedby={description ? descriptionId : undefined}
     onCancel={event => { event.preventDefault(); if (!busy) onCancel(); }}>
     <h2 id={titleId}>{title}</h2>

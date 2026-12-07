@@ -170,7 +170,7 @@ html[data-runtime="native"] { background: transparent; }
   align-items: stretch;
   justify-content: space-between;
   gap: clamp(2px, .5vw, 7px);
-  width: min(100%, clamp(295px, 35.6vw, 505px));
+  width: min(100%, clamp(310px, 38vw, 535px));
   height: var(--dock-height);
   padding: clamp(4px, .8dvh, 7px) clamp(8px, 1.15vw, 16px);
   border-radius: var(--radius-pill);

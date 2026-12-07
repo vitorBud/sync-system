@@ -1,0 +1,73 @@
+import { useId, type CSSProperties, type KeyboardEvent } from 'react';
+import { MemoryRecord } from './MemoryRecord';
+import type { HistoryRecord } from './types';
+
+export function MemoryCurve() {
+  const gradient = useId();
+  return <svg className="memory-curve" viewBox="0 0 1120 300" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id={gradient}>
+        <stop stopColor="#8daaff" stopOpacity="0" />
+        <stop offset=".2" stopColor="#8daaff" stopOpacity=".65" />
+        <stop offset=".48" stopColor="#b9aff5" stopOpacity=".28" />
+        <stop offset=".76" stopColor="#c6bcff" stopOpacity=".66" />
+        <stop offset="1" stopColor="#9487d9" stopOpacity="0" />
+      </linearGradient>
+    </defs>
+    <path d="M-45 101C113 38 161 237 379 237S609 79 786 83 936 190 1165 142" fill="none"
+      stroke={`url(#${gradient})`} strokeWidth="1.2" vectorEffect="non-scaling-stroke" />
+  </svg>;
+}
+
+const anchorHeights = [55, 41, 60, 46];
+const anchorHeight = (index: number) => anchorHeights[index % anchorHeights.length];
+
+function trackPath(count: number) {
+  let path = 'M 0 67 C 18 67 29 55 50 55';
+  for (let index = 1; index < count; index++) {
+    const x = 50 + 100 * index;
+    path += ` C ${x - 55} ${anchorHeight(index - 1)} ${x - 45} ${anchorHeight(index)} ${x} ${anchorHeight(index)}`;
+  }
+  const end = count % 2 === 0 ? 36 : 66;
+  return path + ` C ${count * 100 - 30} ${anchorHeight(count - 1)} ${count * 100 - 18} ${end} ${count * 100} ${end}`;
+}
+
+function scrollTrack(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.target !== event.currentTarget) return;
+  const scroll = event.currentTarget;
+  switch (event.key) {
+    case 'ArrowLeft': scroll.scrollBy({ left: -180 }); break;
+    case 'ArrowRight': scroll.scrollBy({ left: 180 }); break;
+    case 'Home': scroll.scrollLeft = 0; break;
+    case 'End': scroll.scrollLeft = scroll.scrollWidth; break;
+    default: return;
+  }
+  event.preventDefault();
+}
+
+export function MemoryTimeline({ records, onOpen }: { records: HistoryRecord[]; onOpen: (record: HistoryRecord) => void }) {
+  const gradient = useId();
+  const style = { '--memory-columns': records.length } as CSSProperties;
+  return <div className="memory-track-scroll" role="region" aria-label="Timeline horizontal" tabIndex={0} onKeyDown={scrollTrack}>
+    <div className="memory-track" style={style}>
+      <ol className="memory-track-records">{records.map((record, index) => <li key={record.kind + ':' + record.id} className="memory-track-stop"
+        style={{ '--anchor-height': anchorHeight(index) + '%' } as CSSProperties}>
+        <span className="memory-anchor" aria-hidden="true" />
+        <MemoryRecord record={record} onOpen={onOpen} />
+      </li>)}</ol>
+      <svg viewBox={`0 0 ${records.length * 100} 100`} preserveAspectRatio="none" className="memory-track-path"
+        aria-hidden="true" focusable="false">
+        <defs>
+          <linearGradient id={gradient}>
+            <stop stopColor="#8daaff" stopOpacity=".22" />
+            <stop offset=".2" stopColor="#8daaff" />
+            <stop offset=".7" stopColor="#b9aff5" />
+            <stop offset="1" stopColor="#9487d9" stopOpacity=".22" />
+          </linearGradient>
+        </defs>
+        <path d={trackPath(records.length)} fill="none" stroke={`url(#${gradient})`} strokeWidth="1.25"
+          vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
+  </div>;
+}

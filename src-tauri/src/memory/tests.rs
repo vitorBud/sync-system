@@ -430,3 +430,92 @@ fn migration_rolls_back_schema_and_version_on_error() {
     assert_eq!(tables, 0);
     migrations::migrate(&mut connection, 10).unwrap();
 }
+
+#[test]
+fn history_sorts_and_pages_events_and_sessions_without_raw_metadata() {
+    use super::models::{HistoryQuery, RecordKind};
+    let (temporary, service) = setup();
+    let local = service.identity().unwrap().id;
+    let connection = sqlite(temporary.path());
+    let other = Uuid::new_v4().to_string();
+    connection
+        .execute("INSERT INTO devices VALUES (?1, 0)", [&other])
+        .unwrap();
+    add_event(&connection, &local, 9);
+    let at_start = add_event(&connection, &local, 10);
+    let event = add_event(&connection, &local, 12);
+    connection
+        .execute(
+            "UPDATE activity_events SET category = 'file', type = 'file_created',
+         source = '/private/test', metadata_json = 'private metadata' WHERE id = ?1",
+            [&event],
+        )
+        .unwrap();
+    add_session(&connection, &other, 12, Some(30)).unwrap();
+    add_session(&connection, &local, 19, None).unwrap();
+    add_event(&connection, &local, 20);
+
+    let first = service
+        .history(HistoryQuery {
+            from_utc_ms: 10,
+            to_utc_ms: 20,
+            limit: 2,
+            after: None,
+        })
+        .unwrap();
+    assert_eq!(first.records.len(), 2);
+    assert_eq!(first.records[0].cursor.id, at_start);
+    assert_eq!(first.records[1].cursor.id, event);
+    assert_eq!(
+        first.records[1].record_type.as_deref(),
+        Some("file_created")
+    );
+    assert!(first.records[1].local_device && first.records[1].source.is_none());
+    assert!(!format!("{first:?}").contains("private"));
+    let second = service
+        .history(HistoryQuery {
+            from_utc_ms: 10,
+            to_utc_ms: 20,
+            limit: 2,
+            after: first.next_cursor,
+        })
+        .unwrap();
+    assert_eq!(second.records.len(), 2);
+    assert_eq!(second.records[0].cursor.kind, RecordKind::Session);
+    assert!(!second.records[0].local_device);
+    assert_eq!(second.records[0].ended_at_utc_ms, Some(30));
+    assert_eq!(second.records[1].ended_at_utc_ms, None);
+    assert!(second.next_cursor.is_none());
+}
+
+#[test]
+fn history_rejects_invalid_bounds_page_sizes_and_cursors() {
+    use super::models::{HistoryCursor, HistoryQuery, RecordKind};
+    let (_temporary, service) = setup();
+    for (from, to, limit) in [
+        (-1, 20, 20),
+        (10, 10, 20),
+        (0, 33 * DAY_MS, 20),
+        (0, 10, 0),
+        (0, 10, 101),
+    ] {
+        let result = service.history(HistoryQuery {
+            from_utc_ms: from,
+            to_utc_ms: to,
+            limit,
+            after: None,
+        });
+        assert!(matches!(result, Err(MemoryError::InvalidHistoryQuery)));
+    }
+    let result = service.history(HistoryQuery {
+        from_utc_ms: 10,
+        to_utc_ms: 20,
+        limit: 1,
+        after: Some(HistoryCursor {
+            started_at_utc_ms: 20,
+            kind: RecordKind::Event,
+            id: Uuid::new_v4().to_string(),
+        }),
+    });
+    assert!(matches!(result, Err(MemoryError::InvalidHistoryQuery)));
+}

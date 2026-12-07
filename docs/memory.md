@@ -1,4 +1,4 @@
-# Fundação do SYNC Memory
+# SYNC Memory
 
 O Memory é um módulo Rust local por instalação. A inicialização cria `memory.sqlite3` sob `app.path().app_local_data_dir()`. O Tauri resolve esse diretório no macOS e no Windows usando a identidade do aplicativo. Os outros módulos continuam com seus armazenamentos atuais.
 
@@ -35,7 +35,7 @@ As permissões do sistema operacional protegem os dados locais. O SQLite convenc
 
 ## Comandos Tauri
 
-Os comandos são registrados para uso pela janela principal e operam através do serviço. Os nomes dos argumentos IPC usam camelCase. A interface futura deve exibir o texto de consentimento correspondente à versão e pedir confirmação de exclusão antes da chamada.
+Os comandos são registrados para uso pela janela principal e operam através do serviço. Os nomes dos argumentos IPC usam camelCase. A interface exibe a versão do consentimento no aceite e pede confirmação antes de limpar o histórico.
 
 | Comando | Contrato |
 | --- | --- |
@@ -43,6 +43,7 @@ Os comandos são registrados para uso pela janela principal e operam através do
 | `memory_identity` | Identidade e horário de criação da instalação. |
 | `memory_preferences` | Preferências, aceite e retenção atual. |
 | `memory_counts` | Totais reais de eventos pontuais e sessões. |
+| `memory_history` | `{ query: { fromUtcMs, toUtcMs, limit, after } }` devolve `{ records, nextCursor }`. `after` é nulo na primeira página ou o último cursor recebido. |
 | `memory_enable` | `{ accepted: true, consentVersion: 1 }` registra o aceite. |
 | `memory_disable` | Desativa o Memory. |
 | `memory_set_paused` | `{ paused: boolean }` pausa ou retoma o Memory habilitado. |
@@ -53,6 +54,14 @@ Os comandos são registrados para uso pela janela principal e operam através do
 | `memory_clear_history` | `{ confirmed: true }`. Retorna as quantidades removidas. |
 | `memory_retry` | Repete a inicialização após falha e devolve o estado atual. |
 
+## Interface da memória
+
+Use **Memória** no dock para abrir a Timeline ou a Lista. As duas visualizações usam as mesmas páginas de registros. O seletor consulta um dia do calendário local, do início desse dia ao início do seguinte, convertido em UTC no IPC. A posição de cada registro segue a ordem cronológica, com distância visual uniforme para preservar a legibilidade. Cada sessão aparece no dia em que começou. O banco mantém o esquema v1.
+
+A consulta combina eventos e sessões com filtros parametrizados. Aceita intervalos de até 32 dias e páginas de até 100 registros. O cursor ordena por horário, tipo de registro e ID, inclusive quando vários registros têm o mesmo horário. A resposta usa os campos necessários para os detalhes e omite o JSON de metadados. A interface usa o fuso local e calcula a duração das sessões encerradas.
+
+O painel **Privacidade** reúne o aceite, o estado da memória, a identidade local, as contagens reais, a retenção, as exclusões e a limpeza confirmada. A preferência Timeline/Lista é salva no webview. As preferências de privacidade são gravadas no SQLite. A prévia web permite navegar pela composição e informa a indisponibilidade do banco nativo.
+
 ## Limites desta versão
 
-A fundação prepara identidade, persistência e políticas de privacidade para o bloco E. A área de Configurações poderá consumir os comandos diretamente. Futuros produtores devem gravar por operações de domínio validadas do serviço, conferir consentimento e exclusões na mesma operação de gravação e definir os esquemas de metadados por origem. A coleta e a ingestão ainda aguardam esses produtores. Os IDs e os horários permitem evoluir para replicação autorizada, com autenticação, permissões e propagação de exclusões a definir em etapa própria.
+O histórico começa vazio. Coleta automática, pesquisa textual, sincronização e integração com assistentes pertencem a etapas futuras. Futuros produtores devem usar operações de domínio validadas, conferir consentimento e exclusões na mesma operação de gravação e definir os esquemas de metadados por origem. Os IDs e os horários permitem evoluir para replicação autorizada, com autenticação, permissões e propagação de exclusões a definir em etapa própria.

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) const SCHEMA_VERSION: i32 = 1;
 pub(crate) const CONSENT_VERSION: u16 = 1;
 pub(super) const DAY_MS: i64 = 86_400_000;
+pub(super) const MAX_DATE_MS: i64 = 8_640_000_000_000_000;
 
 pub(crate) type MemoryResult<T> = Result<T, MemoryError>;
 
@@ -17,6 +18,7 @@ pub(crate) enum MemoryError {
     InvalidConsent,
     MemoryDisabled,
     InvalidRetention,
+    InvalidHistoryQuery,
     InvalidExclusion,
     DuplicateExclusion,
     ConfirmationRequired,
@@ -99,4 +101,74 @@ impl ExclusionKind {
 pub(crate) struct Exclusion {
     pub(super) kind: ExclusionKind,
     pub(super) value: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum RecordKind {
+    Event,
+    Session,
+}
+
+impl RecordKind {
+    pub(super) fn sort_order(self) -> i64 {
+        match self {
+            Self::Event => 0,
+            Self::Session => 1,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct HistoryCursor {
+    pub(super) started_at_utc_ms: i64,
+    pub(super) kind: RecordKind,
+    pub(super) id: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct HistoryQuery {
+    pub(super) from_utc_ms: i64,
+    pub(super) to_utc_ms: i64,
+    pub(super) limit: u16,
+    pub(super) after: Option<HistoryCursor>,
+}
+
+impl HistoryQuery {
+    pub(super) fn validate(&self) -> MemoryResult<()> {
+        let period = self.from_utc_ms..self.to_utc_ms;
+        if self.from_utc_ms < 0
+            || self.to_utc_ms > MAX_DATE_MS
+            || period.is_empty()
+            || self.to_utc_ms - self.from_utc_ms > 32 * DAY_MS
+            || !(1..=100).contains(&self.limit)
+            || self.after.as_ref().is_some_and(|cursor| {
+                !period.contains(&cursor.started_at_utc_ms) || cursor.id.len() != 36
+            })
+        {
+            return Err(MemoryError::InvalidHistoryQuery);
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HistoryRecord {
+    #[serde(flatten)]
+    pub(super) cursor: HistoryCursor,
+    pub(super) ended_at_utc_ms: Option<i64>,
+    pub(super) category: Option<String>,
+    pub(super) record_type: Option<String>,
+    pub(super) source: Option<String>,
+    pub(super) local_device: bool,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct HistoryPage {
+    pub(super) records: Vec<HistoryRecord>,
+    pub(super) next_cursor: Option<HistoryCursor>,
 }

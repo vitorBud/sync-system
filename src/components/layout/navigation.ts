@@ -3,6 +3,7 @@ import type { IconName } from './Icon';
 export const navigation = [
   { id: 'overview', label: 'Visão Geral', icon: 'overview' },
   { id: 'devices', label: 'Dispositivos', icon: 'devices' },
+  { id: 'memory', label: 'Memória', icon: 'memory' },
   { id: 'games', label: 'Biblioteca de jogos', icon: 'games' },
   { id: 'automations', label: 'Automações', icon: 'automations' },
   { id: 'guides', label: 'Tutoriais', icon: 'guides' },

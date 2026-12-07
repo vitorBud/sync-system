@@ -8,8 +8,8 @@ use rusqlite::{Connection, TransactionBehavior};
 use super::{
     db,
     models::{
-        DatabaseStatus, DeviceIdentity, Exclusion, MemoryError, MemoryResult, MemoryStatus,
-        Preferences, RecordCounts, CONSENT_VERSION, SCHEMA_VERSION,
+        DatabaseStatus, DeviceIdentity, Exclusion, HistoryPage, HistoryQuery, MemoryError,
+        MemoryResult, MemoryStatus, Preferences, RecordCounts, CONSENT_VERSION, SCHEMA_VERSION,
     },
     privacy, repository,
 };
@@ -107,6 +107,11 @@ impl MemoryService {
 
     pub(crate) fn counts(&self) -> MemoryResult<RecordCounts> {
         self.with_connection(|connection| repository::counts(connection))
+    }
+
+    pub(crate) fn history(&self, query: HistoryQuery) -> MemoryResult<HistoryPage> {
+        query.validate()?;
+        self.with_connection(|connection| repository::history(connection, query))
     }
 
     pub(crate) fn enable(&self, accepted: bool, version: u16) -> MemoryResult<Preferences> {

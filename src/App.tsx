@@ -10,6 +10,7 @@ import { Automations } from './features/automations/Automations';
 import { Guides, type GuideTopic } from './features/guides/Guides';
 import { Overview } from './features/overview/Overview';
 import { Settings } from './features/settings/Settings';
+import { Memory } from './features/memory/Memory';
 import { AppUpdates } from './features/updates/AppUpdates';
 import { macTitlebar, native } from './platform/window';
 
@@ -74,6 +75,7 @@ export function App() {
       <div className="app-page" key={view}>
         {view === 'overview' && <Overview motion={orbMotion} onOpenDevices={openDevices} />}
         {view === 'devices' && <Controls onOpenGuide={openGuide} entry={deviceEntry} />}
+        {view === 'memory' && <Memory />}
         {view === 'games' && <Games initialQuery={searchQuery} onOpenGuide={() => openGuide('games')} />}
         {view === 'automations' && <Automations />}
         {view === 'guides' && <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} />}

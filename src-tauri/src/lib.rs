@@ -58,6 +58,7 @@ pub fn run() {
         memory::commands::memory_identity,
         memory::commands::memory_preferences,
         memory::commands::memory_counts,
+        memory::commands::memory_history,
         memory::commands::memory_enable,
         memory::commands::memory_disable,
         memory::commands::memory_set_paused,

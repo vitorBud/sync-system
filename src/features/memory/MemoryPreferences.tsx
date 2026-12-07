@@ -1,0 +1,265 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Dialog } from '../../components/Dialog';
+import { Icon } from '../../components/layout/Icon';
+import { memoryApi, memoryErrorMessage } from './api';
+import { formatDateTime } from './time';
+import type { DeviceIdentity, Exclusion, MemoryStatus, RecordCounts, Retention, MemoryPreferences as Preferences } from './types';
+
+type Panel = 'preferences' | 'consent' | 'clear' | 'retention';
+type Storage = { preferences: Preferences; identity: DeviceIdentity; counts: RecordCounts | null; exclusions: Exclusion[] };
+
+const availableDays = [7, 30, 90, 180, 365];
+const panelTitles: Record<Panel, string> = {
+  preferences: 'Privacidade da memória',
+  consent: 'Ativar a memória',
+  clear: 'Limpar o histórico da memória?',
+  retention: 'Aplicar o prazo de retenção?',
+};
+
+export function MemoryPreferences({ initialPanel, status, onClose, onPreferences, onHistoryChange }: {
+  initialPanel: 'preferences' | 'consent';
+  status: MemoryStatus;
+  onClose: () => void;
+  onPreferences: (value: Preferences) => void;
+  onHistoryChange: () => void;
+}) {
+  const [panel, setPanel] = useState<Panel>(initialPanel);
+  const [storage, setStorage] = useState<Storage>();
+  const [attempt, setAttempt] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const pending = useRef(false);
+  const [error, setError] = useState('');
+  const [feedback, setFeedback] = useState('');
+  const [retentionDays, setRetentionDays] = useState<number | null>();
+  const [kind, setKind] = useState<Exclusion['kind']>('app');
+  const [value, setValue] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([memoryApi.preferences(), memoryApi.identity(), memoryApi.counts(), memoryApi.exclusions()])
+      .then(([preferences, identity, counts, exclusions]) => {
+        if (active) setStorage({ preferences, identity, counts, exclusions });
+      }).catch(failure => {
+        if (active) setError(memoryErrorMessage(failure, 'Não foi possível carregar as preferências.'));
+      });
+    return () => { active = false; };
+  }, [attempt]);
+
+  async function perform(operation: () => Promise<void>) {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    setError('');
+    setFeedback('');
+    try {
+      await operation();
+    } catch (failure) {
+      setError(memoryErrorMessage(failure, 'Não foi possível concluir a operação.'));
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  }
+
+  function returnToPreferences() {
+    if (initialPanel === 'consent' && panel === 'consent') {
+      onClose();
+      return;
+    }
+    setError('');
+    setFeedback('');
+    setPanel('preferences');
+  }
+
+  function openPanel(next: Panel) {
+    setPanel(next);
+    setError('');
+    setFeedback('');
+  }
+
+  function update(callback: (current: Storage) => Storage) {
+    setStorage(current => current && callback(current));
+  }
+
+  function saved(preferences: Preferences) {
+    update(current => ({ ...current, preferences }));
+    onPreferences(preferences);
+  }
+
+  async function updateCounts() {
+    onHistoryChange();
+    update(current => ({ ...current, counts: null }));
+    try {
+      const counts = await memoryApi.counts();
+      update(current => ({ ...current, counts }));
+    } catch {
+      setError('A alteração foi salva. Não foi possível atualizar as contagens.');
+    }
+  }
+
+  function setRetention(retention: Retention) {
+    return perform(async () => {
+      saved(await memoryApi.setRetention(retention));
+      setRetentionDays(undefined);
+      setPanel('preferences');
+      setFeedback('Prazo de retenção atualizado.');
+      await updateCounts();
+    });
+  }
+
+  function addExclusion(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!value.trim()) return;
+    void perform(async () => {
+      const exclusion = await memoryApi.addExclusion({ kind, value });
+      update(current => ({ ...current, exclusions: [...current.exclusions, exclusion] }));
+      setValue('');
+      setFeedback('Exclusão adicionada.');
+    });
+  }
+
+  const settings = storage?.preferences;
+  const chosenRetention = retentionDays === undefined ? settings?.retentionDays : retentionDays;
+  const isPreferences = panel === 'preferences';
+  const confirmationFooter = isPreferences ? null : <div className="sync-dialog-actions">
+    <button className="ui-button" type="button" autoFocus disabled={busy} onClick={returnToPreferences}>Cancelar</button>
+    {panel === 'consent' && <button className="ui-button ui-button-primary" type="button"
+      disabled={!settings || busy} onClick={() => void perform(async () => {
+        saved(await memoryApi.enable(status.requiredConsentVersion));
+        if (initialPanel === 'consent') onClose();
+        else {
+          setPanel('preferences');
+          setFeedback('Preferências da memória habilitadas.');
+        }
+      })}>Aceitar e ativar</button>}
+    {panel === 'retention' && <button className="ui-button ui-button-primary" type="button" disabled={busy}
+      onClick={() => {
+        if (typeof chosenRetention === 'number') void setRetention({ mode: 'limited', days: chosenRetention });
+      }}>Aplicar {chosenRetention} dias</button>}
+    {panel === 'clear' && <button className="ui-button ui-button-danger" type="button" disabled={busy}
+      onClick={() => void perform(async () => {
+        await memoryApi.clearHistory(true);
+        setPanel('preferences');
+        setFeedback('Histórico apagado.');
+        await updateCounts();
+      })}>Limpar histórico</button>}
+  </div>;
+
+  return <Dialog title={panelTitles[panel]} className={isPreferences ? 'memory-preferences-dialog' : 'memory-confirm-dialog'}
+    busy={busy} onCancel={isPreferences ? onClose : returnToPreferences}>
+    {panel === 'consent' && <div className="memory-consent">
+      <p>O SYNC Memory organiza sua atividade digital em um banco local neste computador.</p>
+      <p>A coleta automática ainda está indisponível. Quando houver coletores, eles dependerão das permissões que você escolher.</p>
+      <p>Você poderá pausar ou desativar a memória, definir o prazo de retenção e excluir seu histórico.</p>
+      <small>Consentimento · versão {status.requiredConsentVersion}</small>
+    </div>}
+    {panel === 'retention' && <p className="sync-dialog-description">
+      Registros anteriores ao prazo de {chosenRetention} dias serão excluídos ao aplicar. Sessões em aberto serão preservadas.
+    </p>}
+    {panel === 'clear' && <p className="sync-dialog-description">
+      Todos os eventos e sessões deste banco serão apagados permanentemente. Sua identidade, preferências e exclusões serão preservadas.
+    </p>}
+
+    {!storage && (error ? <div className="memory-preferences-feedback">
+      <p className="control-feedback" role="alert">{error}</p>
+      <button className="ui-button" type="button" onClick={() => { setError(''); setAttempt(current => current + 1); }}>Tentar novamente</button>
+    </div> : <p role="status" className="module-note">Carregando preferências…</p>)}
+
+    {isPreferences && storage && <div className="memory-preferences-content">
+      <section className="memory-preference-section">
+        <div className="memory-preference-line">
+          <div>
+            <h3>Estado da memória</h3>
+            <p>{!storage.preferences.enabled ? 'Desativada' : storage.preferences.paused ? 'Pausada' : 'Habilitada'} · {
+              status.collectionAvailable ? 'Coleta disponível' : 'Coleta indisponível'
+            }</p>
+          </div>
+          <div className="module-tools">
+            {storage.preferences.enabled ? <>
+              <button className="ui-button" type="button" disabled={busy} onClick={() => void perform(async () => {
+                saved(await memoryApi.setPaused(!storage.preferences.paused));
+              })}>{storage.preferences.paused ? 'Retomar' : 'Pausar'}</button>
+              <button className="ui-button" type="button" disabled={busy} onClick={() => void perform(async () => {
+                saved(await memoryApi.disable());
+              })}>Desativar</button>
+            </> : <button className="ui-button ui-button-primary" type="button" disabled={busy}
+              onClick={() => openPanel('consent')}>Ativar memória</button>}
+          </div>
+        </div>
+      </section>
+      <section className="memory-preference-section">
+        <h3>Armazenamento</h3>
+        <p>Banco local disponível{storage.counts && ` · ${storage.counts.activityEvents} eventos · ${storage.counts.usageSessions} sessões`}</p>
+        <details>
+          <summary className="module-summary">Identidade e consentimento</summary>
+          <dl className="memory-details">
+            <div><dt>Identidade local</dt><dd><code>{storage.identity.id}</code></dd></div>
+            <div><dt>Instalação criada em</dt><dd>{formatDateTime(storage.identity.createdAtUtcMs)}</dd></div>
+            {storage.preferences.consentedAtUtcMs !== null && <div><dt>Último aceite</dt>
+              <dd>{formatDateTime(storage.preferences.consentedAtUtcMs)} · versão {storage.preferences.consentVersion}</dd></div>}
+          </dl>
+          <button type="button" className="ui-button" disabled={busy} onClick={() => void perform(async () => {
+            await navigator.clipboard.writeText(storage.identity.id);
+            setFeedback('Identidade copiada.');
+          })}>Copiar identidade</button>
+        </details>
+      </section>
+      <form className="memory-preference-section memory-retention" onSubmit={event => {
+        event.preventDefault();
+        if (chosenRetention === null) void setRetention({ mode: 'unlimited' });
+        else if (typeof chosenRetention === 'number') openPanel('retention');
+      }}>
+        <label htmlFor="memory-retention">Retenção</label>
+        <div className="memory-preference-line">
+          <select className="memory-field" id="memory-retention" value={chosenRetention ?? 'unlimited'} disabled={busy}
+            onChange={event => setRetentionDays(event.target.value === 'unlimited' ? null : Number(event.target.value))}>
+            {availableDays.map(days => <option key={days} value={days}>{days} dias</option>)}
+            <option value="unlimited">Histórico ilimitado</option>
+          </select>
+          <button className="ui-button" type="submit" disabled={busy || chosenRetention === storage.preferences.retentionDays}>Aplicar</button>
+        </div>
+      </form>
+      <section className="memory-preference-section">
+        <h3>Exclusões</h3>
+        <form className="memory-exclusion-form" onSubmit={addExclusion}>
+          <label>Tipo
+            <select className="memory-field" value={kind} disabled={busy} onChange={event => {
+              setKind(event.target.value === 'folder' ? 'folder' : 'app');
+            }}>
+              <option value="app">Aplicativo</option>
+              <option value="folder">Pasta</option>
+            </select>
+          </label>
+          <label>{kind === 'app' ? 'Nome ou identificador' : 'Caminho absoluto'}
+            <input className="memory-field" value={value} disabled={busy} maxLength={kind === 'app' ? 255 : 4096}
+              onChange={event => setValue(event.target.value)} required />
+          </label>
+          <button className="ui-button" type="submit" disabled={busy || !value.trim()}>Adicionar</button>
+        </form>
+        {storage.exclusions.length > 0 ? <ul className="memory-exclusions">
+          {storage.exclusions.map(item => <li key={item.kind + ':' + item.value}>
+            <span><small>{item.kind === 'folder' ? 'Pasta' : 'Aplicativo'}</small>{item.value}</span>
+            <button className="icon-button ui-button-danger" type="button" aria-label={'Remover exclusão de ' + item.value}
+              disabled={busy} onClick={() => void perform(async () => {
+                const removed = await memoryApi.removeExclusion(item);
+                update(current => ({ ...current, exclusions: current.exclusions.filter(
+                  exclusion => exclusion.kind !== item.kind || exclusion.value !== item.value,
+                ) }));
+                setFeedback(removed ? 'Exclusão removida.' : 'A exclusão já foi removida.');
+              })}><Icon name="close" /></button>
+          </li>)}
+        </ul> : <p>Nenhuma exclusão cadastrada.</p>}
+      </section>
+      <section className="memory-preference-section memory-preference-line">
+        <div><h3>Histórico</h3><p>Apague os eventos e sessões deste banco.</p></div>
+        <button className="ui-button ui-button-danger" type="button" disabled={busy}
+          onClick={() => openPanel('clear')}>Limpar histórico</button>
+      </section>
+    </div>}
+    {storage && error && <p className="control-feedback memory-preferences-message" role="alert">{error}</p>}
+    {feedback && <p className="control-feedback memory-preferences-message" role="status">{feedback}</p>}
+    {isPreferences ? <div className="sync-dialog-actions">
+      <button className="ui-button" type="button" disabled={busy} onClick={onClose}>Fechar</button>
+    </div> : confirmationFooter}
+  </Dialog>;
+}
