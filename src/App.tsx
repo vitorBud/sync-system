@@ -1,47 +1,38 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { Sidebar } from './components/layout/Sidebar';
+import { useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { NavigationDock } from './components/layout/NavigationDock';
+import { SpatialBackground } from './components/layout/SpatialBackground';
 import { TopBar } from './components/layout/TopBar';
 import { viewTitle, type PanelView } from './components/layout/navigation';
-import { Controls } from './features/controls/Controls';
+import { readOrbMotion, saveOrbMotion, type OrbMotion } from './components/SyncOrb/motion';
+import { Controls, type DeviceEntry } from './features/controls/Controls';
 import { Games } from './features/games/Games';
 import { Automations } from './features/automations/Automations';
 import { Guides, type GuideTopic } from './features/guides/Guides';
 import { Overview } from './features/overview/Overview';
 import { Settings } from './features/settings/Settings';
-import { native } from './platform/window';
-
-const sidebarKey = 'sync.sidebar.collapsed';
-
-function readSidebarPreference() {
-  try {
-    const saved = localStorage.getItem(sidebarKey);
-    if (saved === 'true' || saved === 'false') return saved === 'true';
-  } catch { /* Use the initial layout when storage is unavailable. */ }
-  return window.matchMedia('(max-width: 640px)').matches;
-}
+import { AppUpdates } from './features/updates/AppUpdates';
+import { macTitlebar, native } from './platform/window';
 
 export function App() {
   const [view, setView] = useState<PanelView>('overview');
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(readSidebarPreference);
-  const [addingComputer, setAddingComputer] = useState(false);
+  const [deviceEntry, setDeviceEntry] = useState<DeviceEntry>();
+  const [orbMotion, setOrbMotion] = useState(readOrbMotion);
   const [guideTopic, setGuideTopic] = useState<GuideTopic>('remote');
   const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState('');
+  const [updateAvailable, setUpdateAvailable] = useState(false);
+  const content = useRef<HTMLElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.runtime = native ? 'native' : 'browser';
   }, []);
 
-  function toggleSidebar() {
-    const collapsed = !sidebarCollapsed;
-    setSidebarCollapsed(collapsed);
-    try {
-      localStorage.setItem(sidebarKey, String(collapsed));
-    } catch { /* Keep the preference for the current session. */ }
-  }
+  useLayoutEffect(() => {
+    if (content.current) content.current.scrollTop = 0;
+  }, [view]);
 
   function navigate(tab: PanelView) {
-    setAddingComputer(false);
+    setDeviceEntry(undefined);
     setSearchQuery('');
     setView(tab);
   }
@@ -49,6 +40,16 @@ export function App() {
   function openGuide(topic: GuideTopic) {
     setGuideTopic(topic);
     navigate('guides');
+  }
+
+  function openDevices(entry?: DeviceEntry) {
+    navigate('devices');
+    setDeviceEntry(entry);
+  }
+
+  function changeOrbMotion(motion: OrbMotion) {
+    setOrbMotion(motion);
+    saveOrbMotion(motion);
   }
 
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
@@ -64,22 +65,24 @@ export function App() {
     }
   }
 
-  return <div className="app-window" data-sidebar={sidebarCollapsed ? 'collapsed' : 'expanded'}>
-    <Sidebar collapsed={sidebarCollapsed} view={view} onToggle={toggleSidebar} onNavigate={navigate} />
-    <div className="app-workspace">
-      <TopBar title={viewTitle(view)} showSearch={view !== 'games'} query={searchQuery}
-        onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError} />
-      <main className="app-content" key={view}>
-        {error && <p className="control-feedback" role="alert">{error}</p>}
-        {view === 'overview' && <Overview onNavigate={navigate} onOpenGuide={openGuide}
-          onAddComputer={() => { navigate('devices'); setAddingComputer(true); }} />}
-        {view === 'devices' && <Controls onOpenGuide={openGuide} addingComputer={addingComputer} />}
+  return <div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={orbMotion}>
+    <SpatialBackground />
+    <TopBar title={viewTitle(view)} showSearch={view !== 'games'} query={searchQuery}
+      onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError} />
+    <main className="app-content" data-view={view} ref={content}>
+      {error && <p className="control-feedback" role="alert">{error}</p>}
+      <div className="app-page" key={view}>
+        {view === 'overview' && <Overview motion={orbMotion} onOpenDevices={openDevices} />}
+        {view === 'devices' && <Controls onOpenGuide={openGuide} entry={deviceEntry} />}
         {view === 'games' && <Games initialQuery={searchQuery} onOpenGuide={() => openGuide('games')} />}
         {view === 'automations' && <Automations />}
         {view === 'guides' && <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} />}
-        {view === 'settings' && <Settings sidebarCollapsed={sidebarCollapsed} onToggleSidebar={toggleSidebar} />}
-      </main>
-      {!native && <footer className="preview-label">Prévia do aplicativo</footer>}
-    </div>
+        {view === 'settings' && <Settings orbMotion={orbMotion} onOrbMotionChange={changeOrbMotion} />}
+      </div>
+      <AppUpdates visible={view === 'settings'} onAvailability={setUpdateAvailable} />
+    </main>
+    <footer className="dock-area">
+      <NavigationDock view={view} onNavigate={navigate} updateAvailable={updateAvailable} />
+    </footer>
   </div>;
 }

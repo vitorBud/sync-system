@@ -2,22 +2,18 @@ import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { native } from '../../platform/window';
-import { readLocalSetup, SetupIcon, setups } from '../overview/LocalSetup';
+import { computerSetup, readLocalSetup, SetupIcon } from '../overview/LocalSetup';
 
-import { connectRemoteComputer, readRemoteComputers, type RemoteComputer, type RemoteState } from './api';
+import { connectRemoteComputer, readRemoteComputers, removeRemoteComputer, saveRemoteComputers,
+  type RemoteComputer, type RemoteState } from './api';
+import { RemoveComputerDialog } from './RemoveComputerDialog';
 
 type Draft = { originalId: string | null; computer: RemoteComputer };
 
-function computerSetup(name: string) {
-  const [desktop, notebook, mac] = setups;
-  if (/\b(mac(?:book|os)?|imac)\b/i.test(name)) return mac;
-  if (/\b(notebook|laptop|note|avell)\b/i.test(name)) return notebook;
-  if (/\b(pc|desktop)\b/i.test(name)) return desktop;
-}
-
-export function RemoteComputers({ onOpenGuide, startAdding = false, localDetail, localAction }: {
+export function RemoteComputers({ onOpenGuide, startAdding = false, startEditId, localDetail, localAction }: {
   onOpenGuide?: () => void;
   startAdding?: boolean;
+  startEditId?: string;
   localDetail?: string;
   localAction?: ReactNode;
 }) {
@@ -29,16 +25,25 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, localDetail,
   );
   const [busy, setBusy] = useState<string | null>(native ? 'refresh' : null);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean } | null>(null);
+  const [removing, setRemoving] = useState<RemoteComputer | null>(null);
 
   useEffect(() => {
     if (!native) return;
     let mounted = true;
     readRemoteComputers()
-      .then(value => { if (mounted) setState(value); })
+      .then(value => {
+        if (!mounted) return;
+        setState(value);
+        if (startEditId !== undefined) {
+          const computer = value.settings.computers.find(entry => entry.id === startEditId);
+          if (computer) setDraft({ originalId: computer.id, computer });
+          else setFeedback({ text: 'O computador selecionado não está mais cadastrado.', error: true });
+        }
+      })
       .catch(error => { if (mounted) setFeedback({ text: String(error), error: true }); })
       .finally(() => { if (mounted) setBusy(null); });
     return () => { mounted = false; };
-  }, []);
+  }, [startEditId]);
 
   async function run(action: string, task: () => Promise<void>) {
     setBusy(action);
@@ -53,8 +58,7 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, localDetail,
   }
 
   async function saveComputers(computers: RemoteComputer[], message: string) {
-    const settings = { computers };
-    await invoke('save_remote_computers', { settings });
+    const settings = await saveRemoteComputers(computers);
     setState(current => current && { ...current, settings });
     setDraft(null);
     setFeedback({ text: message });
@@ -95,6 +99,7 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, localDetail,
   }
 
   const computers = state?.settings.computers ?? [];
+  const editedComputer = computers.find(computer => computer.id === draft?.originalId);
 
   return <>
     <section className="card device-local-panel" aria-label="Este computador">
@@ -163,10 +168,8 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, localDetail,
           <button type="button" disabled={Boolean(busy)} onClick={() => { setDraft(null); setFeedback(null); }}>
             Cancelar
           </button>
-          {draft.originalId !== null && <button type="button" className="danger-btn" disabled={Boolean(busy)}
-            onClick={() => void run('remove', () => saveComputers(
-              computers.filter(computer => computer.id !== draft.originalId), 'Computador removido.',
-            ))}>Remover da lista</button>}
+          {editedComputer && <button type="button" className="danger-btn" disabled={Boolean(busy)}
+            onClick={() => { setFeedback(null); setRemoving(editedComputer); }}>Remover da lista</button>}
         </div>
       </form>}
       {computers.length > 0 && <ul className="remote-computer-list">
@@ -188,5 +191,14 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, localDetail,
         <p>Para adicionar seu outro PC, notebook ou Mac, copie o ID que aparece no RustDesk dele.</p>
       </div>}
     </section>
+    {removing && <RemoveComputerDialog computer={removing} busy={busy === 'remove'}
+      error={feedback?.error ? feedback.text : undefined} onCancel={() => { setRemoving(null); setFeedback(null); }}
+      onConfirm={() => void run('remove', async () => {
+        const settings = await removeRemoteComputer(computers, removing.id);
+        setState(current => current && { ...current, settings });
+        setRemoving(null);
+        setDraft(null);
+        setFeedback({ text: 'Computador removido.' });
+      })} />}
   </>;
 }

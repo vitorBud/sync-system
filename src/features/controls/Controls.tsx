@@ -11,9 +11,11 @@ const fallbackSettings: Settings = {
   wakeTarget: null,
 };
 
-export function Controls({ onOpenGuide, addingComputer = false }: {
+export type DeviceEntry = { type: 'add' } | { type: 'edit'; id: string };
+
+export function Controls({ onOpenGuide, entry }: {
   onOpenGuide?: (topic: GuideTopic) => void;
-  addingComputer?: boolean;
+  entry?: DeviceEntry;
 }) {
   const { catalog, settings, busy, error, feedback, controlCenter } = useControlCenter();
   const [editing, setEditing] = useState(false);
@@ -33,7 +35,8 @@ export function Controls({ onOpenGuide, addingComputer = false }: {
     {error && <p className="control-feedback" role="alert">{error}</p>}
     {feedback && <p className="control-feedback" role="status">{feedback}</p>}
     <RemoteComputers
-      startAdding={addingComputer}
+      startAdding={entry?.type === 'add'}
+      startEditId={entry?.type === 'edit' ? entry.id : undefined}
       onOpenGuide={onOpenGuide ? () => onOpenGuide('remote') : undefined}
       localDetail={localDevice?.detail}
       localAction={localDevice && shutdownAction && <button type="button" className="danger-btn"

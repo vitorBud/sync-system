@@ -7,6 +7,13 @@ export const setups = [
 export type Setup = typeof setups[number];
 const storageKey = 'sync.local-setup';
 
+export function computerSetup(name: string) {
+  const [desktop, notebook, mac] = setups;
+  if (/\b(mac(?:book|os)?|imac)\b/i.test(name)) return mac;
+  if (/\b(notebook|laptop|note|avell)\b/i.test(name)) return notebook;
+  if (/\b(pc|desktop)\b/i.test(name)) return desktop;
+}
+
 export function readLocalSetup() {
   try {
     const id = localStorage.getItem(storageKey);
@@ -47,24 +54,18 @@ export function SetupIcon({ setup }: { setup?: Setup }) {
   </svg>;
 }
 
-export function SetupPicker({ current, onSelect, onCancel }: {
+export function SetupPicker({ current, onSelect }: {
   current?: Setup;
   onSelect: (setup: Setup) => void;
-  onCancel: () => void;
 }) {
-  return <section className="card setup-picker" aria-labelledby="setup-picker-title">
-    <div>
-      <h1 id="setup-picker-title">Qual dispositivo você está usando?</h1>
-      <p>Vamos identificar este computador no mapa do seu setup.</p>
-    </div>
-    <div className="setup-choices">
-      {setups.map(setup => <button key={setup.id} type="button" className="setup-choice"
-        aria-pressed={current?.id === setup.id} onClick={() => onSelect(setup)}>
-        <SetupIcon setup={setup} />
+  return <div className="setup-choices">
+    {setups.map(setup => <button key={setup.id} type="button" className="setup-choice"
+      aria-pressed={current?.id === setup.id} onClick={() => onSelect(setup)}>
+      <SetupIcon setup={setup} />
+      <span>
         <strong>{setup.label}</strong>
-        <span>{setup.detail}</span>
-      </button>)}
-    </div>
-    {current && <button type="button" className="soft-btn" onClick={onCancel}>Cancelar</button>}
-  </section>;
+        <small>{setup.detail}</small>
+      </span>
+    </button>)}
+  </div>;
 }

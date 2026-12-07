@@ -18,3 +18,13 @@ export function readRemoteComputers() {
 export function connectRemoteComputer(id: string) {
   return invoke<void>('connect_remote_computer', { id });
 }
+
+export async function saveRemoteComputers(computers: RemoteComputer[]) {
+  const settings = { computers };
+  await invoke<void>('save_remote_computers', { settings });
+  return settings;
+}
+
+export function removeRemoteComputer(computers: RemoteComputer[], id: string) {
+  return saveRemoteComputers(computers.filter(computer => computer.id !== id));
+}

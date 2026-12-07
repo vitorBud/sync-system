@@ -1,6 +1,6 @@
 # Sync System
 
-O Sync System é um painel de desktop para conectar computadores, despertar o PC gamer pela rede e abrir jogos. A **Visão Geral** mostra o dispositivo em uso no centro do mapa e os computadores cadastrados ao redor. A **Biblioteca** reúne os jogos instalados da Steam, Epic Games e Xbox, com capas, favoritos e atalhos manuais. O aplicativo usa React, TypeScript e Tauri 2/Rust.
+O Sync System é um painel de desktop para conectar computadores, despertar o PC gamer pela rede e abrir jogos. A **Visão Geral** mostra este computador e os destinos cadastrados ao redor do SyncOrb. A **Biblioteca** reúne os jogos instalados da Steam, Epic Games e Xbox, com capas, favoritos e atalhos manuais. O aplicativo usa React, TypeScript e Tauri 2/Rust.
 
 ## Instalar ou atualizar no Windows
 
@@ -29,12 +29,13 @@ Se o Cargo não for encontrado após instalar Rust, reabra o VS Code para atuali
 
 ## Painel principal
 
-- **Visão Geral** mostra o mapa do setup e os atalhos para a Biblioteca e os controles de energia.
+- **Visão Geral** mostra os dispositivos em mapa ou lista. Selecione este computador para ver sua identificação ou um cadastro para conectar pelo RustDesk, editar ou remover. Os controles de Wake-on-LAN ficam em **Dispositivos**.
 - **Dispositivos** reúne acesso remoto, Wake-on-LAN e desligamento do computador local com confirmação.
 - **Biblioteca** detecta jogos instalados e aceita jogos avulsos e pastas.
 - **Automações** permite abrir jogos e configurar ações por horário, inicialização ou atividade de jogo.
-- Use o botão na barra lateral para alternar entre a navegação com rótulos e a navegação só com ícones. **Configurações** também oferece esse controle. O Sync lembra a escolha neste computador.
-- A janela começa em 1160 × 760, com mínimo de 760 × 540. Ela pode ser redimensionada ou maximizada. Ao sair normalmente, o Sync guarda o tamanho e a posição da janela no modo restaurado. A bandeja oferece Mostrar, Minimizar e Sair.
+- Use o dock inferior para alternar entre **Visão Geral**, **Dispositivos**, **Biblioteca de jogos**, **Automações**, **Tutoriais** e **Configurações**. Em **Configurações**, você encontra a versão instalada e as atualizações da versão distribuída.
+- Em **Configurações → Movimento da esfera**, escolha acompanhar o sistema, reduzir o movimento ou usar a esfera parada. A preferência do sistema por movimento reduzido tem prioridade.
+- A janela começa em 1160 × 760, com mínimo de 760 × 540. No macOS, os cantos e os botões à esquerda usam a moldura do sistema. No Windows, a janela restaurada usa recorte com transparência. Ao sair normalmente, o Sync guarda o tamanho e a posição da janela no modo restaurado. A bandeja oferece Mostrar, Minimizar e Sair.
 
 ## Configurar a rede
 

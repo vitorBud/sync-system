@@ -64,7 +64,7 @@ struct Geometry {
 
 impl Geometry {
     fn record(&self, window: &WebviewWindow) -> tauri::Result<()> {
-        if window.is_minimized()? {
+        if window.is_minimized()? || window.is_fullscreen()? {
             return Ok(());
         }
         if window.is_maximized()? {
@@ -122,6 +122,9 @@ pub fn setup(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
 }
 
 pub fn toggle_maximize(window: &WebviewWindow) -> tauri::Result<()> {
+    if window.is_fullscreen()? {
+        return window.set_fullscreen(false);
+    }
     let geometry = window.try_state::<Geometry>();
     if window.is_maximized()? {
         if let Some(geometry) = geometry {

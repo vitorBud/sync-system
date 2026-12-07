@@ -1,0 +1,72 @@
+.glass-surface {
+  border: 1px solid var(--glass-edge);
+  background-color: var(--glass-tint, #1c2034ed);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-reflection);
+}
+
+.glass-floating {
+  --glass-tint: #21243af5;
+  border-radius: var(--radius-float);
+  box-shadow: inset 0 1px 6px #d3d6ff16, var(--shadow-float);
+}
+
+.segmented-control {
+  --segment-inset: 3px;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  position: relative;
+  border-radius: var(--radius-pill);
+  padding: var(--segment-inset);
+  isolation: isolate;
+}
+
+.segmented-control::before {
+  box-sizing: border-box;
+  position: absolute;
+  z-index: -1;
+  inset-block: var(--segment-inset);
+  inset-inline-start: var(--segment-inset);
+  width: calc((100% - 2 * var(--segment-inset)) / 2);
+  border: 1px solid var(--glass-edge-active);
+  border-radius: var(--radius-pill);
+  background:
+    radial-gradient(ellipse at 26% 0%, #bacaff44, transparent 72%),
+    linear-gradient(150deg, #373e58, #282b45);
+  box-shadow: inset 0 1px 6px #d4dcff27, inset 0 -2px 7px #9690df33;
+  transform: translateX(var(--segment-offset, 0%));
+  transition: transform var(--motion-slide);
+  pointer-events: none;
+  content: '';
+}
+
+.segmented-control > button {
+  min-width: clamp(62px, 7.3vw, 102px);
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background-color: transparent;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: var(--font-medium);
+  transition: color var(--motion-fast), background-color var(--motion-fast);
+}
+
+.segmented-control > button:hover:not([aria-pressed="true"]) {
+  background-color: var(--surface-hover);
+  color: var(--color-text);
+}
+
+.segmented-control > button[aria-pressed="true"] { color: var(--color-text); }
+.segmented-control .ui-icon { width: 14px; height: 14px; }
+
+@keyframes surface-enter {
+  from { opacity: 0; translate: 0 var(--motion-distance); }
+  to { opacity: 1; translate: 0 0; }
+}
