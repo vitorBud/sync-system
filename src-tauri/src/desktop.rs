@@ -57,6 +57,11 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .build(app)?;
 
     // Restore the panel when starting the app.
+    if let Some(window) = app.get_webview_window("main") {
+        if let Err(error) = crate::window_geometry::setup(app.handle(), &window) {
+            eprintln!("Não foi possível restaurar a geometria da janela: {error}");
+        }
+    }
     show(app.handle())?;
     Ok(())
 }
@@ -64,6 +69,14 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 #[tauri::command]
 pub fn minimize_window(window: tauri::WebviewWindow) -> Result<(), String> {
     window.minimize().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub fn toggle_maximize_window(window: tauri::WebviewWindow) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Controle disponível apenas na janela principal.".into());
+    }
+    crate::window_geometry::toggle_maximize(&window).map_err(|e| e.to_string())
 }
 
 #[tauri::command]

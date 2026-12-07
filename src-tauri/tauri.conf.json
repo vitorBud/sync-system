@@ -14,11 +14,14 @@
       {
         "label": "main",
         "title": "Sync System",
-        "width": 980,
-        "height": 660,
-        "resizable": false,
+        "width": 1160,
+        "height": 760,
+        "minWidth": 760,
+        "minHeight": 540,
+        "resizable": true,
+        "maximizable": true,
         "decorations": false,
-        "transparent": true,
+        "transparent": false,
         "shadow": false
       }
     ],

@@ -33,7 +33,8 @@ Se o Cargo não for encontrado após instalar Rust, reabra o VS Code para atuali
 - **Dispositivos** reúne acesso remoto, Wake-on-LAN e desligamento do computador local com confirmação.
 - **Biblioteca** detecta jogos instalados e aceita jogos avulsos e pastas.
 - **Automações** permite abrir jogos e configurar ações por horário, inicialização ou atividade de jogo.
-- A janela abre no tamanho do painel. O botão Minimizar recolhe a janela para a barra de tarefas do Windows. A bandeja oferece Mostrar, Minimizar e Sair.
+- Use o botão na barra lateral para alternar entre a navegação com rótulos e a navegação só com ícones. **Configurações** também oferece esse controle. O Sync lembra a escolha neste computador.
+- A janela começa em 1160 × 760, com mínimo de 760 × 540. Ela pode ser redimensionada ou maximizada. Ao sair normalmente, o Sync guarda o tamanho e a posição da janela no modo restaurado. A bandeja oferece Mostrar, Minimizar e Sair.
 
 ## Configurar a rede
 

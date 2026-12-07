@@ -1,17 +1,22 @@
 import { getVersion } from '@tauri-apps/api/app';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { version as buildVersion } from '../../../package.json';
+import { Icon } from '../../components/layout/Icon';
+import { native } from '../../platform/window';
 
 const checkInterval = 30 * 60 * 1000;
+const canUpdate = native && import.meta.env.PROD;
 
-export function AppUpdates() {
-  const [version, setVersion] = useState('');
+export function AppUpdates({ collapsed }: { collapsed: boolean }) {
+  const [version, setVersion] = useState(buildVersion);
   const [newVersion, setNewVersion] = useState('');
   const [phase, setPhase] = useState<'checking' | 'installing' | null>(null);
   const [feedback, setFeedback] = useState('');
   const [progress, setProgress] = useState<number | null>(null);
   const busy = useRef(false);
   const pending = useRef<Update | null>(null);
+  const summary = useRef<HTMLElement>(null);
 
   const checkForUpdates = useCallback(async (manual = false) => {
     if (busy.current || pending.current) return;
@@ -36,7 +41,9 @@ export function AppUpdates() {
   }, []);
 
   useEffect(() => {
+    if (!native) return;
     void getVersion().then(setVersion).catch(() => {});
+    if (!canUpdate) return;
     void checkForUpdates();
     const interval = window.setInterval(() => void checkForUpdates(), checkInterval);
     return () => window.clearInterval(interval);
@@ -72,20 +79,41 @@ export function AppUpdates() {
     }
   }
 
-  return <footer className={'app-updates' + (newVersion ? ' update-available' : '')}
-    aria-label="Atualizações do Sync System">
-    <div className="update-info" aria-live="polite">
-      {newVersion
-        ? <strong>Nova versão disponível · {newVersion}</strong>
-        : version && <span>Versão {version}</span>}
-      {feedback && <span>{feedback}{phase === 'installing' && progress !== null ? ' ' + progress + '%' : ''}</span>}
-    </div>
-    {newVersion
-      ? <button type="button" className="soft-btn" disabled={phase !== null}
-          onClick={() => void installUpdate()}>Atualizar agora</button>
-      : <button type="button" className="text-link" disabled={phase !== null}
-          onClick={() => void checkForUpdates(true)}>
-          {phase === 'checking' ? 'Verificando…' : 'Verificar atualizações'}
-        </button>}
+  const versionLabel = `Versão ${version}`;
+  const updatesLabel = `Atualizações · ${newVersion ? `Versão ${newVersion} disponível` : versionLabel}`;
+
+  return <footer className="sidebar-footer">
+    {canUpdate ? <details className="sidebar-updates"
+      onKeyDown={event => {
+        if (event.key !== 'Escape' || !event.currentTarget.open) return;
+        event.currentTarget.open = false;
+        summary.current?.focus();
+      }}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      }}>
+      <summary ref={summary} className="sidebar-item" aria-label={updatesLabel}
+        data-tooltip={collapsed ? updatesLabel : undefined}>
+        <Icon name="updates" />
+        <span className="sidebar-label sidebar-update-label">Atualizações <small>{versionLabel}</small></span>
+        {newVersion && <span className="update-indicator" aria-hidden="true" />}
+      </summary>
+      <section className="update-panel ui-panel" aria-label="Atualizações do Sync System">
+        <div className="update-info" aria-live="polite">
+          <h2>{newVersion ? `Versão ${newVersion} disponível` : versionLabel}</h2>
+          {feedback && <p>{feedback}{phase === 'installing' && progress !== null ? ' ' + progress + '%' : ''}</p>}
+        </div>
+        {newVersion
+          ? <button type="button" className="ui-button ui-button-primary" disabled={phase !== null}
+              onClick={() => void installUpdate()}>Atualizar agora</button>
+          : <button type="button" className="ui-button" disabled={phase !== null}
+              onClick={() => void checkForUpdates(true)}>
+              {phase === 'checking' ? 'Verificando…' : 'Verificar atualizações'}
+            </button>}
+      </section>
+    </details> : <span className="sidebar-version" tabIndex={collapsed ? 0 : undefined}
+      aria-label={collapsed ? versionLabel : undefined} data-tooltip={collapsed ? versionLabel : undefined}>
+      <Icon name="info" /><span className="sidebar-label">{versionLabel}</span>
+    </span>}
   </footer>;
 }

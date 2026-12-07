@@ -1,0 +1,35 @@
+:root {
+  color-scheme: dark;
+  --color-canvas: #090a0c;
+  --color-sidebar: #101216;
+  --color-panel: #16191f;
+  --color-hover: #1c2028;
+  --color-border: #252830;
+  --color-text: #f1f2f4;
+  --color-muted: #969ba6;
+  --color-accent: #7898ff;
+  --color-violet: #9985f5;
+  --color-success: #43c99a;
+  --color-danger: #e66b73;
+  --color-on-accent: #0d1426;
+  --color-accent-surface: #7898ff1a;
+  --color-danger-surface: #e66b731a;
+  --color-overlay: #090a0ccc;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --radius-control: 6px;
+  --radius-panel: 10px;
+  --text-small: 11px;
+  --text-body: 13px;
+  --text-title: 22px;
+  --motion-fast: 140ms ease;
+  --font-ui: Inter, "Segoe UI", system-ui, sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --motion-fast: 0s; }
+}

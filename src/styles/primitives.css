@@ -1,0 +1,103 @@
+:root {
+  font: var(--text-body) var(--font-ui);
+  color: var(--color-text);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  background: var(--color-canvas);
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; }
+
+button, textarea, input, select { font: inherit; }
+
+button {
+  color: inherit;
+  cursor: pointer;
+}
+
+:where(button, textarea, input, select, summary, a):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.ui-icon {
+  display: block;
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+
+.icon-button, .ui-button {
+  display: inline-grid;
+  place-items: center;
+  min-height: 30px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  padding: var(--space-1) var(--space-3);
+  color: var(--color-text);
+  background: var(--color-panel);
+  transition: background-color var(--motion-fast), color var(--motion-fast);
+}
+
+.icon-button {
+  width: 30px;
+  padding: 0;
+  color: var(--color-muted);
+  background: transparent;
+  border-color: transparent;
+}
+
+.icon-button:hover:not(:disabled), .ui-button:hover:not(:disabled) {
+  color: var(--color-text);
+  background: var(--color-hover);
+}
+
+.ui-button-primary {
+  color: var(--color-on-accent);
+  background: var(--color-accent);
+  border-color: transparent;
+  font-weight: 600;
+}
+
+.ui-button-primary:hover:not(:disabled) {
+  background: #a5baff;
+  color: var(--color-on-accent);
+}
+
+.ui-panel {
+  background: var(--color-panel);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  padding: var(--space-4);
+}
+
+[data-tooltip] { position: relative; }
+
+[data-tooltip]::after {
+  display: none;
+  position: absolute;
+  left: calc(100% + var(--space-2));
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  padding: 6px var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-panel);
+  color: var(--color-text);
+  font-size: var(--text-small);
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  content: attr(data-tooltip);
+}
+
+[data-tooltip]:hover::after, [data-tooltip]:focus-visible::after { display: block; }

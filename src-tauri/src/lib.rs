@@ -2,6 +2,7 @@ mod core;
 mod desktop;
 mod integrations;
 mod remote_computers;
+mod window_geometry;
 
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -15,6 +16,7 @@ pub fn run() {
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(tauri_plugin_window_state::StateFlags::POSITION)
+                .skip_initial_state("main")
                 .build(),
         )
         .setup(|app| {
@@ -51,6 +53,7 @@ pub fn run() {
         core::automation::automation_logs,
         core::automation::run_automation_rule,
         desktop::minimize_window,
+        desktop::toggle_maximize_window,
         desktop::quit_app,
     ]);
 
@@ -63,6 +66,11 @@ pub fn run() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("Falha ao iniciar o Sync System");
+        .build(tauri::generate_context!())
+        .expect("Falha ao iniciar o Sync System")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                window_geometry::save(app);
+            }
+        });
 }
