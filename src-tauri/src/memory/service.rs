@@ -8,7 +8,7 @@ use rusqlite::{Connection, Transaction, TransactionBehavior};
 use super::{
     collection_store,
     collectors::{self, application, filesystem, Control, KINDS},
-    db,
+    db, insights,
     models::{
         CollectorKind, CollectorState, CollectorStatus, DatabaseStatus, DeviceIdentity, Exclusion,
         FileLocation, HistoryPage, HistoryQuery, MemoryError, MemoryResult, MemoryStatus,
@@ -28,7 +28,8 @@ enum Database {
 pub(crate) struct MemoryService {
     database: Arc<Mutex<Database>>,
     pub(super) control: Arc<Control>,
-    home: Option<PathBuf>,
+    pub(super) home: Option<PathBuf>,
+    pub(super) git_monitor: Arc<Mutex<()>>,
 }
 
 impl MemoryService {
@@ -37,6 +38,7 @@ impl MemoryService {
             database: Arc::new(Mutex::new(Database::Initializing)),
             control: Arc::default(),
             home: None,
+            git_monitor: Arc::default(),
         }
     }
 
@@ -141,7 +143,7 @@ impl MemoryService {
         })
     }
 
-    fn with_connection<T>(
+    pub(super) fn with_connection<T>(
         &self,
         run: impl FnOnce(&mut Connection) -> MemoryResult<T>,
     ) -> MemoryResult<T> {
@@ -165,11 +167,26 @@ impl MemoryService {
     }
 
     pub(crate) fn history(&self, query: HistoryQuery) -> MemoryResult<HistoryPage> {
-        query.validate()?;
-        self.with_connection(|connection| repository::history(connection, query))
+        self.search(query, insights::Filter::default())
     }
 
-    fn change_privacy<T>(
+    pub(crate) fn search(
+        &self,
+        query: HistoryQuery,
+        filter: insights::Filter,
+    ) -> MemoryResult<HistoryPage> {
+        self.with_connection(|connection| insights::history(connection, query, &filter))
+    }
+
+    pub(crate) fn summary(
+        &self,
+        query: HistoryQuery,
+        filter: insights::Filter,
+    ) -> MemoryResult<insights::Summary> {
+        self.with_connection(|connection| insights::summary(connection, &query, &filter))
+    }
+
+    pub(super) fn change_privacy<T>(
         &self,
         operation: impl FnOnce(&Transaction<'_>) -> MemoryResult<T>,
     ) -> MemoryResult<T> {

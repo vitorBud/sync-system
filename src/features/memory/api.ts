@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   DeviceIdentity, Exclusion, HistoryPage, HistoryQuery, MemoryPreferences, MemoryStatus, RecordCounts, Retention,
   CollectorKind, FileLocation, FolderKind, WatchedFolder,
+  MemoryFilter, MemoryRecovery, MemorySummary, Project, ProjectGit, ProjectSettings,
 } from './types.ts';
 
 export function createMemoryApi(call: typeof invoke = invoke) {
@@ -27,6 +28,16 @@ export function createMemoryApi(call: typeof invoke = invoke) {
     chooseFolder: (kind: FolderKind) => call<WatchedFolder[] | null>('memory_choose_folder', { kind }),
     revokeFolder: (folderId: string) => call<WatchedFolder[]>('memory_revoke_folder', { folderId }),
     recordLocation: (recordId: string) => call<FileLocation | null>('memory_record_location', { recordId }),
+    search: (query: HistoryQuery, filter: MemoryFilter) => call<HistoryPage>('memory_search', { query, filter }),
+    summary: (query: HistoryQuery, filter: MemoryFilter) => call<MemorySummary>('memory_summary', { query, filter }),
+    recovery: () => call<MemoryRecovery>('memory_recovery'),
+    projects: () => call<Project[]>('memory_projects'),
+    chooseProject: () => call<Project | null>('memory_choose_project'),
+    saveProject: (projectId: string, settings: ProjectSettings) => call<Project>('memory_save_project', { projectId, settings }),
+    revokeProject: (projectId: string) => call<void>('memory_revoke_project', { projectId }),
+    projectGit: (projectId: string) => call<ProjectGit>('memory_project_git', { projectId }),
+    openProject: (projectId: string, action: 'openFolder' | 'openEditor') => call<void>('memory_open_project', { projectId, action }),
+    revealFile: (recordId: string) => call<void>('memory_reveal_file', { recordId }),
   };
 }
 
@@ -45,6 +56,9 @@ export function memoryErrorMessage(error: unknown, fallback: string) {
     case 'memoryDisabled': return 'Ative a memória para alterar a pausa.';
     case 'confirmationRequired': return 'Confirme a limpeza antes de continuar.';
     case 'invalidHistoryQuery': return 'Não foi possível consultar este período.';
+    case 'invalidProject': return 'Confira o nome, a pasta autorizada e a raiz do repositório Git.';
+    case 'projectLimit': return 'Você pode autorizar até 24 projetos.';
+    case 'projectActionUnavailable': return 'A ação está indisponível. Confira a autorização, o arquivo ou a instalação do editor.';
     case 'invalidFolder': return 'Escolha uma pasta local dentro da sua pasta de usuário, fora das exclusões.';
     case 'folderLimit': return 'Você pode autorizar até 24 pastas.';
     case 'folderOverlap': return 'Esta pasta já está coberta por uma autorização ou contém uma pasta autorizada.';

@@ -41,11 +41,14 @@ pub(super) fn migrate(connection: &mut Connection, now: i64) -> MemoryResult<()>
             transaction.pragma_update(None, "application_id", APPLICATION_ID)?;
             transaction.pragma_update(None, "user_version", 1)?;
         }
-        1 | 2 if application_id == APPLICATION_ID => {}
+        1..=SCHEMA_VERSION if application_id == APPLICATION_ID => {}
         _ => return Err(MemoryError::InvalidSchema),
     }
     if version < 2 {
         transaction.execute_batch(include_str!("schema_v2.sql"))?;
+    }
+    if version < 3 {
+        transaction.execute_batch(include_str!("schema_v3.sql"))?;
         transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
     transaction.commit()?;

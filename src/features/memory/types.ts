@@ -35,7 +35,7 @@ export type DeviceIdentity = { id: string; createdAtUtcMs: number };
 export type RecordCounts = { activityEvents: number; usageSessions: number };
 export type Exclusion = { kind: 'app' | 'folder'; value: string };
 export type Retention = { mode: 'limited'; days: number } | { mode: 'unlimited' };
-export type MemoryView = 'timeline' | 'list';
+export type MemoryView = 'contexts' | 'timeline' | 'list' | 'summary';
 
 export type HistoryCursor = {
   id: string;
@@ -50,6 +50,14 @@ export type HistoryRecord = HistoryCursor & {
   source: string | null;
   localDevice: boolean;
   title: string | null;
+  deviceId: string;
+  projectId: string | null;
+  projectName: string | null;
+  fileKey: string | null;
+  gitBranch: string | null;
+  commitHash: string | null;
+  committedAtUtcMs: number | null;
+  previousGitBranch: string | null;
 };
 
 export type HistoryQuery = {
@@ -60,3 +68,51 @@ export type HistoryQuery = {
 };
 
 export type HistoryPage = { records: HistoryRecord[]; nextCursor: HistoryCursor | null };
+
+export type MemoryFilter = {
+  term: string;
+  category: 'app' | 'file' | 'download' | 'git' | null;
+  projectId: string | null;
+  newestFirst?: boolean;
+};
+
+export type Project = {
+  id: string;
+  name: string;
+  path: string;
+  gitState: string;
+  gitEnabled: boolean;
+  gitMessages: boolean;
+  editor: 'vscode' | null;
+  branch: string | null;
+  headHash: string | null;
+  stagedFiles: number | null;
+  lastActivityAtUtcMs: number | null;
+};
+
+export type ProjectSettings = Pick<Project, 'name' | 'gitEnabled' | 'gitMessages' | 'editor'> & {
+  gitAccepted: boolean;
+  gitConsentVersion: number;
+};
+
+export type GitCommit = { hash: string; committedAtUtcMs: number; subject: string | null };
+export type ProjectGit = {
+  state: string;
+  branch: string | null;
+  stagedFiles: number | null;
+  commits: GitCommit[];
+  checkedAtUtcMs: number;
+};
+
+export type MemoryRank = { name: string; count: number; durationMs: number };
+export type MemorySummary = {
+  records: number;
+  sessions: number;
+  files: number;
+  commits: number;
+  durationMs: number;
+  apps: MemoryRank[];
+  projects: MemoryRank[];
+};
+
+export type MemoryRecovery = { projects: Project[]; files: HistoryRecord[]; apps: HistoryRecord[]; latest: HistoryRecord | null };

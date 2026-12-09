@@ -2,9 +2,13 @@ mod collection_store;
 mod collectors;
 pub(crate) mod commands;
 mod db;
+mod insights;
 mod migrations;
 pub(crate) mod models;
 mod privacy;
+mod project_git;
+mod project_service;
+mod projects;
 mod repository;
 pub(crate) mod service;
 #[cfg(test)]

@@ -3,28 +3,19 @@ import { listen } from '@tauri-apps/api/event';
 import { Icon } from '../../components/layout/Icon';
 import { native } from '../../platform/window';
 import { memoryApi, memoryErrorMessage } from './api';
-import { MemoryHistory, MemoryStage } from './MemoryHistory';
+import { MemoryStage } from './MemoryHistory';
+import { MemoryExplorer } from './MemoryExplorer';
 import { MemoryPreferences } from './MemoryPreferences';
-import { MemoryTimeNavigator } from './MemoryTimeNavigator';
-import { formatDuration, localDay } from './time';
-import type { MemoryPreferences as Preferences, MemoryStatus, MemoryView } from './types';
+import { formatDuration } from './time';
+import type { MemoryPreferences as Preferences, MemoryStatus } from './types';
 import './memory.css';
 
 type StorageState = { kind: 'web' } | { kind: 'loading' } | { kind: 'available'; status: MemoryStatus }
   | { kind: 'unavailable'; error: string };
 
-const viewKey = 'sync.memory.view';
-
-function readView(): MemoryView {
-  try { return localStorage.getItem(viewKey) === 'list' ? 'list' : 'timeline'; }
-  catch { return 'timeline'; }
-}
-
 export function Memory() {
   const [storage, setStorage] = useState<StorageState>({ kind: native ? 'loading' : 'web' });
   const [attempt, setAttempt] = useState(0);
-  const [view, setView] = useState(readView);
-  const [day, setDay] = useState(localDay);
   const [revision, setRevision] = useState(0);
   const [liveRevision, setLiveRevision] = useState(0);
   const [privacy, setPrivacy] = useState<'preferences' | 'consent'>();
@@ -102,11 +93,6 @@ export function Memory() {
     };
   }, []);
 
-  function selectView(next: MemoryView) {
-    setView(next);
-    try { localStorage.setItem(viewKey, next); } catch { /* Keep the choice for this session. */ }
-  }
-
   function updatePreferences(settings: Preferences) {
     privacyRevision.current++;
     setStorage(current => current.kind === 'available' ? {
@@ -139,25 +125,16 @@ export function Memory() {
         </p>}
       </div>
       <div className="module-tools">
-        <div className="segmented-control glass-surface memory-switch" data-view={view}
-          role="group" aria-label="Visualização da memória">
-          <button type="button" aria-pressed={view === 'timeline'} onClick={() => selectView('timeline')}>
-            <Icon name="timeline" /> Timeline
-          </button>
-          <button type="button" aria-pressed={view === 'list'} onClick={() => selectView('list')}>
-            <Icon name="list" /> Lista
-          </button>
-        </div>
         {available && <button ref={privacyButton} className="ui-button glass-surface memory-privacy" type="button" onClick={() => setPrivacy('preferences')}>
           <Icon name="shield" /> Privacidade
         </button>}
       </div>
     </header>
 
-    {storage.kind === 'available' ? <MemoryHistory key={day.getTime() + ':' + revision} day={day} view={view}
+    {storage.kind === 'available' ? <MemoryExplorer revision={revision} onChange={() => setRevision(value => value + 1)}
       collectionAvailable={storage.status.collectionAvailable} liveRevision={liveRevision}
       activeId={storage.status.activeApplication?.id} onEnable={!storage.status.enabled ? () => setPrivacy('consent') : undefined} />
-      : <MemoryStage view={view} title={storage.kind === 'web' ? 'Sua história começa aqui'
+      : <MemoryStage view="timeline" title={storage.kind === 'web' ? 'Sua história começa aqui'
         : storage.kind === 'loading' ? 'Abrindo sua memória' : 'Armazenamento indisponível'}>
         <p>{storage.kind === 'web' ? 'O armazenamento local da memória está disponível no aplicativo desktop.'
           : storage.kind === 'loading' ? 'Preparando o banco local.' : storage.error}</p>
@@ -167,7 +144,6 @@ export function Memory() {
         }}>Tentar novamente</button>}
       </MemoryStage>}
 
-    <MemoryTimeNavigator day={day} onChange={setDay} />
     {storage.kind === 'available' && privacy && <MemoryPreferences initialPanel={privacy}
       status={storage.status} onClose={() => setPrivacy(undefined)} onPreferences={updatePreferences}
       liveRevision={liveRevision} onStatus={status => {

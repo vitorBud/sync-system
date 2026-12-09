@@ -60,6 +60,7 @@ pub(super) fn open(directory: &Path) -> MemoryResult<Connection> {
     let mut connection = Connection::open_with_flags(&path, flags)?;
     connection.busy_timeout(Duration::from_secs(3))?;
     connection.execute_batch("PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF;")?;
+    super::insights::register_functions(&connection)?;
     let now = utc_now_ms()?;
     migrations::migrate(&mut connection, now)?;
 

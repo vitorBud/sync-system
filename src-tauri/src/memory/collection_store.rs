@@ -103,6 +103,7 @@ pub(super) fn remove_folder(tx: &Transaction<'_>, id: &str) -> MemoryResult<()> 
 pub(crate) struct Policy {
     pub(crate) files: filesystem::Policy,
     pub(crate) excluded_apps: Vec<String>,
+    pub(crate) collect_git: bool,
 }
 
 pub(super) fn policy(connection: &Connection, home: Option<PathBuf>) -> MemoryResult<Policy> {
@@ -130,6 +131,10 @@ pub(super) fn policy(connection: &Connection, home: Option<PathBuf>) -> MemoryRe
     Ok(Policy {
         files,
         excluded_apps,
+        collect_git: preferences.enabled && !preferences.paused && connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM memory_projects WHERE revoked=0 AND git_consent_version=?1)",
+            [super::projects::GIT_CONSENT_VERSION], |row| row.get::<_, bool>(0),
+        )?,
     })
 }
 

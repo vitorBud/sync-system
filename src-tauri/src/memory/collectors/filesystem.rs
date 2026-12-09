@@ -123,7 +123,7 @@ fn folder_error(error: std::io::Error) -> MemoryError {
 
 // Inspect only metadata from the authorized root to the leaf, never file contents.
 // A missing final leaf is meaningful only when all of its parent components still pass.
-fn inspect(root: &Path, relative: &Path) -> MemoryResult<Option<Metadata>> {
+pub(crate) fn inspect(root: &Path, relative: &Path) -> MemoryResult<Option<Metadata>> {
     let root_metadata = fs::symlink_metadata(root).map_err(folder_error)?;
     if !root_metadata.is_dir() || is_link(&root_metadata) {
         return Err(MemoryError::InvalidFolder);
@@ -275,7 +275,7 @@ impl Policy {
     }
 }
 
-fn relative_under(path: &Path, root: &Path) -> Option<PathBuf> {
+pub(crate) fn relative_under(path: &Path, root: &Path) -> Option<PathBuf> {
     if let Ok(relative) = path.strip_prefix(root) {
         return Some(relative.to_owned());
     }

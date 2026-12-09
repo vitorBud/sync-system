@@ -77,6 +77,205 @@ fn app(value: &str) -> Exclusion {
 }
 
 #[test]
+fn project_scope_is_separate_from_files_and_revocation_preserves_history() {
+    use super::{
+        insights::Filter,
+        models::{CollectorKind, HistoryQuery},
+        projects::{Editor, ProjectSettings},
+    };
+    if !super::collectors::supported() {
+        return;
+    }
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("Sync");
+    let sibling = home.path().join("Sync-other");
+    fs::create_dir_all(root.join(".git")).unwrap();
+    fs::create_dir(&sibling).unwrap();
+    let data = home.path().join("db");
+    let service = MemoryService::new().with_home(Some(home.path().to_path_buf()));
+    service.initialize(Ok(data.clone())).unwrap();
+    let first = service.authorize_project(&root).unwrap();
+    assert_eq!(first.git_state, "repository");
+    assert!(!first.git_enabled && service.watched_folders().unwrap().is_empty());
+    assert!(matches!(
+        service.project_git(&first.id),
+        Err(MemoryError::InvalidConsent)
+    ));
+    assert!(matches!(
+        service.save_project(
+            &first.id,
+            ProjectSettings {
+                name: "Rede Própria".into(),
+                git_enabled: true,
+                git_accepted: false,
+                git_consent_version: 1,
+                git_messages: false,
+                editor: None,
+            }
+        ),
+        Err(MemoryError::InvalidConsent)
+    ));
+    service
+        .save_project(
+            &first.id,
+            ProjectSettings {
+                name: "Rede Própria".into(),
+                git_enabled: false,
+                git_accepted: false,
+                git_consent_version: 1,
+                git_messages: false,
+                editor: Some(Editor::Vscode),
+            },
+        )
+        .unwrap();
+    service
+        .authorize_folder(&root, CollectorKind::Files)
+        .unwrap();
+    let folders = service
+        .authorize_folder(&sibling, CollectorKind::Files)
+        .unwrap();
+    assert_eq!(folders.len(), 2);
+    let connection = sqlite(&data);
+    let now = db::utc_now_ms().unwrap();
+    let device = service.identity().unwrap().id;
+    let file = "Árvore.ts";
+    fs::write(root.join(file), b"temporary fixture").unwrap();
+    let target = |name: &str, at: i64| {
+        let folder = folders
+            .iter()
+            .find(|folder| Path::new(&folder.path).ends_with(name))
+            .unwrap();
+        let event = add_event(&connection, &device, at);
+        connection.execute("UPDATE activity_events SET category='file', type='file_modified', source='filesystem' WHERE id=?1", [&event]).unwrap();
+        connection
+            .execute(
+                "INSERT INTO file_activities VALUES (?1, ?2, ?3, ?3)",
+                params![event, folder.id, file],
+            )
+            .unwrap();
+        event
+    };
+    let event = target("Sync", now - 3);
+    target("Sync", now - 2);
+    target("Sync-other", now - 1);
+    let query = || HistoryQuery {
+        from_utc_ms: now - 30,
+        to_utc_ms: now + 1,
+        limit: 24,
+        after: None,
+    };
+    let filter = || {
+        serde_json::from_value::<Filter>(serde_json::json!({
+        "term": "árvore PRÓPRIA", "category": "file", "projectId": first.id, "newestFirst": true,
+    })).unwrap()
+    };
+    let page = service.search(query(), filter()).unwrap();
+    assert_eq!(page.records.len(), 2);
+    assert_eq!(page.records[1].cursor.id, event);
+    let summary = serde_json::to_value(service.summary(query(), filter()).unwrap()).unwrap();
+    assert_eq!(summary["files"], 1);
+    let recent = serde_json::to_value(service.recovery().unwrap()).unwrap();
+    assert_eq!(recent["projects"][0]["id"], first.id);
+    assert_eq!(recent["files"].as_array().unwrap().len(), 2);
+    assert!(service
+        .with_project_path(&first.id, |_, editor| Ok(editor.is_some()))
+        .unwrap());
+    assert!(service
+        .with_file_path(&event, |path| Ok(path.is_file()))
+        .unwrap());
+    service.revoke_project(&first.id).unwrap();
+    assert!(service.with_project_path(&first.id, |_, _| Ok(())).is_err());
+    assert!(service
+        .search(query(), filter())
+        .unwrap()
+        .records
+        .is_empty());
+    assert_eq!(service.history(query()).unwrap().records.len(), 3);
+    assert_eq!(service.authorize_project(&root).unwrap().id, first.id);
+    service
+        .add_exclusion(Exclusion {
+            kind: ExclusionKind::Folder,
+            value: root.to_string_lossy().into(),
+        })
+        .unwrap();
+    assert!(service.with_project_path(&first.id, |_, _| Ok(())).is_err());
+    assert!(service.with_file_path(&event, |_| Ok(())).is_err());
+}
+
+#[test]
+fn git_baseline_is_silent_and_commit_observations_are_unique_and_redactable() {
+    use super::{
+        project_git::{GitCommit, Snapshot},
+        projects::{self, ProjectSettings},
+    };
+    let (temporary, service) = setup();
+    let root = temporary.path().join("repo");
+    let now = db::utc_now_ms().unwrap();
+    let mut connection = sqlite(temporary.path());
+    let initial = {
+        let tx = connection.transaction().unwrap();
+        let project = projects::authorize(&tx, &root, "repository", now).unwrap();
+        projects::save(
+            &tx,
+            &project,
+            &ProjectSettings {
+                name: "Repo".into(),
+                git_enabled: true,
+                git_accepted: true,
+                git_consent_version: 1,
+                git_messages: true,
+                editor: None,
+            },
+        )
+        .unwrap();
+        tx.commit().unwrap();
+        project.id
+    };
+    let snapshot = |branch: &str, hashes: &[char]| Snapshot {
+        state: "ready",
+        branch: Some(branch.into()),
+        staged_files: Some(0),
+        commits: hashes
+            .iter()
+            .map(|hash| GitCommit {
+                hash: hash.to_string().repeat(40),
+                committed_at_utc_ms: now - 500,
+                subject: Some("Private fixture".into()),
+            })
+            .collect(),
+    };
+    for (tick, (branch, hashes)) in [
+        ("main", &['a'][..]),
+        ("main", &['b', 'a'][..]),
+        ("main", &['b', 'a'][..]),
+        ("other", &['a'][..]),
+        ("main", &['b', 'a'][..]),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let tx = connection.transaction().unwrap();
+        let project = projects::find(&tx, &initial).unwrap();
+        projects::apply_snapshot(&tx, &project, &snapshot(branch, hashes), now + tick as i64)
+            .unwrap();
+        tx.commit().unwrap();
+        if tick == 0 {
+            assert_eq!(service.counts().unwrap(), EMPTY);
+        }
+    }
+    assert_eq!(service.counts().unwrap().activity_events, 3);
+    let rows = || {
+        connection.query_row(
+        "SELECT count(commit_hash), count(subject), count(previous_branch) FROM project_git_events",
+        [], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?, row.get::<_, i64>(2)?)),
+    ).unwrap()
+    };
+    assert_eq!(rows(), (1, 1, 2));
+    service.revoke_project(&initial).unwrap();
+    assert_eq!(rows(), (1, 0, 2));
+}
+
+#[test]
 fn creates_database_and_current_schema_with_private_defaults_and_no_history() {
     let temporary = tempfile::tempdir().unwrap();
     let data = temporary.path().join("new-data-dir");
@@ -98,8 +297,10 @@ fn creates_database_and_current_schema_with_private_defaults_and_no_history() {
             "devices",
             "file_activities",
             "foreground_sessions",
+            "memory_projects",
             "memory_settings",
             "privacy_exclusions",
+            "project_git_events",
             "usage_sessions",
             "watched_folders",
         ]

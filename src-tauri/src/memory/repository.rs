@@ -1,9 +1,8 @@
-use rusqlite::{named_params, params, Connection, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 use super::models::{
-    DeviceIdentity, Exclusion, ExclusionKind, HistoryCursor, HistoryPage, HistoryQuery,
-    HistoryRecord, MemoryError, MemoryResult, Preferences, RecordCounts, RecordKind, DAY_MS,
-    MAX_DATE_MS,
+    DeviceIdentity, Exclusion, ExclusionKind, MemoryError, MemoryResult, Preferences, RecordCounts,
+    DAY_MS,
 };
 
 pub(super) fn identity(connection: &Connection) -> MemoryResult<DeviceIdentity> {
@@ -90,62 +89,6 @@ pub(super) fn counts(connection: &Connection) -> MemoryResult<RecordCounts> {
             })
         },
     )?)
-}
-
-fn history_label(value: String) -> Option<String> {
-    value
-        .bytes()
-        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
-        .then_some(value)
-}
-
-pub(super) fn history(connection: &Connection, query: HistoryQuery) -> MemoryResult<HistoryPage> {
-    let limit = usize::from(query.limit);
-    let cursor = query.after.as_ref();
-    let mut statement = connection.prepare_cached(include_str!("history.sql"))?;
-    let rows = statement.query_map(
-        named_params! {
-            ":from_ms": query.from_utc_ms,
-            ":to_ms": query.to_utc_ms,
-            ":cursor_ms": cursor.map(|value| value.started_at_utc_ms),
-            ":cursor_kind": cursor.map(|value| value.kind.sort_order()),
-            ":cursor_id": cursor.map(|value| value.id.as_str()),
-            ":limit": i64::from(query.limit) + 1,
-        },
-        |row| {
-            let kind = if row.get::<_, i64>(2)? == 0 {
-                RecordKind::Event
-            } else {
-                RecordKind::Session
-            };
-            Ok(HistoryRecord {
-                cursor: HistoryCursor {
-                    started_at_utc_ms: row.get(0)?,
-                    kind,
-                    id: row.get(1)?,
-                },
-                ended_at_utc_ms: row
-                    .get::<_, Option<i64>>(3)?
-                    .filter(|end| *end <= MAX_DATE_MS),
-                category: history_label(row.get(4)?),
-                record_type: history_label(row.get(5)?),
-                source: history_label(row.get(6)?),
-                local_device: row.get(7)?,
-                title: row.get(8)?,
-            })
-        },
-    )?;
-    let mut records = rows.collect::<rusqlite::Result<Vec<_>>>()?;
-    let next_cursor = if records.len() > limit {
-        records.truncate(limit);
-        records.last().map(|item| item.cursor.clone())
-    } else {
-        None
-    };
-    Ok(HistoryPage {
-        records,
-        next_cursor,
-    })
 }
 
 pub(super) fn exclusions(connection: &Connection) -> MemoryResult<Vec<Exclusion>> {

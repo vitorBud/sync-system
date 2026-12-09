@@ -2,9 +2,10 @@ import { Activity, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryDetails, MemoryRecord } from './MemoryRecord';
+import { MemoryContexts } from './MemoryContexts';
 import { MemoryCurve, MemoryTimeline } from './MemoryTimeline';
 import { historyForDay } from './time';
-import type { HistoryPage, HistoryRecord, MemoryView } from './types';
+import type { HistoryPage, HistoryRecord, MemoryFilter, MemoryView } from './types';
 
 export function MemoryStage({ view, title, children }: { view: MemoryView; title: string; children: ReactNode }) {
   return <div className="memory-stage memory-stage-empty">
@@ -17,8 +18,9 @@ export function MemoryStage({ view, title, children }: { view: MemoryView; title
   </div>;
 }
 
-export function MemoryHistory({ day, view, collectionAvailable, liveRevision, activeId, onEnable }: {
-  day: Date; view: MemoryView; collectionAvailable: boolean; liveRevision: number; activeId?: string; onEnable?: () => void;
+export function MemoryHistory({ day, days, filter, view, collectionAvailable, liveRevision, activeId, targetId, onEnable }: {
+  day: Date; days: number; filter: MemoryFilter; view: MemoryView; collectionAvailable: boolean;
+  liveRevision: number; activeId?: string; targetId?: string; onEnable?: () => void;
 }) {
   const [page, setPage] = useState<HistoryPage>();
   const [attempt, setAttempt] = useState(0);
@@ -36,10 +38,14 @@ export function MemoryHistory({ day, view, collectionAvailable, liveRevision, ac
     async function reload() {
       const count = loadedCount.current;
       const date = new Date(timestamp);
-      let result = await memoryApi.history(historyForDay(date));
-      while (active && result.nextCursor && result.records.length < count) {
-        const next = await memoryApi.history(historyForDay(date, result.nextCursor));
+      let result = await memoryApi.search(historyForDay(date, null, days), filter);
+      let requestedPages = 1;
+      const awaitingTarget = () => targetId && requestedPages < 10 &&
+        !result.records.some(record => record.id === targetId);
+      while (active && result.nextCursor && (result.records.length < count || awaitingTarget())) {
+        const next = await memoryApi.search(historyForDay(date, result.nextCursor, days), filter);
         result = { records: [...result.records, ...next.records], nextCursor: next.nextCursor };
+        requestedPages++;
       }
       return result;
     }
@@ -52,7 +58,7 @@ export function MemoryHistory({ day, view, collectionAvailable, liveRevision, ac
       if (active) setError(memoryErrorMessage(failure, 'Não foi possível consultar o histórico.'));
     });
     return () => { active = false; };
-  }, [timestamp, attempt, liveRevision]);
+  }, [timestamp, days, filter, attempt, liveRevision, targetId]);
 
   async function loadMore() {
     if (!page?.nextCursor || pending.current) return;
@@ -61,13 +67,13 @@ export function MemoryHistory({ day, view, collectionAvailable, liveRevision, ac
     setError('');
     const version = historyVersion.current;
     try {
-      const next = await memoryApi.history(historyForDay(day, page.nextCursor));
+      const next = await memoryApi.search(historyForDay(day, page.nextCursor, days), filter);
       if (version === historyVersion.current) {
         loadedCount.current = page.records.length + next.records.length;
         setPage({ records: [...page.records, ...next.records], nextCursor: next.nextCursor });
       }
     } catch (failure) {
-      setError(memoryErrorMessage(failure, 'Não foi possível carregar mais registros.'));
+      if (version === historyVersion.current) setError(memoryErrorMessage(failure, 'Não foi possível carregar mais registros.'));
     } finally {
       pending.current = false;
       setBusy(false);
@@ -82,14 +88,16 @@ export function MemoryHistory({ day, view, collectionAvailable, liveRevision, ac
   </MemoryStage>;
 
   if (page.records.length === 0) return <MemoryStage view={view} title={collectionAvailable
-    ? 'Nenhum registro neste dia' : 'Sua história começa aqui'}>
-    <p>{collectionAvailable ? 'Escolha outra data para consultar o histórico.'
+    ? 'Nenhum registro para esta consulta' : 'Sua história começa aqui'}>
+    <p>{collectionAvailable ? 'Escolha outra data ou ajuste os filtros.'
       : 'Nenhum registro neste dia. Os coletores estão indisponíveis neste ambiente.'}</p>
     {onEnable && <button type="button" className="ui-button glass-surface memory-enable" onClick={onEnable}>Ativar memória</button>}
   </MemoryStage>;
 
   const selected = detail && page.records.find(record => record.id === detail.id && record.kind === detail.kind);
   return <>
+    {view === 'contexts' && <MemoryContexts records={page.records} complete={!page.nextCursor}
+      activeId={activeId} targetId={targetId} onOpen={setDetail} />}
     <Activity mode={view === 'timeline' ? 'visible' : 'hidden'}>
       <div className="memory-stage memory-stage-populated motion-enter">
         <MemoryTimeline records={page.records} onOpen={setDetail} activeId={activeId} />
@@ -109,6 +117,7 @@ export function MemoryHistory({ day, view, collectionAvailable, liveRevision, ac
       {!collectionAvailable && <p>A coleta automática está indisponível.</p>}
       {page.nextCursor && <button type="button" className="ui-button" disabled={busy}
         onClick={() => void loadMore()}>{busy ? 'Carregando…' : 'Carregar mais registros'}</button>}
+      {view === 'contexts' && page.nextCursor && <p>Mais registros podem completar os contextos deste período.</p>}
     </div>}
     {selected && <MemoryDetails record={selected} active={activeId === selected.id} onClose={() => setDetail(undefined)} />}
   </>;

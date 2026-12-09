@@ -8,8 +8,8 @@ export function localDay(date = new Date(), offset = 0) {
   return day;
 }
 
-export function historyForDay(day: Date, after: HistoryCursor | null = null): HistoryQuery {
-  return { fromUtcMs: localDay(day).getTime(), toUtcMs: localDay(day, 1).getTime(), limit: 24, after };
+export function historyForDay(day: Date, after: HistoryCursor | null = null, days = 1): HistoryQuery {
+  return { fromUtcMs: localDay(day, 1 - days).getTime(), toUtcMs: localDay(day, 1).getTime(), limit: 24, after };
 }
 
 const dayLabel = new Intl.DateTimeFormat('pt-BR', { dateStyle: 'full' });

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub(crate) const SCHEMA_VERSION: i32 = 2;
+pub(crate) const SCHEMA_VERSION: i32 = 3;
 pub(crate) const CONSENT_VERSION: u16 = 1;
 pub(crate) const COLLECTOR_CONSENT_VERSION: u16 = 1;
 pub(super) const DAY_MS: i64 = 86_400_000;
@@ -20,6 +20,9 @@ pub(crate) enum MemoryError {
     MemoryDisabled,
     InvalidRetention,
     InvalidHistoryQuery,
+    InvalidProject,
+    ProjectLimit,
+    ProjectActionUnavailable,
     InvalidFolder,
     FolderLimit,
     FolderOverlap,
@@ -255,6 +258,14 @@ pub(crate) struct HistoryRecord {
     pub(super) source: Option<String>,
     pub(super) local_device: bool,
     pub(super) title: Option<String>,
+    pub(super) device_id: String,
+    pub(super) project_id: Option<String>,
+    pub(super) project_name: Option<String>,
+    pub(super) file_key: Option<String>,
+    pub(super) git_branch: Option<String>,
+    pub(super) commit_hash: Option<String>,
+    pub(super) committed_at_utc_ms: Option<i64>,
+    pub(super) previous_git_branch: Option<String>,
 }
 
 #[derive(Debug, Serialize)]

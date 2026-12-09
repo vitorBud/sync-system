@@ -2,11 +2,12 @@ use serde::Deserialize;
 use tauri::{AppHandle, State, WebviewWindow};
 
 use super::{
-    local_directory,
+    insights, local_directory,
     models::{
         DeviceIdentity, Exclusion, HistoryPage, HistoryQuery, MemoryError, MemoryResult,
         MemoryStatus, Preferences, RecordCounts,
     },
+    projects::{Editor, Project, ProjectGit, ProjectSettings},
     service::MemoryService,
 };
 
@@ -257,6 +258,212 @@ pub(crate) async fn memory_record_location(
 ) -> MemoryResult<Option<super::models::FileLocation>> {
     run(window, service, move |service| {
         service.record_location(&record_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_search(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    query: HistoryQuery,
+    filter: insights::Filter,
+) -> MemoryResult<HistoryPage> {
+    run(window, service, move |service| {
+        service.search(query, filter)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_summary(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    query: HistoryQuery,
+    filter: insights::Filter,
+) -> MemoryResult<insights::Summary> {
+    run(window, service, move |service| {
+        service.summary(query, filter)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_recovery(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+) -> MemoryResult<insights::Recovery> {
+    run(window, service, MemoryService::recovery).await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_projects(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+) -> MemoryResult<Vec<Project>> {
+    run(window, service, MemoryService::projects).await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_choose_project(
+    app: AppHandle,
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+) -> MemoryResult<Option<Project>> {
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    {
+        let parent = window.clone();
+        run(window, service, move |service| {
+            use tauri_plugin_dialog::DialogExt;
+            let Some(path) = app
+                .dialog()
+                .file()
+                .set_title("Autorizar pasta de projeto no SYNC Memory")
+                .set_parent(&parent)
+                .blocking_pick_folder()
+            else {
+                return Ok(None);
+            };
+            let path = path.into_path().map_err(|_| MemoryError::InvalidFolder)?;
+            service.authorize_project(&path).map(Some)
+        })
+        .await
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = (app, window, service);
+        Err(MemoryError::CollectorUnavailable)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn memory_save_project(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    project_id: String,
+    settings: ProjectSettings,
+) -> MemoryResult<Project> {
+    run(window, service, move |service| {
+        service.save_project(&project_id, settings)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_revoke_project(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    project_id: String,
+) -> MemoryResult<()> {
+    run(window, service, move |service| {
+        service.revoke_project(&project_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_project_git(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    project_id: String,
+) -> MemoryResult<ProjectGit> {
+    run(window, service, move |service| {
+        service.project_git(&project_id)
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ProjectAction {
+    OpenFolder,
+    OpenEditor,
+}
+
+fn vscode(app: &AppHandle, path: &std::path::Path) -> MemoryResult<()> {
+    #[cfg(windows)]
+    {
+        use std::{path::PathBuf, process::Command};
+        let _ = app;
+        let candidates = [
+            ("LOCALAPPDATA", "Programs/Microsoft VS Code/Code.exe"),
+            ("ProgramW6432", "Microsoft VS Code/Code.exe"),
+            ("ProgramFiles", "Microsoft VS Code/Code.exe"),
+        ];
+        let program = candidates
+            .into_iter()
+            .filter_map(|(base, relative)| {
+                std::env::var_os(base).map(|base| PathBuf::from(base).join(relative))
+            })
+            .find(|path| path.is_absolute() && path.is_file())
+            .ok_or(MemoryError::ProjectActionUnavailable)?;
+        let path = super::project_git::display_path(path);
+        let mut child = Command::new(program)
+            .arg("--")
+            .arg(path)
+            .spawn()
+            .map_err(|_| MemoryError::ProjectActionUnavailable)?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_plugin_opener::OpenerExt;
+        let editor = "/Applications/Visual Studio Code.app";
+        if !std::path::Path::new(editor).is_dir() {
+            return Err(MemoryError::ProjectActionUnavailable);
+        }
+        app.opener()
+            .open_path(super::project_git::display_path(path), Some(editor))
+            .map_err(|_| MemoryError::ProjectActionUnavailable)
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = (app, path);
+        Err(MemoryError::ProjectActionUnavailable)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn memory_open_project(
+    app: AppHandle,
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    project_id: String,
+    action: ProjectAction,
+) -> MemoryResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    run(window, service, move |service| {
+        service.with_project_path(&project_id, |path, editor| match action {
+            ProjectAction::OpenFolder => app
+                .opener()
+                .open_path(super::project_git::display_path(path), None::<&str>)
+                .map_err(|_| MemoryError::ProjectActionUnavailable),
+            ProjectAction::OpenEditor => match editor {
+                Some(Editor::Vscode) => vscode(&app, path),
+                None => Err(MemoryError::ProjectActionUnavailable),
+            },
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_reveal_file(
+    app: AppHandle,
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    record_id: String,
+) -> MemoryResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    run(window, service, move |service| {
+        service.with_file_path(&record_id, |path| {
+            app.opener()
+                .reveal_item_in_dir(path)
+                .map_err(|_| MemoryError::ProjectActionUnavailable)
+        })
     })
     .await
 }

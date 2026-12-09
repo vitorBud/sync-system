@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon, type IconName } from '../../components/layout/Icon';
-import { memoryApi } from './api';
+import { memoryApi, memoryErrorMessage } from './api';
 import { formatDateTime, formatDuration, formatTime } from './time';
 import type { FileLocation, HistoryRecord } from './types';
 
@@ -28,6 +28,9 @@ const activityLabels: Record<string, string> = {
   download: 'Download',
   git_project: 'Projeto Git',
   git_commit: 'Commit',
+  git_commit_identified: 'Commit identificado',
+  git_branch_changed: 'Mudança de branch observada',
+  git_reference_changed: 'Referência Git mudou',
   automation_executed: 'Automação executada',
   game_session: 'Sessão de jogo',
 };
@@ -71,6 +74,7 @@ export function MemoryRecord({ record, onOpen, active }: {
 export function MemoryDetails({ record, onClose, active }: { record: HistoryRecord; onClose: () => void; active?: boolean }) {
   const files = record.source === 'filesystem';
   const [location, setLocation] = useState<FileLocation | null>();
+  const [reveal, setReveal] = useState<{ busy: boolean; error?: string }>({ busy: false });
   useEffect(() => {
     if (!files) return;
     let mounted = true;
@@ -84,19 +88,35 @@ export function MemoryDetails({ record, onClose, active }: { record: HistoryReco
     <dl className="memory-details">
       {record.title && <div><dt>Atividade</dt><dd>{activity(record)}</dd></div>}
       {category(record).label && <div><dt>Categoria</dt><dd>{category(record).label}</dd></div>}
-      <div><dt>{record.kind === 'session' ? 'Início' : 'Horário'}</dt><dd>{formatDateTime(record.startedAtUtcMs)}</dd></div>
+      <div><dt>{record.kind === 'session' ? 'Início' : record.source === 'git' ? 'Observado em' : 'Horário'}</dt>
+        <dd>{formatDateTime(record.startedAtUtcMs)}</dd></div>
       {record.kind === 'session' && <div><dt>Término</dt>
         <dd>{active ? 'Em utilização' : record.endedAtUtcMs === null ? 'Sem término registrado' : formatDateTime(record.endedAtUtcMs)}</dd>
       </div>}
       {record.endedAtUtcMs !== null && <div><dt>{record.source === 'foreground' ? 'Duração estimada' : 'Duração'}</dt><dd>{formatDuration(record.startedAtUtcMs, record.endedAtUtcMs)}</dd></div>}
       <div><dt>Dispositivo</dt><dd>{device(record)}</dd></div>
+      {record.projectName && <div><dt>Projeto</dt><dd>{record.projectName}</dd></div>}
+      {record.source === 'git' && <div><dt>Branch observada</dt><dd>{record.gitBranch ?? 'HEAD destacado'}</dd></div>}
+      {record.recordType === 'git_branch_changed' && <div><dt>Branch anterior</dt><dd>{record.previousGitBranch ?? 'HEAD destacado'}</dd></div>}
+      {record.commitHash && <div><dt>Hash do commit</dt><dd><code>{record.commitHash}</code></dd></div>}
+      {record.committedAtUtcMs != null && <div><dt>Data do commit</dt><dd>{formatDateTime(record.committedAtUtcMs)}</dd></div>}
       {record.source && <div><dt>Origem</dt><dd>{record.source === 'foreground' ? 'Primeiro plano' : files
         ? 'Pasta autorizada' : labelFromIdentifier(record.source)}</dd></div>}
       {extension && <div><dt>Extensão</dt><dd>{extension}</dd></div>}
       {files && <div><dt>Localização</dt><dd>{location === undefined ? 'Verificando…' : location === null
         ? 'Localização indisponível ou sem autorização.' : <>{location.path}{!location.exists && <p>Arquivo ausente neste caminho.</p>}</>}</dd></div>}
     </dl>
+    {reveal.error && <p className="control-feedback" role="alert">{reveal.error}</p>}
     <div className="sync-dialog-actions">
+      {files && location?.exists && <button type="button" className="ui-button" disabled={reveal.busy} onClick={async () => {
+        setReveal({ busy: true });
+        try {
+          await memoryApi.revealFile(record.id);
+          setReveal({ busy: false });
+        } catch (error) {
+          setReveal({ busy: false, error: memoryErrorMessage(error, 'Não foi possível revelar o arquivo.') });
+        }
+      }}>{reveal.busy ? 'Abrindo…' : 'Mostrar no explorador'}</button>}
       <DialogDismiss className="ui-button">Fechar</DialogDismiss>
     </div>
   </Dialog>;

@@ -19,14 +19,14 @@ mod observer;
 
 pub(crate) struct Worker {
     control: Arc<Control>,
-    join: Mutex<Option<JoinHandle<()>>>,
+    joins: Mutex<Vec<JoinHandle<()>>>,
 }
 
 impl Worker {
     pub(crate) fn stop(&self) {
         self.control.stop();
-        if let Ok(mut handle) = self.join.lock() {
-            if let Some(handle) = handle.take() {
+        if let Ok(mut handles) = self.joins.lock() {
+            for handle in handles.drain(..) {
                 let _ = handle.join();
             }
         }
@@ -48,9 +48,42 @@ pub(crate) fn start(app: AppHandle, service: MemoryService) -> Worker {
             .store(true, std::sync::atomic::Ordering::Release);
         let _ = app.emit("memory:changed", false);
     }
+    let mut joins: Vec<_> = join.and_then(Result::ok).into_iter().collect();
+    if super::supported() {
+        if let Ok(git) = thread::Builder::new()
+            .name("sync-memory-git".into())
+            .spawn(move || run_git(app, service))
+        {
+            joins.push(git);
+        }
+    }
     Worker {
         control,
-        join: Mutex::new(join.and_then(Result::ok)),
+        joins: Mutex::new(joins),
+    }
+}
+
+fn run_git(app: AppHandle, service: MemoryService) {
+    let control = &service.control;
+    while !control.stopped() {
+        let epoch = control.epoch();
+        let enabled = service
+            .policy(epoch)
+            .ok()
+            .flatten()
+            .is_some_and(|policy| policy.collect_git);
+        if enabled {
+            let next = Instant::now() + Duration::from_secs(20);
+            if db::utc_now_ms()
+                .and_then(|now| service.poll_project_git(epoch, now))
+                .unwrap_or(false)
+            {
+                let _ = app.emit("memory:changed", true);
+            }
+            control.wait(epoch, Some(next.saturating_duration_since(Instant::now())));
+        } else {
+            control.wait(epoch, None);
+        }
     }
 }
 

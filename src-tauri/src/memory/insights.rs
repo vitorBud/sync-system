@@ -1,0 +1,323 @@
+use std::path::Path;
+
+use rusqlite::{functions::FunctionFlags, named_params, Connection, Row};
+use serde::{Deserialize, Serialize};
+
+use super::{
+    collectors::filesystem,
+    models::{
+        HistoryCursor, HistoryPage, HistoryQuery, HistoryRecord, MemoryError, MemoryResult,
+        RecordKind, MAX_DATE_MS,
+    },
+    projects::Project,
+};
+
+const ROWS: &str = include_str!("history_rows.sql");
+const RECORD: &str = "start_ms, id, kind_order, end_ms, category, record_type, source, local_device, title,
+       device_id, project_id, project_name, file_identity, branch, commit_hash, committed_at_utc_ms, previous_branch";
+const FILE_CHANGES: &str =
+    "record_type IN ('file_modified','file_changed','file_created','file_renamed','file_moved')";
+const DURATION: &str =
+    "CASE WHEN kind_order=1 THEN max(0, min(evidence_end, :to_ms) - start_ms) ELSE 0 END";
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Filter {
+    #[serde(default)]
+    term: String,
+    category: Option<Category>,
+    project_id: Option<String>,
+    #[serde(default)]
+    newest_first: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Category {
+    App,
+    File,
+    Download,
+    Git,
+}
+
+impl Filter {
+    fn validate(&self) -> MemoryResult<()> {
+        if self.term.chars().count() > 120
+            || self.term.chars().any(char::is_control)
+            || self
+                .project_id
+                .as_ref()
+                .is_some_and(|id| uuid::Uuid::parse_str(id).is_err())
+        {
+            return Err(MemoryError::InvalidHistoryQuery);
+        }
+        Ok(())
+    }
+
+    fn category(&self) -> Option<&'static str> {
+        self.category.as_ref().map(|category| match category {
+            Category::App => "app",
+            Category::File => "file",
+            Category::Download => "download",
+            Category::Git => "git",
+        })
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Rank {
+    name: String,
+    count: u64,
+    duration_ms: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Summary {
+    records: u64,
+    sessions: u64,
+    files: u64,
+    commits: u64,
+    duration_ms: i64,
+    apps: Vec<Rank>,
+    projects: Vec<Rank>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Recovery {
+    projects: Vec<Project>,
+    files: Vec<HistoryRecord>,
+    apps: Vec<HistoryRecord>,
+    latest: Option<HistoryRecord>,
+}
+
+pub(super) fn register_functions(connection: &Connection) -> MemoryResult<()> {
+    let flags = FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC;
+    connection.create_scalar_function("memory_file_key", 2, flags, |args| {
+        let base = args.get::<String>(0)?;
+        let relative = args.get::<String>(1)?;
+        Ok(filesystem::path_key(&Path::new(&base).join(relative)))
+    })?;
+    connection.create_scalar_function("memory_under", 2, flags, |args| {
+        let path = args.get::<Option<String>>(0)?;
+        let root = args.get::<String>(1)?;
+        Ok(path.is_some_and(|path| filesystem::under(&path, root.trim_end_matches('/'))))
+    })?;
+    connection.create_scalar_function("memory_matches", 2, flags, |args| {
+        let text = args.get::<String>(0)?.to_lowercase();
+        let term = args.get::<String>(1)?;
+        Ok(term.split_whitespace().all(|part| text.contains(part)))
+    })?;
+    Ok(())
+}
+
+fn label(value: String) -> Option<String> {
+    value
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        .then_some(value)
+}
+
+fn record(row: &Row<'_>) -> rusqlite::Result<HistoryRecord> {
+    Ok(HistoryRecord {
+        cursor: HistoryCursor {
+            started_at_utc_ms: row.get(0)?,
+            id: row.get(1)?,
+            kind: if row.get::<_, i64>(2)? == 0 {
+                RecordKind::Event
+            } else {
+                RecordKind::Session
+            },
+        },
+        ended_at_utc_ms: row
+            .get::<_, Option<i64>>(3)?
+            .filter(|end| *end <= MAX_DATE_MS),
+        category: label(row.get(4)?),
+        record_type: label(row.get(5)?),
+        source: label(row.get(6)?),
+        local_device: row.get(7)?,
+        title: row.get(8)?,
+        device_id: row.get(9)?,
+        project_id: row.get(10)?,
+        project_name: row.get(11)?,
+        file_key: row.get(12)?,
+        git_branch: row.get(13)?,
+        commit_hash: row.get(14)?,
+        committed_at_utc_ms: row
+            .get::<_, Option<i64>>(15)?
+            .filter(|time| (0..=MAX_DATE_MS).contains(time)),
+        previous_git_branch: row.get(16)?,
+    })
+}
+
+pub(super) fn history(
+    connection: &Connection,
+    query: HistoryQuery,
+    filter: &Filter,
+) -> MemoryResult<HistoryPage> {
+    query.validate()?;
+    filter.validate()?;
+    let (limit, cursor) = (usize::from(query.limit), query.after.as_ref());
+    let (operator, order) = if filter.newest_first {
+        ("<", "DESC")
+    } else {
+        (">", "ASC")
+    };
+    let mut statement = connection.prepare_cached(&format!(
+        "{ROWS} SELECT {RECORD} FROM records
+        WHERE :cursor_ms IS NULL OR (start_ms, kind_order, id) {operator} (:cursor_ms, :cursor_kind, :cursor_id)
+        ORDER BY start_ms {order}, kind_order {order}, id {order} LIMIT :limit"
+    ))?;
+    let rows = statement.query_map(named_params! {
+        ":from_ms": query.from_utc_ms, ":to_ms": query.to_utc_ms,
+        ":project": filter.project_id, ":category": filter.category(), ":term": filter.term.trim().to_lowercase(),
+        ":cursor_ms": cursor.map(|value| value.started_at_utc_ms),
+        ":cursor_kind": cursor.map(|value| value.kind.sort_order()),
+        ":cursor_id": cursor.map(|value| value.id.as_str()), ":limit": limit as i64 + 1,
+    }, record)?;
+    let mut records = rows.collect::<rusqlite::Result<Vec<_>>>()?;
+    let next_cursor = if records.len() > limit {
+        records.truncate(limit);
+        records.last().map(|entry| entry.cursor.clone())
+    } else {
+        None
+    };
+    Ok(HistoryPage {
+        records,
+        next_cursor,
+    })
+}
+
+pub(super) fn summary(
+    connection: &Connection,
+    query: &HistoryQuery,
+    filter: &Filter,
+) -> MemoryResult<Summary> {
+    query.validate()?;
+    filter.validate()?;
+    let term = filter.term.trim().to_lowercase();
+    let category = filter.category();
+    let parameters = named_params! {
+        ":from_ms": query.from_utc_ms, ":to_ms": query.to_utc_ms,
+        ":project": filter.project_id, ":category": category, ":term": term,
+    };
+    let mut result = connection.query_row(
+        &format!(
+            "{ROWS} SELECT count(*), count(CASE WHEN kind_order=1 THEN 1 END),
+            count(DISTINCT CASE WHEN {FILE_CHANGES} THEN file_identity END),
+            count(commit_hash), coalesce(sum({DURATION}), 0) FROM records"
+        ),
+        parameters,
+        |row| {
+            Ok(Summary {
+                records: row.get(0)?,
+                sessions: row.get(1)?,
+                files: row.get(2)?,
+                commits: row.get(3)?,
+                duration_ms: row.get(4)?,
+                apps: vec![],
+                projects: vec![],
+            })
+        },
+    )?;
+    for (key, name, output) in [
+        ("app_key", "title", &mut result.apps),
+        ("project_id", "project_name", &mut result.projects),
+    ] {
+        let mut statement = connection.prepare_cached(&format!(
+            "{ROWS} SELECT min({name}), count(*), coalesce(sum({DURATION}), 0) AS duration
+            FROM records WHERE {key} IS NOT NULL GROUP BY {key}
+            ORDER BY duration DESC, count(*) DESC, min({name}) LIMIT 6"
+        ))?;
+        *output = statement
+            .query_map(parameters, |row| {
+                Ok(Rank {
+                    name: row.get(0)?,
+                    count: row.get(1)?,
+                    duration_ms: row.get(2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+    }
+    Ok(result)
+}
+
+pub(super) fn attach_activity(
+    connection: &Connection,
+    projects: &mut [Project],
+    now: i64,
+) -> MemoryResult<()> {
+    if projects.is_empty() {
+        return Ok(());
+    }
+    let mut statement = connection.prepare_cached(&format!(
+        "{ROWS} SELECT project_id, max(start_ms) FROM records WHERE project_id IS NOT NULL GROUP BY project_id"
+    ))?;
+    let times = statement.query_map(named_params! {
+        ":from_ms": 0, ":to_ms": now + 1, ":project": None::<String>, ":category": None::<String>, ":term": "",
+    }, |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?;
+    for time in times {
+        let (id, time) = time?;
+        if let Some(project) = projects.iter_mut().find(|project| project.id == id) {
+            project.last_activity_at_utc_ms = Some(time);
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn recovery(
+    connection: &Connection,
+    mut projects: Vec<Project>,
+    now: i64,
+) -> MemoryResult<Recovery> {
+    let to = now + 1;
+    let from = now.saturating_sub(30 * super::models::DAY_MS).max(0);
+    let parameters = named_params! {
+        ":from_ms": from, ":to_ms": to, ":project": None::<String>, ":category": None::<String>, ":term": "",
+    };
+    let recent = |where_sql: &str,
+                  partition: &str,
+                  limit: usize|
+     -> MemoryResult<Vec<HistoryRecord>> {
+        let sql = format!("{ROWS}, recent AS (
+            SELECT *, row_number() OVER (PARTITION BY {partition} ORDER BY start_ms DESC, id) AS position
+            FROM records WHERE {where_sql}
+        ) SELECT {RECORD} FROM recent WHERE position=1 ORDER BY start_ms DESC, id LIMIT {limit}");
+        let mut statement = connection.prepare_cached(&sql)?;
+        let rows = statement
+            .query_map(parameters, record)?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    };
+    projects.retain(|project| {
+        project
+            .last_activity_at_utc_ms
+            .is_some_and(|time| time >= from)
+    });
+    projects.sort_by_key(|project| std::cmp::Reverse(project.last_activity_at_utc_ms));
+    projects.truncate(5);
+    let permitted_file = "file_key IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM privacy_exclusions x WHERE x.kind='folder'
+        AND memory_under(records.file_key, memory_file_key('', x.value))
+    )";
+    let files = recent(
+        &format!("{permitted_file} AND {FILE_CHANGES}"),
+        "device_id, file_key",
+        5,
+    )?;
+    let apps = recent("app_key IS NOT NULL", "device_id, app_key", 5)?;
+    let latest = recent(
+        &format!("project_id IS NOT NULL OR ({permitted_file}) OR app_key IS NOT NULL"),
+        "id",
+        1,
+    )?
+    .pop();
+    Ok(Recovery {
+        projects,
+        files,
+        apps,
+        latest,
+    })
+}
