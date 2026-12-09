@@ -1,29 +1,44 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Icon, type IconName } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryHistory } from './MemoryHistory';
 import { MemoryProjects } from './MemoryProjects';
 import { MemoryRecovery } from './MemoryRecovery';
 import { MemoryTimeNavigator } from './MemoryTimeNavigator';
+import { SyncMind } from './SyncMind';
 import { formatDuration, historyForDay, localDay } from './time';
-import type { HistoryRecord, MemoryFilter, MemorySummary, MemoryView, Project } from './types';
+import type { HistoryRecord, MemoryFilter, MemoryStatus, MemorySummary, Project } from './types';
 
-type View = 'contexts' | 'timeline' | 'summary';
+type View = 'overview' | 'timeline' | 'explore' | 'insights';
 const views: { id: View; label: string }[] = [
-  { id: 'contexts', label: 'Contextos' },
+  { id: 'overview', label: 'Visão Geral' },
   { id: 'timeline', label: 'Timeline' },
-  { id: 'summary', label: 'Resumo' },
+  { id: 'explore', label: 'Explorar' },
+  { id: 'insights', label: 'Insights' },
 ];
+
+const memoryCategories = [
+  { id: 'files', label: 'Arquivos', icon: 'file', requiresHistory: true },
+  { id: 'projects', label: 'Projetos', icon: 'branch', requiresHistory: true },
+  { id: 'apps', label: 'Aplicativos', icon: 'devices', requiresHistory: true },
+  { id: 'activity', label: 'Atividades', icon: 'timeline', requiresHistory: true },
+  { id: 'devices', label: 'Dispositivos', icon: 'map', requiresHistory: false },
+  { id: 'games', label: 'Jogos', icon: 'games', requiresHistory: false },
+] as const satisfies readonly { id: string; label: string; icon: IconName; requiresHistory: boolean }[];
+
+type MemoryCategory = typeof memoryCategories[number]['id'];
 
 function savedChronology() {
   try { return localStorage.getItem('sync.memory.view') === 'list' ? 'list' : 'timeline'; }
   catch { return 'timeline'; }
 }
 
-export function MemoryExplorer({ collectionAvailable, liveRevision, revision, activeId, onEnable, onChange }: {
-  collectionAvailable: boolean; liveRevision: number; revision: number; activeId?: string;
-  onEnable?: () => void; onChange: () => void;
+export function MemoryExplorer({ status, liveRevision, revision, onEnable, onChange, onNavigate, unavailable, onRetry }: {
+  status?: MemoryStatus; liveRevision: number; revision: number;
+  onEnable?: () => void; onChange: () => void; onNavigate: (page: 'devices' | 'games') => void;
+  unavailable?: string; onRetry?: () => void;
 }) {
-  const [view, setView] = useState<View>('contexts');
+  const [view, setView] = useState<View>('overview');
   const [details, setDetails] = useState<'timeline' | 'list'>(savedChronology);
   const [day, setDay] = useState(localDay);
   const [days, setDays] = useState(1);
@@ -36,12 +51,33 @@ export function MemoryExplorer({ collectionAvailable, liveRevision, revision, ac
   const [projectRetry, setProjectRetry] = useState(0);
   const [manager, setManager] = useState<{ git?: Project }>();
   const [targetId, setTargetId] = useState<string>();
-  const newestFirst = view === 'contexts';
-  const showRecovery = newestFirst && !term && !category && !projectId && !targetId;
-  const filter = useMemo(() => ({ term, category, projectId, newestFirst }), [term, category, projectId, newestFirst]);
-  const historyView: MemoryView = view === 'timeline' ? details : view;
+  const anchor = useRef<HTMLElement>(null);
+  const categoryPicker = useRef<HTMLDetailsElement>(null);
+  const scroll = useRef<Partial<Record<View, number>>>({});
+  const ready = Boolean(status);
+  const filter = useMemo(() => ({ term, category, projectId }), [term, category, projectId]);
+  const recentFilter = useMemo(() => ({ ...filter, newestFirst: true }), [filter]);
+  const queryKey = JSON.stringify([day.getTime(), days, term, category, projectId]);
+  const activeId = status?.activeApplication?.id;
+
+  useLayoutEffect(() => {
+    const viewport = anchor.current?.closest('.app-content');
+    if (viewport) viewport.scrollTop = scroll.current[view] ?? 0;
+  }, [view]);
+
+  function go(next: View, reset = false, focusNavigation = false) {
+    if (focusNavigation) anchor.current?.querySelector<HTMLButtonElement>(`[data-memory-view="${next}"]`)?.focus({ preventScroll: true });
+    if (next === view) {
+      if (reset && anchor.current) anchor.current.closest('.app-content')?.scrollTo(0, 0);
+      return;
+    }
+    scroll.current[view] = anchor.current?.closest('.app-content')?.scrollTop ?? 0;
+    if (reset) scroll.current[next] = 0;
+    setView(next);
+  }
 
   useEffect(() => {
+    if (!ready) return;
     let active = true;
     void memoryApi.projects().then(result => {
       if (!active) return;
@@ -52,12 +88,19 @@ export function MemoryExplorer({ collectionAvailable, liveRevision, revision, ac
       if (active) setProjectsError(memoryErrorMessage(error, 'Não foi possível consultar os projetos.'));
     });
     return () => { active = false; };
-  }, [revision, liveRevision, projectRetry]);
+  }, [ready, revision, liveRevision, projectRetry]);
 
   function submit(event: FormEvent) {
     event.preventDefault();
     setTargetId(undefined);
     setTerm(text.trim());
+    if (view === 'overview') {
+      setDays(30);
+      setDay(localDay());
+      setCategory(null);
+      setProjectId(null);
+    }
+    go('explore', true);
   }
 
   function showRecord(record: HistoryRecord) {
@@ -68,7 +111,7 @@ export function MemoryExplorer({ collectionAvailable, liveRevision, revision, ac
     setCategory(null);
     setProjectId(null);
     setTargetId(record.id);
-    setView('contexts');
+    go('explore', true, true);
   }
 
   function showProject(project: Project, kind?: 'file' | 'git') {
@@ -79,7 +122,29 @@ export function MemoryExplorer({ collectionAvailable, liveRevision, revision, ac
     setCategory(kind ?? null);
     setProjectId(project.id);
     setTargetId(undefined);
-    setView('contexts');
+    go('explore', true, true);
+  }
+
+  function closeCategories() {
+    const picker = categoryPicker.current;
+    if (!picker?.open) return;
+    picker.querySelector('summary')?.focus({ preventScroll: true });
+    picker.open = false;
+  }
+
+  function openCategory(item: MemoryCategory) {
+    closeCategories();
+    if (item === 'devices' || item === 'games') { onNavigate(item); return; }
+    if (!ready) return;
+    if (item === 'projects') { setManager({}); return; }
+    setText('');
+    setTerm('');
+    setTargetId(undefined);
+    setProjectId(null);
+    setCategory(item === 'files' ? 'file' : item === 'apps' ? 'app' : null);
+    setDay(localDay());
+    setDays(item === 'activity' ? 1 : 30);
+    go(item === 'activity' ? 'timeline' : 'explore', true, true);
   }
 
   function selectChronology(mode: 'timeline' | 'list') {
@@ -88,28 +153,78 @@ export function MemoryExplorer({ collectionAvailable, liveRevision, revision, ac
   }
 
   return <>
-    <div className="memory-explorer-bar">
-      <div className="segmented-control glass-surface memory-tabs" data-view={view} role="group" aria-label="Visualização da memória">
-        {views.map(tab => <button key={tab.id} type="button" aria-pressed={view === tab.id} onClick={() => setView(tab.id)}>
+    <nav className="memory-neural-nav" aria-label="Navegação da Memória" ref={anchor}>
+      <div className="segmented-control neural-tabs" data-view={view}
+        onKeyDown={event => {
+          const focused = (event.target as HTMLElement).closest('button')?.dataset.memoryView;
+          const current = views.findIndex(item => item.id === (focused ?? view));
+          const last = views.length - 1;
+          const offsets = { ArrowLeft: (current + last) % views.length, ArrowRight: (current + 1) % views.length, Home: 0, End: last };
+          const index = offsets[event.key as keyof typeof offsets];
+          if (index === undefined) return;
+          event.preventDefault();
+          go(views[index].id);
+          event.currentTarget.querySelectorAll('button')[index]?.focus({ preventScroll: true });
+        }}>
+        {views.map(tab => <button key={tab.id} type="button" data-memory-view={tab.id}
+          aria-pressed={view === tab.id} onClick={() => go(tab.id)}>
           {tab.label}
         </button>)}
       </div>
-      {!showRecovery && <button type="button" className="ui-button glass-surface" onClick={() => setManager({})}>
-        Gerenciar projetos
-      </button>}
+    </nav>
+    <div className="memory-neural-stage" data-view={view}>
+      <Activity mode={view === 'overview' ? 'visible' : 'hidden'}>
+        <SyncMind />
+      </Activity>
+      <div className="memory-neural-copy">
+        {view === 'overview' && <div className="memory-neural-heading">
+          <h2>Seu universo digital</h2>
+        </div>}
+        <form className="memory-spotlight glass-surface" onSubmit={submit} aria-label="Pesquisa no Memory">
+          <Icon name="search" />
+          <input type="search" value={text} maxLength={120} placeholder="O que você está procurando?"
+            aria-label="O que você está procurando?" aria-describedby="memory-search-scope" disabled={!ready}
+            onChange={event => { setText(event.target.value); if (!event.target.value) setTerm(''); }} />
+          <button type="submit" className="ui-button" aria-label="Pesquisar" disabled={!ready}>
+            <span aria-hidden="true">↵</span>
+          </button>
+        </form>
+        <p className="memory-search-scope" id="memory-search-scope">
+          {ready ? (view === 'overview' ? 'Arquivos, projetos e atividades dos últimos 30 dias'
+            : (days === 30 ? 'Histórico local · 30 dias até a data escolhida' : 'Histórico local · dia selecionado'))
+            : 'Pesquisa disponível com o banco local'}
+        </p>
+      </div>
+      {view === 'overview' && <details className="memory-category-picker" ref={categoryPicker}
+        onKeyDown={event => {
+          if (event.key === 'Escape' && event.currentTarget.open) {
+            event.preventDefault();
+            closeCategories();
+          }
+        }}
+        onToggle={event => {
+          if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: 'nearest' });
+        }}>
+        <summary className="memory-quiet-action">Explorar por categoria <Icon name="chevron" /></summary>
+        <div className="memory-category-options" role="group" aria-label="Categorias da Memória">
+          {memoryCategories.map(item => <button key={item.id} type="button" className="ui-button memory-quiet-action"
+            disabled={item.requiresHistory && !ready} onClick={() => openCategory(item.id)}>
+            <Icon name={item.icon} />{item.label}
+          </button>)}
+        </div>
+      </details>}
+      {view === 'explore' && ready && <button type="button" className="ui-button glass-surface" onClick={() => setManager({})}>Gerenciar projetos</button>}
       {view === 'timeline' && <div className="segmented-control glass-surface memory-switch"
         data-view={details} role="group" aria-label="Formato cronológico">
         <button type="button" aria-pressed={details === 'timeline'} onClick={() => selectChronology('timeline')}>Linha do tempo</button>
         <button type="button" aria-pressed={details === 'list'} onClick={() => selectChronology('list')}>Lista</button>
       </div>}
     </div>
-    <form className="memory-query glass-surface" onSubmit={submit}>
-      <label className="memory-search">
-        <span>Pesquisar atividades</span>
-        <input type="search" value={text} maxLength={120} placeholder="Arquivo, aplicativo, projeto ou commit"
-          onChange={event => { setText(event.target.value); if (!event.target.value) setTerm(''); }} />
-      </label>
-      <button type="submit" className="ui-button">Pesquisar</button>
+    {unavailable && <div className="memory-neural-notice" role="status">
+      <p>{unavailable}</p>
+      {onRetry && <button type="button" className="ui-button" onClick={onRetry}>Tentar novamente</button>}
+    </div>}
+    {ready && view !== 'overview' && <div className="memory-query glass-surface">
       <label>Categoria
         <select value={category ?? ''} onChange={event => { setTargetId(undefined); setCategory((event.target.value || null) as MemoryFilter['category']); }}>
           <option value="">Todas</option>
@@ -131,19 +246,31 @@ export function MemoryExplorer({ collectionAvailable, liveRevision, revision, ac
           <option value={30}>30 dias até a data</option>
         </select>
       </label>
-    </form>
+    </div>}
     {projectsError && <div className="memory-action-row">
       <p className="control-feedback" role="alert">{projectsError}</p>
       <button type="button" className="ui-button" onClick={() => setProjectRetry(value => value + 1)}>Tentar novamente</button>
     </div>}
-    {showRecovery && <MemoryRecovery revision={liveRevision + revision}
-      onContext={showRecord} onProject={showProject} onGit={git => setManager({ git })} onManage={() => setManager({})} />}
-    {view === 'summary'
-      ? <Summary day={day} days={days} filter={filter} revision={liveRevision + revision} />
-      : <MemoryHistory key={[day.getTime(), days, term, category, projectId, newestFirst, revision].join('|')}
-        day={day} days={days} filter={filter} view={historyView} collectionAvailable={collectionAvailable}
-        liveRevision={liveRevision} activeId={activeId} targetId={targetId} onEnable={onEnable} />}
-    <MemoryTimeNavigator day={day} onChange={value => { setTargetId(undefined); setDay(value); }} />
+    {status && <>
+      <Activity mode={view === 'overview' ? 'visible' : 'hidden'}>
+        {onEnable && <button type="button" className="ui-button memory-mind-open" onClick={onEnable}>Ativar memória</button>}
+        <MemoryRecovery revision={liveRevision + revision} onTimeline={() => go('timeline', true, true)}
+          onContext={showRecord} onProject={showProject} onGit={git => setManager({ git })} />
+      </Activity>
+      <Activity mode={view === 'timeline' ? 'visible' : 'hidden'}>
+        <MemoryHistory key={queryKey} day={day} days={days} filter={filter} view={details}
+          collectionAvailable={status.collectionAvailable} liveRevision={liveRevision + revision} activeId={activeId} onEnable={onEnable} />
+      </Activity>
+      <Activity mode={view === 'explore' ? 'visible' : 'hidden'}>
+        <MemoryHistory key={queryKey} day={day} days={days} filter={recentFilter} view="contexts"
+          collectionAvailable={status.collectionAvailable} liveRevision={liveRevision + revision}
+          activeId={activeId} targetId={targetId} onEnable={onEnable} />
+      </Activity>
+      <Activity mode={view === 'insights' ? 'visible' : 'hidden'}>
+        <Summary key={queryKey} day={day} days={days} filter={filter} revision={liveRevision + revision} />
+      </Activity>
+      {view !== 'overview' && <MemoryTimeNavigator day={day} onChange={value => { setTargetId(undefined); setDay(value); }} />}
+    </>}
     {manager && <MemoryProjects projects={projects} initialGit={manager.git} onClose={() => setManager(undefined)}
       onChange={onChange} onView={(project, kind) => { setManager(undefined); showProject(project, kind); }} />}
   </>;
@@ -155,9 +282,9 @@ function Summary({ day, days, filter, revision }: { day: Date; days: number; fil
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    setResult(undefined);
-    setError('');
-    void memoryApi.summary(historyForDay(day, null, days), filter).then(value => { if (active) setResult(value); })
+    void memoryApi.summary(historyForDay(day, null, days), filter).then(value => {
+      if (active) { setResult(value); setError(''); }
+    })
       .catch(cause => { if (active) setError(memoryErrorMessage(cause, 'Não foi possível calcular o resumo.')); });
     return () => { active = false; };
   }, [day, days, filter, revision, attempt]);

@@ -1,0 +1,288 @@
+.memory-module .memory-header { align-items: center; }
+.memory-module .memory-header h1 { font-size: clamp(20px, 2vw, 28px); }
+.memory-module .memory-status { margin-top: 4px; font-size: 11px; }
+.memory-header .memory-live-app {
+  margin: 3px 0 0;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.memory-module > * { min-width: 0; }
+
+.memory-neural-nav { min-width: 0; justify-self: start; }
+.memory-neural-nav .neural-tabs { --segment-inset: 0px; }
+.segmented-control.neural-tabs::before {
+  inset-block: auto 1px;
+  width: 25%;
+  height: 2px;
+  border: 0;
+  background: linear-gradient(90deg, transparent 22%, #c3b4f9 38% 62%, transparent 78%);
+  box-shadow: none;
+}
+.neural-tabs[data-view="timeline"] { --segment-offset: 100%; }
+.neural-tabs[data-view="explore"] { --segment-offset: 200%; }
+.neural-tabs[data-view="insights"] { --segment-offset: 300%; }
+.neural-tabs > button {
+  min-width: clamp(68px, 8vw, 105px);
+  min-height: 35px;
+  padding-inline: 7px;
+  white-space: nowrap;
+}
+
+.memory-module .memory-quiet-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 12px;
+  text-align: center;
+  transition: color var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast);
+}
+.memory-module .memory-quiet-action:hover:not(:disabled) {
+  color: var(--color-text);
+  background: var(--surface-hover);
+  box-shadow: none;
+  transform: none;
+}
+.memory-quiet-action > .ui-icon { width: 14px; height: 14px; }
+
+.memory-neural-stage[data-view="overview"] {
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  min-width: 0;
+  text-align: center;
+}
+.memory-neural-stage[data-view="overview"] .memory-neural-copy {
+  position: relative;
+  width: min(100%, 470px);
+  animation: surface-enter var(--motion-slow) var(--ease-enter) backwards;
+}
+.memory-module .memory-neural-heading h2 {
+  margin: 0 0 clamp(9px, 1.4dvh, 15px);
+  color: var(--color-text);
+  font-size: clamp(23px, 2.68vw, 38px);
+  font-weight: var(--font-semibold);
+  letter-spacing: -.047em;
+  line-height: 1.12;
+}
+.memory-neural-stage:not([data-view="overview"]) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+.memory-neural-stage:not([data-view="overview"]) .memory-neural-copy { flex: 1 1 230px; max-width: 680px; }
+
+.sync-mind {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, 770px);
+  height: clamp(151px, calc(48dvh - 97px), 370px);
+  margin: 0;
+  animation: surface-enter var(--motion-spatial) var(--ease-enter) backwards;
+}
+.sync-mind-art {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 48% 55% at 50% 53%, #6448a638, transparent 100%);
+}
+.sync-mind canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sync-mind-art[data-fallback]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: url('./syncMindStill.webp') center / contain no-repeat;
+}
+.sync-mind-art[data-fallback] canvas { visibility: hidden; }
+.sync-mind-orbits {
+  position: absolute;
+  inset: 43% 13% 5%;
+  transform: rotate(-8deg) scaleY(.39);
+  border-radius: 50%;
+  border: 1px solid #aea8ff28;
+  box-shadow: inset 0 0 18px #8b88f010;
+}
+
+.memory-spotlight {
+  --glass-tint: #23233ad9;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 4px 7px 4px 14px;
+  border-color: #b2a4ff40;
+  border-radius: var(--radius-pill);
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+.memory-spotlight:focus-within { border-color: #ccbbffba; background-color: #2f2949; }
+.memory-spotlight > .ui-icon { width: 17px; height: 17px; color: var(--color-lavender); }
+.memory-spotlight input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  padding: 7px 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 13px;
+}
+.memory-spotlight input:focus { outline: none; }
+.memory-spotlight input::placeholder { color: var(--color-muted); opacity: 1; }
+.memory-spotlight .ui-button {
+  flex: none;
+  width: 32px;
+  min-height: 31px;
+  padding: 0;
+  border-color: transparent;
+  background-color: #a690da18;
+  color: var(--color-text);
+  font-size: 16px;
+}
+.memory-search-scope, .memory-neural-notice p {
+  margin: 6px 0 0;
+  color: var(--color-muted);
+  font-size: 11px;
+}
+.memory-neural-stage[data-view="overview"] .memory-search-scope {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.memory-mind-open { justify-self: center; }
+.memory-neural-notice { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.memory-neural-notice p { margin: 0; font-size: 12px; }
+
+.memory-category-picker { width: min(100%, 470px); }
+.memory-category-picker > summary.memory-quiet-action { color: var(--color-silver); }
+.memory-module summary:is(.memory-quiet-action, .memory-resume-row) { list-style: none; cursor: pointer; }
+.memory-module summary:is(.memory-quiet-action, .memory-resume-row)::-webkit-details-marker { display: none; }
+.memory-module summary .ui-icon { transition: rotate var(--motion-slide); }
+.memory-module details[open] > summary.memory-quiet-action > .ui-icon,
+.memory-resume-item[open] > summary .memory-resume-arrow > .ui-icon { rotate: 180deg; }
+.memory-category-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 4px;
+  padding: 6px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-float);
+  background: #222439c4;
+}
+.memory-category-options .ui-button { justify-content: start; min-height: 36px; }
+:is(.memory-category-picker, .memory-resume-item, .memory-resume-more)[open] > :not(summary) {
+  animation: surface-enter var(--motion-normal) var(--ease-enter) backwards;
+}
+
+.memory-module .neural-recovery {
+  width: min(100%, 850px);
+  justify-self: center;
+  gap: 5px;
+  padding-top: 6px;
+  border-top: 1px solid #b8b2ee20;
+}
+.neural-recovery > header h2 {
+  margin: 0;
+  font-size: clamp(15px, 1.62vw, 21px);
+  font-weight: var(--font-semibold);
+  letter-spacing: -.024em;
+}
+.memory-timeline-link > .ui-icon,
+.memory-resume-activity .memory-resume-arrow > .ui-icon { rotate: -90deg; }
+.memory-resume-items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  align-items: start;
+  gap: 6px 10px;
+}
+.memory-resume-item, .memory-resume-activity { min-width: 0; }
+.memory-resume-item:first-child {
+  border-radius: var(--radius-panel);
+  background: #7772b01a;
+}
+.memory-resume-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  min-height: 51px;
+  padding: 7px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-panel);
+  background: transparent;
+  color: var(--color-text);
+  text-align: start;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast);
+}
+.memory-resume-item[open] > summary, .memory-resume-row:hover { background: var(--surface-hover); }
+.memory-resume-row:hover { border-color: var(--glass-edge); }
+.memory-resume-icon, .memory-resume-arrow { display: grid; place-items: center; color: var(--color-lavender); }
+.memory-resume-icon {
+  width: 31px;
+  height: 31px;
+  border-radius: var(--radius-control);
+  background-color: #9993d823;
+}
+.memory-resume-icon > .ui-icon { width: 15px; height: 15px; }
+.memory-resume-arrow > .ui-icon { width: 13px; height: 13px; opacity: .68; }
+.memory-resume-copy { display: grid; min-width: 0; gap: 2px; }
+.memory-resume-copy small { color: var(--color-muted); font-size: 10px; }
+.memory-resume-copy strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: var(--font-semibold);
+}
+.memory-resume-context { padding: 5px 10px 9px; }
+.neural-recovery .memory-resume-context p { margin: 1px 0 6px; font-size: 11px; overflow-wrap: anywhere; }
+.memory-resume-context .ui-button { font-size: 11px; }
+.memory-resume-more > .memory-resume-items { margin-top: 5px; }
+.neural-recovery > p { margin: 0; font-size: 12px; }
+
+@media (min-width: 710px) {
+  .module.memory-module { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+  .memory-module > * { grid-column: 1 / -1; }
+  .memory-module > .memory-header { grid-row: 1; }
+  .memory-header > div:first-child { max-width: 26%; }
+  .memory-module > .memory-neural-nav {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: stretch;
+    align-self: center;
+    z-index: 1;
+  }
+}
+
+@media (max-height: 620px) {
+  .module.memory-module { gap: 8px; }
+  .sync-mind { height: clamp(131px, calc(41dvh - 79px), 180px); }
+  .memory-neural-stage[data-view="overview"] { gap: 2px; }
+  .neural-recovery > header .memory-quiet-action { min-height: 26px; }
+  .memory-resume-row { min-height: 47px; padding-block: 5px; }
+}
+
+@media (max-width: 460px) {
+  .memory-category-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .memory-resume-items { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (forced-colors: active) {
+  .memory-spotlight:focus-within { outline: 2px solid Highlight; }
+  .neural-tabs > button[aria-pressed="true"] { border-bottom: 2px solid Highlight; }
+}

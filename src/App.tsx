@@ -84,7 +84,7 @@ export function App() {
   const pages = {
     overview: <Overview onOpenDevices={openDevices} />,
     devices: <Controls onOpenGuide={openGuide} entry={deviceEntry} />,
-    memory: <Memory />,
+    memory: <Memory onNavigate={navigate} />,
     games: <Games search={gameSearch} onOpenGuide={() => openGuide('games')} />,
     automations: <Automations />,
     guides: <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} />,
@@ -94,7 +94,7 @@ export function App() {
   return <div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={motion.mode}
     data-window-hidden={!motion.window.visible || undefined}>
     <SpatialBackground />
-    <TopBar title={viewTitle(view)} showSearch={view !== 'games'} query={searchQuery}
+    <TopBar title={viewTitle(view)} showSearch={view !== 'games' && view !== 'memory'} query={searchQuery}
       onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError} />
     <main className="app-content" data-view={view} ref={content} tabIndex={-1} aria-label={viewTitle(view)}>
       {error && <p className="control-feedback" role="alert">{error}</p>}

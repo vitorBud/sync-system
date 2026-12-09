@@ -39,7 +39,7 @@ function labelFromIdentifier(value: string | null) {
   return value?.replaceAll(/[_-]+/g, ' ');
 }
 
-function activity(record: HistoryRecord) {
+export function activityLabel(record: HistoryRecord) {
   return (record.recordType && Object.hasOwn(activityLabels, record.recordType)
     ? activityLabels[record.recordType] : labelFromIdentifier(record.recordType))
     || (record.kind === 'session' ? 'Sessão de uso' : 'Atividade registrada');
@@ -61,8 +61,8 @@ export function MemoryRecord({ record, onOpen, active }: {
   return <button type="button" className="memory-record glass-surface" aria-haspopup="dialog" onClick={() => onOpen(record)}>
     <span className="memory-record-icon"><Icon name={category(record).icon} /></span>
     <span className="memory-record-copy">
-      <strong>{record.title || activity(record)}</strong>
-      {record.title && <small>{activity(record)}</small>}
+      <strong>{record.title || activityLabel(record)}</strong>
+      {record.title && <small>{activityLabel(record)}</small>}
       <small><time dateTime={new Date(record.startedAtUtcMs).toISOString()}>{formatTime(record.startedAtUtcMs)}</time>
         {record.endedAtUtcMs !== null ? ' – ' + formatTime(record.endedAtUtcMs) : ''}
         {duration ? ' · ' + duration : ''}</small>
@@ -84,9 +84,9 @@ export function MemoryDetails({ record, onClose, active }: { record: HistoryReco
     return () => { mounted = false; };
   }, [record.id, files]);
   const extension = files && record.title?.match(/[^.]+\.([^.]+)$/)?.[1];
-  return <Dialog title={record.title || activity(record)} onCancel={onClose}>
+  return <Dialog title={record.title || activityLabel(record)} onCancel={onClose}>
     <dl className="memory-details">
-      {record.title && <div><dt>Atividade</dt><dd>{activity(record)}</dd></div>}
+      {record.title && <div><dt>Atividade</dt><dd>{activityLabel(record)}</dd></div>}
       {category(record).label && <div><dt>Categoria</dt><dd>{category(record).label}</dd></div>}
       <div><dt>{record.kind === 'session' ? 'Início' : record.source === 'git' ? 'Observado em' : 'Horário'}</dt>
         <dd>{formatDateTime(record.startedAtUtcMs)}</dd></div>

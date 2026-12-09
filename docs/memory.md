@@ -103,6 +103,16 @@ O painel **Privacidade** reúne o aceite, o estado de cada coletor, as pastas au
 
 Validação da sprint no Windows x64 executada com o build frontend, as suítes TypeScript e Rust, repositórios Git de teste e a interface Chromium com IPC simulado. A aprovação no WebView nativo do aplicativo instalado e a validação no macOS Apple Silicon estão pendentes.
 
+## M1.1 · Visão Geral e SyncMind 3D
+
+A **Visão Geral** centraliza o SyncMind e a busca dos últimos 30 dias. **Explorar por categoria** reúne Arquivos, Projetos, Aplicativos, Atividades, Dispositivos e Jogos. Projetos abre o gerenciamento de pastas autorizadas. Dispositivos e Jogos abrem seus painéis do SYNC. **Continue de onde parou** destaca os itens mais recentes e revela as ações de projeto ou arquivo quando o usuário expande o item. **Fontes e privacidade** continua no cabeçalho.
+
+**Explorar** usa os contextos e filtros existentes. **Timeline** mantém a linha horizontal e a opção **Lista**. **Insights** consulta o resumo existente. Os filamentos e as partículas usam um relógio independente do histórico local.
+
+O SyncMind usa WebGL e uma malha procedural com duas superfícies corticais, cerebelo e tronco. Perspectiva, teste de profundidade, filamentos sobre a superfície e iluminação translúcida compõem a cena. O agendador de quadros compartilhado preserva a fase ao alternar de aba ou pausar a janela. O modo Econômico usa uma malha mais leve, menos partículas, menor resolução e meta de 30 quadros por segundo. Os modos Reduzido e Desligado exibem um quadro estático. Uma imagem WebP da própria cena mantém a composição disponível em caso de perda ou indisponibilidade do WebGL.
+
+O refinamento foi conferido no Chromium do Windows com IPC simulado em 760×540, 980×660, 1160×760, 1440×900 e 1920×1080. O teste cobriu busca, abertura de categorias pelo teclado, privacidade, ações de retomada, Timeline, Lista, cadastro, estado sem registros, preservação de foco durante atualização do histórico, animação com janela oculta, modos Econômico e Reduzido e recuperação do WebGL. TypeScript, bundle e os 25 testes do frontend passaram. A aprovação visual e a medição de desempenho no WebView2 do Windows e no WKWebView do macOS ainda estão pendentes.
+
 ## Validação local
 
 A partir da raiz do projeto, execute os comandos abaixo no macOS Apple Silicon e no Windows x64.

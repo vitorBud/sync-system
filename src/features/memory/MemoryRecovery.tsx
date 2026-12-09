@@ -1,18 +1,23 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ToggleEvent } from 'react';
+import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
+import { activityLabel } from './MemoryRecord';
 import { formatDateTime } from './time';
 import type { HistoryRecord, MemoryRecovery as Recovery, Project } from './types';
 
-export function MemoryRecovery({ revision, onContext, onProject, onGit, onManage }: {
+function showOpenedDetails(event: ToggleEvent<HTMLDetailsElement>) {
+  if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: 'nearest' });
+}
+
+export function MemoryRecovery({ revision, onContext, onProject, onGit, onTimeline }: {
   revision: number; onContext: (record: HistoryRecord) => void;
-  onProject: (project: Project) => void; onGit: (project: Project) => void; onManage: () => void;
+  onProject: (project: Project) => void; onGit: (project: Project) => void; onTimeline: () => void;
 }) {
   const [data, setData] = useState<Recovery>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string>();
   const [feedback, setFeedback] = useState('');
   const [attempt, setAttempt] = useState(0);
-  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
     let active = true;
     void memoryApi.recovery().then(result => {
@@ -37,72 +42,105 @@ export function MemoryRecovery({ revision, onContext, onProject, onGit, onManage
     }
   }
 
-  const projects = data?.projects.slice(0, expanded ? undefined : 1) ?? [];
-  const files = data?.files.slice(0, expanded ? undefined : 2) ?? [];
-  const apps = data?.apps.slice(0, expanded ? undefined : 2) ?? [];
-  const hasMore = data && (data.projects.length > 1 || data.files.length > 2 || data.apps.length > 2);
+  const [project, ...otherProjects] = data?.projects ?? [];
+  const [file, ...otherFiles] = data?.files ?? [];
   const latest = data?.latest;
-  return <section className="memory-recovery ui-panel glass-surface" aria-labelledby="memory-recovery-title">
+  const moreFiles = otherFiles.filter(record => record.id !== latest?.id);
+  const apps = [...(data?.apps ?? [])].filter(record => record.id !== latest?.id)
+    .sort((a, b) => b.startedAtUtcMs - a.startedAtUtcMs).slice(0, 3);
+  const hasRecent = project || file || latest;
+  const hasMore = otherProjects.length > 0 || moreFiles.length > 0 || apps.length > 0;
+
+  function projectItem(item: Project) {
+    const context = [
+      item.lastActivityAtUtcMs !== null && formatDateTime(item.lastActivityAtUtcMs),
+      item.gitEnabled && item.branch,
+      item.gitEnabled && item.stagedFiles !== null && item.stagedFiles + ' no índice Git',
+    ].filter(Boolean).join(' · ');
+    return <details className="memory-resume-item" name="memory-recents" key={item.id} onToggle={showOpenedDetails}>
+      <summary className="memory-resume-row">
+        <span className="memory-resume-icon"><Icon name="branch" /></span>
+        <span className="memory-resume-copy">
+          <small>Projeto recente</small>
+          <strong title={item.name}>{item.name}</strong>
+        </span>
+        <span className="memory-resume-arrow"><Icon name="chevron" /></span>
+      </summary>
+      <div className="memory-resume-context">
+        {context && <p>{context}</p>}
+        <div className="memory-action-row">
+          {item.editor && <button type="button" className="ui-button" disabled={!!busy} onClick={() => void act(
+            item.id, () => memoryApi.openProject(item.id, 'openEditor'), 'Projeto enviado ao VS Code.',
+          )}>Abrir no editor</button>}
+          <button type="button" className="ui-button" disabled={!!busy} onClick={() => void act(
+            item.id, () => memoryApi.openProject(item.id, 'openFolder'), 'Pasta enviada ao explorador.',
+          )}>Abrir pasta</button>
+          <button type="button" className="ui-button" onClick={() => onProject(item)}>Ver contexto</button>
+          {item.gitEnabled && <button type="button" className="ui-button" onClick={() => onGit(item)}>Ver Git</button>}
+        </div>
+      </div>
+    </details>;
+  }
+
+  function fileItem(record: HistoryRecord) {
+    const title = record.title ?? 'Arquivo modificado';
+    return <details className="memory-resume-item" name="memory-recents" key={record.id} onToggle={showOpenedDetails}>
+      <summary className="memory-resume-row">
+        <span className="memory-resume-icon"><Icon name="file" /></span>
+        <span className="memory-resume-copy">
+          <small>Arquivo recente</small>
+          <strong title={title}>{title}</strong>
+        </span>
+        <span className="memory-resume-arrow"><Icon name="chevron" /></span>
+      </summary>
+      <div className="memory-resume-context">
+        <p>{[record.projectName, formatDateTime(record.startedAtUtcMs)].filter(Boolean).join(' · ')}</p>
+        <div className="memory-action-row">
+          <button type="button" className="ui-button" disabled={!!busy} onClick={() => void act(
+            record.id, () => memoryApi.revealFile(record.id), 'Arquivo mostrado no explorador.',
+          )}>{busy === record.id ? 'Abrindo…' : 'Mostrar arquivo'}</button>
+          <button type="button" className="ui-button" onClick={() => onContext(record)}>Ver contexto</button>
+        </div>
+      </div>
+    </details>;
+  }
+
+  function activityItem(record: HistoryRecord, mostRecent = false) {
+    const activity = activityLabel(record);
+    const title = record.category === 'git' ? activity : record.title ?? record.projectName ?? activity;
+    return <button type="button" className="memory-resume-row memory-resume-activity" key={record.id}
+      onClick={() => onContext(record)}>
+      <span className="memory-resume-icon"><Icon name="timeline" /></span>
+      <span className="memory-resume-copy">
+        <small>{mostRecent ? 'Última atividade' : activity}</small>
+        <strong title={title}>{title}</strong>
+      </span>
+      <span className="memory-resume-arrow"><Icon name="chevron" /></span>
+    </button>;
+  }
+
+  return <section className="memory-recovery neural-recovery" aria-labelledby="memory-recovery-title">
     <header className="memory-context-title">
-      <h2 id="memory-recovery-title">Continuar de onde parei</h2>
-      <button type="button" className="ui-button" onClick={onManage}>Gerenciar projetos</button>
+      <h2 id="memory-recovery-title">Continue de onde parou</h2>
+      <button type="button" className="ui-button memory-quiet-action memory-timeline-link" onClick={onTimeline}>
+        Ver Timeline <Icon name="chevron" />
+      </button>
     </header>
     {!data && !error && <p className="motion-loading" role="status">Consultando atividades recentes…</p>}
-    {data && !data.latest && <p>As atividades registradas aparecem aqui assim que houver histórico.</p>}
-    {latest && <p className="memory-recovery-latest">
-      Última atividade <strong>{latest.title ?? latest.projectName ?? 'Atividade registrada'}</strong>
-      <span>{formatDateTime(latest.startedAtUtcMs)}</span>
-      <button type="button" className="ui-button" onClick={() => onContext(latest)}>Ver contexto</button>
-    </p>}
-    <div className="memory-recovery-grid">
-      {projects.length > 0 && <section>
-        <h3>Projetos recentes</h3>
-        <ul className="memory-compact-list">
-          {projects.map((project, index) => <li key={project.id}>
-            <strong>{project.name}</strong>
-            {index === 0 && <small>Último projeto com evidência</small>}
-            <div className="memory-action-row">
-              <button type="button" className="ui-button" disabled={!!busy} onClick={() => void act(
-                project.id, () => memoryApi.openProject(project.id, 'openFolder'), 'Pasta enviada ao explorador.',
-              )}>Abrir pasta</button>
-              {project.editor && <button type="button" className="ui-button" disabled={!!busy} onClick={() => void act(
-                project.id, () => memoryApi.openProject(project.id, 'openEditor'), 'Projeto enviado ao VS Code.',
-              )}>Abrir no editor</button>}
-              <button type="button" className="ui-button" onClick={() => onProject(project)}>Contexto</button>
-              {project.gitEnabled && <button type="button" className="ui-button" onClick={() => onGit(project)}>Git</button>}
-            </div>
-          </li>)}
-        </ul>
-      </section>}
-      {files.length > 0 && <section>
-        <h3>Arquivos recentes</h3>
-        <ul className="memory-compact-list">
-          {files.map(record => <li key={record.id}>
-            <strong>{record.title ?? 'Arquivo modificado'}</strong>
-            {record.projectName && <small>{record.projectName}</small>}
-            <div className="memory-action-row">
-              <button type="button" className="ui-button" disabled={!!busy} onClick={() => void act(
-                record.id, () => memoryApi.revealFile(record.id), 'Arquivo mostrado no explorador.',
-              )}>{busy === record.id ? 'Abrindo…' : 'Mostrar arquivo'}</button>
-              <button type="button" className="ui-button" onClick={() => onContext(record)}>Contexto</button>
-            </div>
-          </li>)}
-        </ul>
-      </section>}
-      {apps.length > 0 && <section>
-        <h3>Aplicativos recentes</h3>
-        <ul className="memory-compact-list">
-          {apps.map(record => <li key={record.id}>
-            <strong>{record.title}</strong>
-            <small>{formatDateTime(record.startedAtUtcMs)}</small>
-          </li>)}
-        </ul>
-      </section>}
-    </div>
-    {hasMore && <div className="memory-action-row">
-      <button type="button" className="ui-button" aria-expanded={expanded}
-        onClick={() => setExpanded(value => !value)}>{expanded ? 'Recolher recentes' : 'Ver mais recentes'}</button>
+    {data && !hasRecent && !hasMore && <p>Suas atividades recentes aparecem aqui quando houver histórico.</p>}
+    {hasRecent && <div className="memory-resume-items">
+      {project && projectItem(project)}
+      {file && fileItem(file)}
+      {latest && latest.id !== file?.id && activityItem(latest, true)}
     </div>}
+    {hasMore && <details className="memory-resume-more">
+      <summary className="memory-quiet-action">Mais recentes <Icon name="chevron" /></summary>
+      <div className="memory-resume-items">
+        {otherProjects.map(projectItem)}
+        {moreFiles.map(fileItem)}
+        {apps.map(record => activityItem(record))}
+      </div>
+    </details>}
     {error && <div><p className="control-feedback" role="alert">{error}</p>
       {!data && <button type="button" className="ui-button" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button>}
     </div>}

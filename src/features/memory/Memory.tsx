@@ -3,17 +3,17 @@ import { listen } from '@tauri-apps/api/event';
 import { Icon } from '../../components/layout/Icon';
 import { native } from '../../platform/window';
 import { memoryApi, memoryErrorMessage } from './api';
-import { MemoryStage } from './MemoryHistory';
 import { MemoryExplorer } from './MemoryExplorer';
 import { MemoryPreferences } from './MemoryPreferences';
 import { formatDuration } from './time';
 import type { MemoryPreferences as Preferences, MemoryStatus } from './types';
 import './memory.css';
+import './neural.css';
 
 type StorageState = { kind: 'web' } | { kind: 'loading' } | { kind: 'available'; status: MemoryStatus }
   | { kind: 'unavailable'; error: string };
 
-export function Memory() {
+export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games') => void }) {
   const [storage, setStorage] = useState<StorageState>({ kind: native ? 'loading' : 'web' });
   const [attempt, setAttempt] = useState(0);
   const [revision, setRevision] = useState(0);
@@ -107,42 +107,36 @@ export function Memory() {
   const available = storage.kind === 'available';
   const active = available ? storage.status.activeApplication : null;
   const stateLabel = storage.kind === 'web' ? 'Prévia no navegador' : storage.kind === 'loading'
-    ? 'Inicializando armazenamento…' : storage.kind === 'unavailable' ? 'Armazenamento indisponível'
-    : !storage.status.enabled ? 'Desativada' : storage.status.paused ? 'Pausada' : 'Habilitada';
+    ? 'Preparando memória…' : storage.kind === 'unavailable' ? 'Armazenamento indisponível'
+    : !storage.status.enabled ? 'Desativada' : storage.status.paused ? 'Pausada'
+    : storage.status.collectionAvailable && !(storage.status.collectors ?? []).some(collector => collector.authorized)
+      ? 'Sem fontes autorizadas' : 'Ativa';
 
   return <section className="module memory-module" aria-labelledby="memory-title">
     <header className="module-header memory-header">
       <div>
-        <h1 id="memory-title">Sua memória</h1>
+        <h1 id="memory-title">Memória</h1>
         <p className="memory-status" role="status">
-          {available && <><span className="memory-status-dot" aria-hidden="true" /> Banco local disponível · </>}
+          {available && <><span className="memory-status-dot" aria-hidden="true" /> Local · </>}
           {stateLabel}
-          {storage.kind === 'available' && storage.status.collectionAvailable && storage.status.enabled &&
-            !(storage.status.collectors ?? []).some(collector => collector.authorized) && ' · Nenhum coletor autorizado'}
         </p>
         {active && <p className="memory-live-app">
           Em utilização · {active.name} · {formatDuration(active.startedAtUtcMs, active.lastActivityAtUtcMs)}
         </p>}
       </div>
       <div className="module-tools">
-        {available && <button ref={privacyButton} className="ui-button glass-surface memory-privacy" type="button" onClick={() => setPrivacy('preferences')}>
-          <Icon name="shield" /> Privacidade
+        {available && <button ref={privacyButton} className="ui-button memory-quiet-action memory-privacy" type="button" onClick={() => setPrivacy('preferences')}>
+          <Icon name="shield" /> Fontes e privacidade
         </button>}
       </div>
     </header>
 
-    {storage.kind === 'available' ? <MemoryExplorer revision={revision} onChange={() => setRevision(value => value + 1)}
-      collectionAvailable={storage.status.collectionAvailable} liveRevision={liveRevision}
-      activeId={storage.status.activeApplication?.id} onEnable={!storage.status.enabled ? () => setPrivacy('consent') : undefined} />
-      : <MemoryStage view="timeline" title={storage.kind === 'web' ? 'Sua história começa aqui'
-        : storage.kind === 'loading' ? 'Abrindo sua memória' : 'Armazenamento indisponível'}>
-        <p>{storage.kind === 'web' ? 'O armazenamento local da memória está disponível no aplicativo desktop.'
-          : storage.kind === 'loading' ? 'Preparando o banco local.' : storage.error}</p>
-        {storage.kind === 'unavailable' && <button className="ui-button" type="button" onClick={() => {
-          setStorage({ kind: 'loading' });
-          setAttempt(value => value + 1);
-        }}>Tentar novamente</button>}
-      </MemoryStage>}
+    <MemoryExplorer revision={revision} onChange={() => setRevision(value => value + 1)}
+      status={available ? storage.status : undefined} liveRevision={liveRevision} onNavigate={onNavigate}
+      onEnable={available && !storage.status.enabled ? () => setPrivacy('consent') : undefined}
+      unavailable={!available && (storage.kind === 'web' ? 'A consulta dos dados locais está disponível no aplicativo desktop.'
+        : storage.kind === 'loading' ? 'Preparando o banco local…' : storage.error) || undefined}
+      onRetry={storage.kind === 'unavailable' ? () => { setStorage({ kind: 'loading' }); setAttempt(value => value + 1); } : undefined} />
 
     {storage.kind === 'available' && privacy && <MemoryPreferences initialPanel={privacy}
       status={storage.status} onClose={() => setPrivacy(undefined)} onPreferences={updatePreferences}
