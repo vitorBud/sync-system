@@ -65,10 +65,12 @@ function fromDevice(records: HistoryRecord[], cutoff: number) {
       previous = undefined;
       continue;
     }
-    if (isApp && previous?.title === record.title && previous.entries[0].record.category === 'app' &&
+    if (isApp && previous && previous.entries[0].record.category === 'app' &&
         record.startedAtUtcMs - previous.to <= applicationGap) {
+      const sameApp = previous.title === record.title;
       attach(previous, record);
-      previous.confidence = 'suggested';
+      previous.confidence = sameApp ? 'suggested' : 'unassigned';
+      if (!sameApp) previous.title = 'Aplicativos em sequência';
     } else {
       previous = startContext(record);
       unassigned.push(previous);

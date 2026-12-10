@@ -69,6 +69,39 @@ fn add_session(
     )
 }
 
+#[test]
+fn timeline_paginates_overlapping_sessions_without_changing_record_times() {
+    let (temporary, service) = setup();
+    let device = service.identity().unwrap().id;
+    let connection = sqlite(temporary.path());
+    add_session(&connection, &device, 900, Some(1100)).unwrap();
+    add_session(&connection, &device, 920, Some(1000)).unwrap();
+    add_event(&connection, &device, 1150);
+    let filter = || {
+        serde_json::from_value(serde_json::json!({
+            "includeOverlappingSessions": true
+        }))
+        .unwrap()
+    };
+    let query = |after| super::models::HistoryQuery {
+        from_utc_ms: 1000,
+        to_utc_ms: 1200,
+        limit: 1,
+        after,
+    };
+    let first = service.search(query(None), filter()).unwrap();
+    assert_eq!(first.records[0].cursor.started_at_utc_ms, 900);
+    assert_eq!(first.next_cursor.as_ref().unwrap().started_at_utc_ms, 1000);
+    let second = service.search(query(first.next_cursor), filter()).unwrap();
+    assert_eq!(second.records[0].cursor.started_at_utc_ms, 1150);
+    assert!(second.next_cursor.is_none());
+    assert_eq!(
+        serde_json::to_value(service.summary(query(None), filter()).unwrap()).unwrap()
+            ["durationMs"],
+        100
+    );
+}
+
 fn app(value: &str) -> Exclusion {
     Exclusion {
         kind: ExclusionKind::App,
@@ -297,6 +330,8 @@ fn creates_database_and_current_schema_with_private_defaults_and_no_history() {
             "devices",
             "file_activities",
             "foreground_sessions",
+            "memory_index_entities",
+            "memory_index_sources",
             "memory_projects",
             "memory_settings",
             "privacy_exclusions",
@@ -310,6 +345,7 @@ fn creates_database_and_current_schema_with_private_defaults_and_no_history() {
         .unwrap();
     assert_eq!(version, SCHEMA_VERSION);
     let status = service.status().unwrap();
+    assert!(service.index_sources().unwrap().is_empty());
     assert!(
         !status.enabled
             && !status.paused

@@ -4,7 +4,13 @@ WITH raw AS (
     FROM activity_events WHERE occurred_at_utc_ms >= :from_ms AND occurred_at_utc_ms < :to_ms
     UNION ALL
     SELECT started_at_utc_ms, id, 1, ended_at_utc_ms, category, type, source, device_id
-    FROM usage_sessions WHERE started_at_utc_ms >= :from_ms AND started_at_utc_ms < :to_ms
+    FROM usage_sessions
+    WHERE started_at_utc_ms < :to_ms AND (started_at_utc_ms >= :from_ms OR (
+       :include_overlap = 1 AND (ended_at_utc_ms > :from_ms OR (ended_at_utc_ms IS NULL AND EXISTS (
+           SELECT 1 FROM foreground_sessions progress
+           WHERE progress.session_id=usage_sessions.id AND progress.last_activity_at_utc_ms > :from_ms
+       )))
+    ))
 ),
 details AS (
     SELECT r.*, f.relative_path,
@@ -23,7 +29,9 @@ details AS (
 ),
 related AS (
     SELECT details.*,
-           COALESCE(git_project_id, (
+           COALESCE((SELECT p.id FROM memory_projects p WHERE p.id=git_project_id AND p.revoked=0
+               AND NOT EXISTS(SELECT 1 FROM privacy_exclusions x WHERE x.kind='folder'
+                   AND memory_under(p.path_key,memory_file_key('',x.value)))), (
                SELECT p.id FROM memory_projects p
                WHERE revoked = 0 AND memory_under(details.file_key, p.path_key)
                  AND NOT EXISTS (

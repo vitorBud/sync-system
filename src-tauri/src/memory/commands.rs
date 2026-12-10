@@ -7,9 +7,125 @@ use super::{
         DeviceIdentity, Exclusion, HistoryPage, HistoryQuery, MemoryError, MemoryResult,
         MemoryStatus, Preferences, RecordCounts,
     },
+    personal_index::{IndexAction, IndexDetail, IndexKind, IndexPage, IndexQuery, IndexSource},
     projects::{Editor, Project, ProjectGit, ProjectSettings},
     service::MemoryService,
 };
+
+#[tauri::command]
+pub(crate) async fn memory_index_sources(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+) -> MemoryResult<Vec<IndexSource>> {
+    run(window, service, MemoryService::index_sources).await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_index_authorize(
+    app: AppHandle,
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    kind: IndexKind,
+    accepted: bool,
+    consent_version: u16,
+) -> MemoryResult<Option<IndexSource>> {
+    #[cfg(any(target_os = "windows", target_os = "macos"))]
+    {
+        use tauri::{Emitter, Manager};
+        use tauri_plugin_dialog::DialogExt;
+        let parent = window.clone();
+        run(window, service, move |service| {
+            if !accepted || consent_version != 1 {
+                return Err(MemoryError::InvalidConsent);
+            }
+            let path = if kind == IndexKind::Files {
+                let mut picker = app
+                    .dialog()
+                    .file()
+                    .set_parent(&parent)
+                    .set_title("Autorizar índice de uma pasta");
+                if let Ok(documents) = app.path().document_dir() {
+                    picker = picker.set_directory(documents);
+                }
+                let Some(path) = picker.blocking_pick_folder() else {
+                    return Ok(None);
+                };
+                Some(path.into_path().map_err(|_| MemoryError::InvalidFolder)?)
+            } else {
+                None
+            };
+            let result =
+                service.authorize_index(kind, path.as_deref(), accepted, consent_version)?;
+            let _ = app.emit("memory:index-changed", false);
+            Ok(Some(result))
+        })
+        .await
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        let _ = (app, window, service, kind, accepted, consent_version);
+        Err(MemoryError::CollectorUnavailable)
+    }
+}
+
+#[tauri::command]
+pub(crate) async fn memory_index_action(
+    app: AppHandle,
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    source_id: String,
+    action: IndexAction,
+) -> MemoryResult<Vec<IndexSource>> {
+    use tauri::Emitter;
+    run(window, service, move |service| {
+        let result = service.index_action(&source_id, action)?;
+        let _ = app.emit(
+            "memory:index-changed",
+            matches!(action, IndexAction::Revoke),
+        );
+        Ok(result)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_index_search(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    query: IndexQuery,
+) -> MemoryResult<IndexPage> {
+    run(window, service, move |service| service.index_search(query)).await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_index_detail(
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    entity_id: String,
+) -> MemoryResult<IndexDetail> {
+    run(window, service, move |service| {
+        service.index_detail(&entity_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_index_reveal(
+    app: AppHandle,
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    entity_id: String,
+) -> MemoryResult<()> {
+    use tauri_plugin_opener::OpenerExt;
+    run(window, service, move |service| {
+        service.with_index_file(&entity_id, |path| {
+            app.opener()
+                .reveal_item_in_dir(path)
+                .map_err(|_| MemoryError::ProjectActionUnavailable)
+        })
+    })
+    .await
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "mode", rename_all = "camelCase", deny_unknown_fields)]
@@ -369,6 +485,22 @@ pub(crate) async fn memory_project_git(
 ) -> MemoryResult<ProjectGit> {
     run(window, service, move |service| {
         service.project_git(&project_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_refresh_project_git(
+    app: AppHandle,
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    project_id: String,
+) -> MemoryResult<ProjectGit> {
+    use tauri::Emitter;
+    run(window, service, move |service| {
+        let data = service.project_git(&project_id)?;
+        let _ = app.emit("memory:changed", true);
+        Ok(data)
     })
     .await
 }

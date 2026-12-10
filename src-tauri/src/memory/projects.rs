@@ -105,14 +105,19 @@ pub(super) fn find(connection: &Connection, id: &str) -> MemoryResult<Project> {
         .ok_or(MemoryError::InvalidProject)
 }
 
-pub(super) fn next_git(connection: &Connection) -> MemoryResult<Option<Project>> {
+pub(super) fn next_git(
+    connection: &Connection,
+    checked_before: i64,
+) -> MemoryResult<Option<Project>> {
     Ok(connection
         .query_row(
             &format!(
                 "SELECT {PROJECT_COLUMNS} FROM memory_projects
-        WHERE revoked=0 AND git_consent_version=?1 ORDER BY checked_at_utc_ms, id LIMIT 1"
+        WHERE revoked=0 AND git_consent_version=?1
+          AND (checked_at_utc_ms IS NULL OR checked_at_utc_ms<=?2)
+        ORDER BY checked_at_utc_ms, id LIMIT 1"
             ),
-            [GIT_CONSENT_VERSION],
+            params![GIT_CONSENT_VERSION, checked_before],
             read,
         )
         .optional()?)

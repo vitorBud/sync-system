@@ -74,6 +74,7 @@ export type MemoryFilter = {
   category: 'app' | 'file' | 'download' | 'git' | null;
   projectId: string | null;
   newestFirst?: boolean;
+  includeOverlappingSessions?: boolean;
 };
 
 export type Project = {

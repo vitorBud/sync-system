@@ -145,6 +145,7 @@
 .memory-metrics { margin: 0; }
 .memory-metrics dd { font-size: 19px; margin: 0; }
 .memory-project-path { overflow-wrap: anywhere; }
+.memory-index-source { border-top: 1px solid var(--glass-edge); margin-top: 10px; padding-top: 8px; overflow-wrap: anywhere; }
 .memory-commit-list { display: grid; gap: 6px; }
 .memory-commit-list li { grid-template-columns: auto 1fr; align-items: center; }
 .memory-commit-list p { grid-column: 1 / -1; margin: 0; overflow-wrap: anywhere; }

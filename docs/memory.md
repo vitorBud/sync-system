@@ -7,6 +7,7 @@ O Memory é um módulo Rust local por instalação. A inicialização cria `memo
 - `db.rs` prepara o diretório, abre a conexão, valida o banco e aplica a retenção. Em Unix, o arquivo novo recebe modo `0600` e o diretório, quando criado pelo Memory, recebe modo `0700`, sujeitos ao umask. No Windows, o arquivo herda as permissões do diretório de dados local. Arquivos e diretórios preexistentes mantêm as permissões.
 - `migrations.rs` aplica as migrações e grava `PRAGMA user_version` na mesma transação. A versão 1 também define um `application_id` próprio. Bancos alheios, inválidos ou de versão superior são preservados. A falha é exposta pelo estado do Memory e o app continua com os demais módulos disponíveis.
 - `schema_v2.sql` acrescenta as tabelas dos coletores. A migração preserva o UUID, as preferências, as exclusões e o histórico da v1. As três novas autorizações começam desativadas.
+- `schema_v4.sql` cria `memory_index_sources` e `memory_index_entities`, com chave estrangeira em cascata e índices por fonte, identidade, caminho e recência. A migração preserva o histórico e as autorizações anteriores e começa com o índice vazio.
 - O UUID v4 é gerado na primeira migração junto das preferências. Ele identifica a instalação e permanece após reinício e limpeza do histórico. A identidade tem finalidade de origem e deduplicação futura. Autenticação exigirá um mecanismo próprio.
 - A conexão usa chaves estrangeiras, `trusted_schema=OFF` e tempo limite de três segundos para bloqueios. A abertura rejeita links simbólicos no arquivo do banco. As operações aceitam dados apenas por parâmetros ou tipos de domínio.
 
@@ -131,6 +132,50 @@ A navegação do módulo ficou em **Visão Geral**, **Timeline** e **Insights**.
 Projetos, arquivos e atividades recentes abrem no mesmo painel contextual usado pelos ramos. Ao abrir um resultado, o mapa procura o registro pelo tipo e pelo identificador. Caso ele esteja fora do recorte carregado, o painel exibe o registro dentro da categoria correspondente. Fechar o detalhe volta ao ramo anterior e devolve o foco ao controle de origem quando ele permanece visível. Novos eventos entram no mapa ao voltar à composição inicial. Revisões explícitas de projetos ou do histórico ainda invalidam a consulta. Os contratos IPC seguem a M2.
 
 TypeScript, build Vite e 28 testes passaram. A verificação no Chromium do Windows com IPC simulado cobriu cinco dimensões entre 760×540 e 1920×1080, foco, busca, retomada, estado sem registros, atualização durante exploração, Timeline, Insights e pausa do Canvas. A conferência visual no WebView2 e no WKWebView segue pendente.
+
+## Núcleo funcional (M3–M5)
+
+### Fontes e estabilidade
+
+Em **Fontes e privacidade → Índice pessoal**, cada fonte exige aceite próprio. Para arquivos preexistentes, use o seletor nativo e escolha uma pasta específica, como Documentos ou uma pasta de projeto. A autorização do histórico de alterações, dos Downloads ou do Git continua com seu próprio escopo.
+
+| Fonte | Dados disponíveis |
+| --- | --- |
+| Pastas selecionadas | Nome, extensão, formato, tamanho, datas, localização relativa e disponibilidade. Uma pasta de projeto validada pode dar contexto ao arquivo. |
+| Aplicativos instalados | Registros de instalação no Windows e nomes de bundles nas pastas convencionais no macOS. O inventário é parcial. Sessões ficam no histórico de uso. |
+| Este computador | UUID da instalação, nome e sistema, arquitetura, CPU, núcleos lógicos disponíveis, RAM total e dados de armazenamento conforme a plataforma. |
+| Biblioteca do SYNC | Nome, identificador, launcher e origem. Jogos cadastrados e identificados ficam distintos. |
+
+A coleta continua em segundo plano. A tela agrupa notificações rotineiras do histórico em até 20 segundos com a janela visível. O botão **Atualizar memória** consulta o estado atual e o histórico sob demanda. Expansão e seleção do mapa e posição da Timeline são preservadas em atualizações de rotina. Revogação e exclusões invalidam a projeção imediatamente.
+
+### Indexação e privacidade
+
+`personal_index/worker.rs` roda separado dos coletores e do Git. O SQLite recebe lotes de até 48 entradas. Cada varredura tem limites de 50 mil entradas por pasta, 150 mil itens visitados e profundidade 32. O observador nativo agrupa eventos de arquivo a cada 12 segundos e enfileira uma reconciliação limitada em mudanças de diretório ou perda de eventos. Aplicativos, hardware e jogos têm atualização manual após a primeira leitura. Uma geração da fonte bloqueia lotes antigos após pausa, cancelamento ou revogação.
+
+O scanner trabalha com atributos e valida confinamento, exclusões e caminhos novamente ao disponibilizar ações. Links simbólicos, junctions, arquivos com múltiplos links, credenciais conhecidas, perfis e dependências ficam fora do índice. Identidades nativas permitem acompanhar renomes detectáveis dentro da mesma fonte. Para localizar um resultado, o IPC recebe seu UUID e revalida o arquivo e sua identidade. O SQLite guarda metadados autorizados localmente, sob as permissões do usuário do sistema.
+
+Pausar ou cancelar preserva os metadados já coletados. Revogar uma fonte apaga suas entradas e os vínculos derivados, sem afetar os arquivos originais. A retenção escolhida em Privacidade controla o histórico. O índice mantém itens disponíveis enquanto a fonte estiver autorizada e descarta entradas marcadas como ausentes depois de 30 dias ou ao ultrapassar as 2 mil ausências mais recentes, na próxima atualização dessa fonte.
+
+### Git, contextos e pesquisa
+
+O Git roda somente nos projetos autorizados. O primeiro retrato estabelece uma linha de base silenciosa. **Consultar novamente** atualiza a observação salva quando a coleta está ativa. A leitura valida o HEAD antes e depois das consultas, informa estados como Git ausente, repositório sem commits, HEAD separado ou metadados inacessíveis, e registra apenas observações novas no histórico. A contagem de alterações locais cobre arquivos preparados no índice do Git. A leitura de assuntos dos commits exige autorização separada.
+
+O Neural Map obtém ramos sob demanda. A relação fonte–entidade tem evidência no aceite. Projeto–arquivo usa pertencimento à pasta autorizada. Os ramos Git usam referências e commits retornados pelo Git. Sessões, alterações e contextos partem de registros existentes da instalação. Proximidade de tempo só sugere uma associação quando há evidência no mesmo dispositivo. Alternâncias próximas entre aplicativos isolados podem virar um único momento sem atribuição a projeto.
+
+A Pesquisa consulta índice, projetos autorizados e histórico no mesmo painel. O índice pesquisa nomes, extensões e origem, com prioridade para nome exato, prefixos e recência, e usa paginação. A consulta fica em SQL parametrizado. FTS5 foi adiado após medir a consulta no conjunto sintético desta rodada. O filtro de período afeta o histórico. A Timeline trabalha com momentos dos registros coletados. Insights recorta a duração de sessões ao intervalo selecionado. **Continue de onde parou** prioriza projetos, arquivos com atividade e observações Git, com ações já validadas para revelar arquivos e abrir projetos.
+
+### Checkpoints e retomada
+
+| Etapa | Implementação | Verificação |
+| --- | --- | --- |
+| A · Git e estabilidade | `project_git.rs`, `project_service.rs`, `Memory.tsx` | Git real em repositório temporário e testes de deduplicação. |
+| B · Índice e fontes | `schema_v4.sql`, `personal_index/`, `MemoryIndexSources.tsx` | Aceite, pesquisa sem acentos, renomeação, cancelamento, revogação e paginação em Windows com dados sintéticos. |
+| C · Relações e recuperação | `history_rows.sql`, `insights.rs`, `contexts.ts`, `neuralMapData.ts`, `MemoryIndexResults.tsx` | Testes de contexto, separação por dispositivo e preservação do registro original. |
+| D · Consolidação | `docs/memory.md` e `docs/architecture.md` | TypeScript/Vite, 48 testes Rust e 29 testes JavaScript. Em Windows, 2 mil arquivos sintéticos foram lidos em 2,7–3,4 s e a primeira página em cerca de 30 ms. |
+
+No Chrome, um teste com IPC simulado passou por aceite, progresso, busca, localização por ID, atualização manual, revogação e nova consulta Git.
+
+Próxima ação de validação nativa: no Windows e em um Mac, autorizar uma pasta de teste, observar progresso, renomear um arquivo e revogar a fonte. Conferir inventário, hardware e Git com os dados reais de cada máquina. Ainda faltam cobertura nativa no macOS e medições com árvores muito grandes, suspensão do sistema e aplicativos fora das fontes convencionais. O inventário atual omite GPU e dados indisponíveis. A Timeline inclui sessões que atravessam o início do período e preserva o horário original do registro. Insights contabiliza apenas a duração dentro do período.
 
 ## Validação local
 

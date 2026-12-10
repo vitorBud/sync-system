@@ -21,6 +21,8 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
   const [liveRevision, setLiveRevision] = useState(0);
   const [privacy, setPrivacy] = useState<'preferences' | 'consent'>();
   const privacyButton = useRef<HTMLButtonElement>(null);
+  const refreshHistory = useRef<() => void>(() => {});
+  const [indexRevision, setIndexRevision] = useState(0);
   const privacyRevision = useRef(0);
 
   useEffect(() => {
@@ -56,27 +58,36 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
     let historyChanged = false;
     let pending = false;
     let reading = false;
+    async function flush() {
+      timer = undefined;
+      if (document.hidden || !active || reading) return;
+      const reload = historyChanged;
+      historyChanged = false;
+      pending = false;
+      reading = true;
+      const requestedAt = privacyRevision.current;
+      try {
+        const result = await memoryApi.status();
+        if (!active) return;
+        if (result.database.state === 'available' && requestedAt === privacyRevision.current) {
+          setStorage({ kind: 'available', status: result });
+        }
+        if (reload) setLiveRevision(value => value + 1);
+      } catch { /* The next notification or a fresh visit can retry. */ }
+      finally { reading = false; schedule(); }
+    }
     function schedule() {
       if (!active || !pending || reading || document.hidden || timer !== undefined) return;
-      timer = window.setTimeout(async () => {
-        timer = undefined;
-        if (document.hidden || !active) return;
-        const reload = historyChanged;
-        historyChanged = false;
-        pending = false;
-        reading = true;
-        const requestedAt = privacyRevision.current;
-        try {
-          const result = await memoryApi.status();
-          if (!active) return;
-          if (result.database.state === 'available' && requestedAt === privacyRevision.current) {
-            setStorage({ kind: 'available', status: result });
-          }
-          if (reload) setLiveRevision(value => value + 1);
-        } catch { /* The next notification or a fresh visit can retry. */ }
-        finally { reading = false; schedule(); }
-      }, 500);
+      timer = window.setTimeout(() => void flush(), 20_000);
     }
+    function refresh() {
+      historyChanged = true;
+      pending = true;
+      window.clearTimeout(timer);
+      timer = undefined;
+      if (!reading) void flush();
+    }
+    refreshHistory.current = refresh;
     void listen<boolean>('memory:changed', event => {
       historyChanged ||= event.payload === true;
       pending = true;
@@ -85,12 +96,14 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
       if (active) unlisten = remove;
       else remove();
     }).catch(() => {});
-    document.addEventListener('visibilitychange', schedule);
+    const resume = () => { if (!document.hidden && pending) refresh(); };
+    document.addEventListener('visibilitychange', resume);
     return () => {
       active = false;
       window.clearTimeout(timer);
       unlisten?.();
-      document.removeEventListener('visibilitychange', schedule);
+      document.removeEventListener('visibilitychange', resume);
+      refreshHistory.current = () => {};
     };
   }, []);
 
@@ -105,13 +118,25 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
     if (privacy === 'consent' && settings.enabled) window.requestAnimationFrame(() => privacyButton.current?.focus());
   }
 
+  useEffect(() => {
+    if (!native) return;
+    let current = true;
+    let dispose: (() => void) | undefined;
+    void listen<boolean>('memory:index-changed', event => {
+      if (!current) return;
+      setIndexRevision(value => value + 1);
+      if (event.payload) setRevision(value => value + 1);
+    }).then(unlisten => { if (current) dispose = unlisten; else unlisten(); }).catch(() => {});
+    return () => { current = false; dispose?.(); };
+  }, []);
+
   const available = storage.kind === 'available';
   const active = available ? storage.status.activeApplication : null;
   const stateLabel = storage.kind === 'web' ? 'Prévia no navegador' : storage.kind === 'loading'
     ? 'Preparando memória…' : storage.kind === 'unavailable' ? 'Armazenamento indisponível'
     : !storage.status.enabled ? 'Desativada' : storage.status.paused ? 'Pausada'
     : storage.status.collectionAvailable && !(storage.status.collectors ?? []).some(collector => collector.authorized)
-      ? 'Sem fontes autorizadas' : 'Ativa';
+      ? 'Coleta de histórico sem fontes' : 'Ativa';
 
   return <section className="module memory-module" aria-labelledby="memory-title">
     <header className="module-header memory-header">
@@ -126,13 +151,15 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
         </p>}
       </div>
       <div className="module-tools">
+        {available && <button className="icon-button" type="button" title="Atualizar memória" aria-label="Atualizar memória"
+          onClick={() => refreshHistory.current()}><Icon name="restore" /></button>}
         {available && <button ref={privacyButton} className="ui-button memory-quiet-action memory-privacy" type="button" onClick={() => setPrivacy('preferences')}>
           <Icon name="shield" /> Fontes e privacidade
         </button>}
       </div>
     </header>
 
-    <MemoryExplorer revision={revision} onChange={() => setRevision(value => value + 1)}
+    <MemoryExplorer revision={revision} indexRevision={indexRevision} onChange={() => setRevision(value => value + 1)}
       status={available ? storage.status : undefined} liveRevision={liveRevision} onNavigate={onNavigate}
       onEnable={available && !storage.status.enabled ? () => setPrivacy('consent') : undefined}
       unavailable={!available && (storage.kind === 'web' ? 'A consulta dos dados locais está disponível no aplicativo desktop.'

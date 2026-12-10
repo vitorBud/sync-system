@@ -5,6 +5,7 @@ mod db;
 mod insights;
 mod migrations;
 pub(crate) mod models;
+mod personal_index;
 mod privacy;
 mod project_git;
 mod project_service;

@@ -3,14 +3,15 @@ import { Icon } from '../../components/layout/Icon';
 import { useMotionSettings } from '../../design-system/motion/MotionProvider';
 import { memoryErrorMessage } from './api';
 import { loadMapBranch, loadProjectBranch, type MapBranch } from './neuralMapData';
-import { categoryForRecord, findRecordPath, mapCategories, projectNode, recordNode, relationLabels, type MapCategory, type MapNode } from './neuralMapModel';
+import { categoryForIndex, categoryForRecord, findNodePath, mapCategories, indexedNode, projectNode, recordNode, relationLabels, type MapCategory, type MapNode } from './neuralMapModel';
 import { NeuralMapDetails } from './NeuralMapDetails';
 import { SyncMind } from './SyncMind';
 import type { HistoryRecord, MemoryFilter, Project } from './types';
+import type { IndexEntity } from './indexTypes';
 import './neuralMap.css';
 
 type Point = readonly [number, number];
-type BranchState = { branch?: MapBranch; error?: string };
+type BranchState = { branch?: MapBranch; error?: string; sourceRevision: number };
 const rootPoint: Point = [50, 48];
 const focusedRoot: Point = [14, 50];
 const parentPoint: Point = [54, 50];
@@ -58,7 +59,7 @@ function Filament({ from, to, color, active, growing, relation, fromMind }: {
   </g>;
 }
 
-export type MapTarget = ({ record: HistoryRecord } | { project: Project }) & { origin?: HTMLElement };
+export type MapTarget = ({ record: HistoryRecord } | { project: Project } | { entity: IndexEntity }) & { origin?: HTMLElement };
 
 export function NeuralMap({ available, revision, sourceRevision, target, searchRequest, searchPanel, searchOpen,
   onRecord, onProject, onNavigate, onManage, onExplore, onGit, activeId }: {
@@ -74,9 +75,9 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
   const [attempt, setAttempt] = useState(0);
   const [trail, setTrail] = useState<string[]>([]);
   const [panel, setPanel] = useState(false);
-  const [external, setExternal] = useState<MapTarget>();
+  const [externalSelection, setExternal] = useState<{ target: MapTarget; sourceRevision: number }>();
   const [mapRevision, setMapRevision] = useState(revision);
-  const [projectBranch, setProjectBranch] = useState<{ id: string; value: MapBranch }>();
+  const [projectBranch, setProjectBranch] = useState<{ id: string; value: MapBranch; sourceRevision: number }>();
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState('');
   const [list, setList] = useState(false);
@@ -88,7 +89,9 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
   const returnTo = useRef<HTMLElement>(undefined);
   const focusedNode = useRef<string>(undefined);
   const { mode, window } = useMotionSettings();
-  const category = external ? ('record' in external ? categoryForRecord(external.record) : 'projects') : selectedCategory;
+  const external = externalSelection?.sourceRevision === sourceRevision ? externalSelection.target : undefined;
+  const category = external ? ('record' in external ? categoryForRecord(external.record)
+    : 'entity' in external ? categoryForIndex(external.entity.kind) : 'projects') : selectedCategory;
 
   useEffect(() => {
     if (!category) setMapRevision(revision);
@@ -98,10 +101,10 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
     let current = true;
     for (const id of ['projects', 'files', 'apps', 'activity'] as const) {
       void loadMapBranch(id, available).then(branch => {
-        if (current) setBranches(previous => ({ ...previous, [id]: { branch } }));
+        if (current) setBranches(previous => ({ ...previous, [id]: { branch, sourceRevision } }));
       }).catch(error => {
         if (current) setBranches(previous => ({ ...previous,
-          [id]: { error: memoryErrorMessage(error, 'Fonte temporariamente indisponível.') },
+          [id]: { error: memoryErrorMessage(error, 'Fonte temporariamente indisponível.'), sourceRevision },
         }));
       });
     }
@@ -112,21 +115,21 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
     let current = true;
     for (const id of ['devices', 'games'] as const) {
       void loadMapBranch(id, available).then(branch => {
-        if (current) setBranches(previous => ({ ...previous, [id]: { branch } }));
+        if (current) setBranches(previous => ({ ...previous, [id]: { branch, sourceRevision } }));
       }).catch(() => {
-        if (current) setBranches(previous => ({ ...previous, [id]: { error: 'Fonte temporariamente indisponível.' } }));
+        if (current) setBranches(previous => ({ ...previous, [id]: { error: 'Fonte temporariamente indisponível.', sourceRevision } }));
       });
     }
     return () => { current = false; };
-  }, [available, attempt]);
+  }, [available, attempt, sourceRevision, mapRevision]);
 
   useEffect(() => {
     if (!target || target === lastTarget.current) return;
     lastTarget.current = target;
-    setExternal(target);
+    setExternal({ target, sourceRevision });
     setPanel(true);
     restoreFocus.current = true;
-  }, [target]);
+  }, [target, sourceRevision]);
 
   useEffect(() => {
     if (searchRequest === lastSearchRequest.current) return;
@@ -138,15 +141,17 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
   useEffect(() => {
     if (appliedSourceRevision.current === sourceRevision) return;
     appliedSourceRevision.current = sourceRevision;
-    if (external) setPanel(false);
+    if (externalSelection) setPanel(false);
     setExternal(undefined);
   }, [sourceRevision]);
 
-  const branch = category ? branches[category] : undefined;
+  const cached = category ? branches[category] : undefined;
+  const branch = cached?.sourceRevision === sourceRevision ? cached : undefined;
   const currentCategory = mapCategories.find(item => item.id === category);
   const sourceNodes = branch?.branch?.nodes ?? [];
-  const externalNode = external && ('record' in external ? recordNode(external.record) : projectNode(external.project));
-  const locatedPath = external && 'record' in external ? findRecordPath(sourceNodes, external.record) : undefined;
+  const externalNode = external && ('record' in external ? recordNode(external.record)
+    : 'entity' in external ? indexedNode(external.entity) : projectNode(external.project));
+  const locatedPath = externalNode ? findNodePath(sourceNodes, externalNode.id) : undefined;
   const firstNodes = externalNode && !locatedPath && !sourceNodes.some(node => node.id === externalNode.id)
     ? [externalNode, ...sourceNodes] : sourceNodes;
   const activeTrail = locatedPath ?? (externalNode ? [externalNode.id] : trail);
@@ -157,7 +162,7 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
     if (!project) return;
     let current = true;
     void loadProjectBranch(project).then(value => {
-      if (current) setProjectBranch({ id: project.id, value });
+      if (current) setProjectBranch({ id: project.id, value, sourceRevision });
     });
     return () => { current = false; };
   }, [project, sourceRevision]);
@@ -170,7 +175,7 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
     if (!node) break;
     path.push(node);
     if (node.kind === 'project') {
-      nodes = projectBranch?.id === projectId ? projectBranch?.value.nodes ?? [] : [];
+      nodes = projectBranch?.id === projectId && projectBranch?.sourceRevision === sourceRevision ? projectBranch?.value.nodes ?? [] : [];
       parent = node;
     } else if ('children' in node) {
       nodes = node.children;
@@ -377,7 +382,7 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
         </footer>}
       </div>
       {shownDetails && <NeuralMapDetails key={shownDetails.id} node={shownDetails} onClose={closeDetails}
-        onRecord={onRecord} onProject={onProject} onNavigate={onNavigate} onManage={onManage} onGit={onGit} activeId={activeId} />}
+        onRecord={onRecord} onProject={onProject} onNavigate={onNavigate} onManage={onManage} onGit={onGit} activeId={activeId} revision={sourceRevision} />}
       <Activity mode={showSearch ? 'visible' : 'hidden'}>{searchPanel}</Activity>
     </div>
   </section>;

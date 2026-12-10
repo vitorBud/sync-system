@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import type { IndexAction, IndexDetail, IndexKind, IndexPage, IndexQuery, IndexSource } from './indexTypes.ts';
 import type {
   DeviceIdentity, Exclusion, HistoryPage, HistoryQuery, MemoryPreferences, MemoryStatus, RecordCounts, Retention,
   CollectorKind, FileLocation, FolderKind, WatchedFolder,
@@ -36,8 +37,15 @@ export function createMemoryApi(call: typeof invoke = invoke) {
     saveProject: (projectId: string, settings: ProjectSettings) => call<Project>('memory_save_project', { projectId, settings }),
     revokeProject: (projectId: string) => call<void>('memory_revoke_project', { projectId }),
     projectGit: (projectId: string) => call<ProjectGit>('memory_project_git', { projectId }),
+    refreshProjectGit: (projectId: string) => call<ProjectGit>('memory_refresh_project_git', { projectId }),
     openProject: (projectId: string, action: 'openFolder' | 'openEditor') => call<void>('memory_open_project', { projectId, action }),
     revealFile: (recordId: string) => call<void>('memory_reveal_file', { recordId }),
+    indexSources: () => call<IndexSource[]>('memory_index_sources'),
+    authorizeIndex: (kind: IndexKind) => call<IndexSource | null>('memory_index_authorize', { kind, accepted: true, consentVersion: 1 }),
+    indexAction: (sourceId: string, action: IndexAction) => call<IndexSource[]>('memory_index_action', { sourceId, action }),
+    indexSearch: (query: IndexQuery) => call<IndexPage>('memory_index_search', { query }),
+    indexDetail: (entityId: string) => call<IndexDetail>('memory_index_detail', { entityId }),
+    revealIndexedFile: (entityId: string) => call<void>('memory_index_reveal', { entityId }),
   };
 }
 
@@ -56,6 +64,9 @@ export function memoryErrorMessage(error: unknown, fallback: string) {
     case 'memoryDisabled': return 'Ative a memória para alterar a pausa.';
     case 'confirmationRequired': return 'Confirme a limpeza antes de continuar.';
     case 'invalidHistoryQuery': return 'Não foi possível consultar este período.';
+    case 'invalidIndexQuery': return 'Confira os filtros da consulta ao índice.';
+    case 'indexSourceLimit': return 'Você pode autorizar até 24 pastas para o índice.';
+    case 'indexSourceUnavailable': return 'Esta fonte ou informação deixou de estar disponível.';
     case 'invalidProject': return 'Confira o nome, a pasta autorizada e a raiz do repositório Git.';
     case 'projectLimit': return 'Você pode autorizar até 24 projetos.';
     case 'projectActionUnavailable': return 'A ação está indisponível. Confira a autorização, o arquivo ou a instalação do editor.';

@@ -18,7 +18,7 @@ const RECORD: &str = "start_ms, id, kind_order, end_ms, category, record_type, s
 const FILE_CHANGES: &str =
     "record_type IN ('file_modified','file_changed','file_created','file_renamed','file_moved')";
 const DURATION: &str =
-    "CASE WHEN kind_order=1 THEN max(0, min(evidence_end, :to_ms) - start_ms) ELSE 0 END";
+    "CASE WHEN kind_order=1 THEN max(0, min(evidence_end, :to_ms) - max(start_ms, :from_ms)) ELSE 0 END";
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -29,6 +29,8 @@ pub(crate) struct Filter {
     project_id: Option<String>,
     #[serde(default)]
     newest_first: bool,
+    #[serde(default)]
+    include_overlapping_sessions: bool,
 }
 
 #[derive(Deserialize)]
@@ -165,13 +167,19 @@ pub(super) fn history(
     } else {
         (">", "ASC")
     };
+    let position = if filter.include_overlapping_sessions {
+        "max(start_ms, :from_ms)"
+    } else {
+        "start_ms"
+    };
     let mut statement = connection.prepare_cached(&format!(
         "{ROWS} SELECT {RECORD} FROM records
-        WHERE :cursor_ms IS NULL OR (start_ms, kind_order, id) {operator} (:cursor_ms, :cursor_kind, :cursor_id)
-        ORDER BY start_ms {order}, kind_order {order}, id {order} LIMIT :limit"
+        WHERE :cursor_ms IS NULL OR ({position}, kind_order, id) {operator} (:cursor_ms, :cursor_kind, :cursor_id)
+        ORDER BY {position} {order}, kind_order {order}, id {order} LIMIT :limit"
     ))?;
     let rows = statement.query_map(named_params! {
         ":from_ms": query.from_utc_ms, ":to_ms": query.to_utc_ms,
+        ":include_overlap": filter.include_overlapping_sessions,
         ":project": filter.project_id, ":category": filter.category(), ":term": filter.term.trim().to_lowercase(),
         ":cursor_ms": cursor.map(|value| value.started_at_utc_ms),
         ":cursor_kind": cursor.map(|value| value.kind.sort_order()),
@@ -180,7 +188,11 @@ pub(super) fn history(
     let mut records = rows.collect::<rusqlite::Result<Vec<_>>>()?;
     let next_cursor = if records.len() > limit {
         records.truncate(limit);
-        records.last().map(|entry| entry.cursor.clone())
+        records.last().map(|entry| {
+            let mut cursor = entry.cursor.clone();
+            cursor.started_at_utc_ms = cursor.started_at_utc_ms.max(query.from_utc_ms);
+            cursor
+        })
     } else {
         None
     };
@@ -201,6 +213,7 @@ pub(super) fn summary(
     let category = filter.category();
     let parameters = named_params! {
         ":from_ms": query.from_utc_ms, ":to_ms": query.to_utc_ms,
+        ":include_overlap": 1,
         ":project": filter.project_id, ":category": category, ":term": term,
     };
     let mut result = connection.query_row(
@@ -256,7 +269,7 @@ pub(super) fn attach_activity(
         "{ROWS} SELECT project_id, max(start_ms) FROM records WHERE project_id IS NOT NULL GROUP BY project_id"
     ))?;
     let times = statement.query_map(named_params! {
-        ":from_ms": 0, ":to_ms": now + 1, ":project": None::<String>, ":category": None::<String>, ":term": "",
+        ":from_ms": 0, ":to_ms": now + 1, ":include_overlap": 0, ":project": None::<String>, ":category": None::<String>, ":term": "",
     }, |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)))?;
     for time in times {
         let (id, time) = time?;
@@ -275,7 +288,7 @@ pub(super) fn recovery(
     let to = now + 1;
     let from = now.saturating_sub(30 * super::models::DAY_MS).max(0);
     let parameters = named_params! {
-        ":from_ms": from, ":to_ms": to, ":project": None::<String>, ":category": None::<String>, ":term": "",
+        ":from_ms": from, ":to_ms": to, ":include_overlap": 0, ":project": None::<String>, ":category": None::<String>, ":term": "",
     };
     let recent = |where_sql: &str,
                   partition: &str,
@@ -307,13 +320,14 @@ pub(super) fn recovery(
         "device_id, file_key",
         5,
     )?;
-    let apps = recent("app_key IS NOT NULL", "device_id, app_key", 5)?;
+    let mut apps = recent("app_key IS NOT NULL", "device_id, app_key", 5)?;
     let latest = recent(
-        &format!("project_id IS NOT NULL OR ({permitted_file}) OR app_key IS NOT NULL"),
+        &format!("project_id IS NOT NULL OR ({permitted_file})"),
         "id",
         1,
     )?
-    .pop();
+    .pop()
+    .or_else(|| (!apps.is_empty()).then(|| apps.remove(0)));
     Ok(Recovery {
         projects,
         files,

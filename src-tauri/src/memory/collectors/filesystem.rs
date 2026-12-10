@@ -211,6 +211,46 @@ fn relative_ok(path: &Path, allow_temporary_leaf: bool) -> bool {
     true
 }
 
+pub(crate) fn index_metadata(root: &Path, relative: &Path) -> MemoryResult<Option<Metadata>> {
+    if !relative_ok(relative, false)
+        || relative.components().any(|part| {
+            let name = part.as_os_str().to_string_lossy().to_ascii_lowercase();
+            matches!(
+                name.as_str(),
+                "login data"
+                    | "cookies"
+                    | "history"
+                    | "profiles"
+                    | "browser profiles"
+                    | "authentication"
+                    | "auth"
+                    | "keyring"
+                    | "credential manager"
+                    | "user data"
+            ) || name.starts_with("password")
+                || name.starts_with("credential")
+                || name.ends_with(".kdb")
+        })
+    {
+        return Err(MemoryError::InvalidFolder);
+    }
+    let before = inspect(root, relative)?;
+    let Some(metadata) = before else {
+        return Ok(None);
+    };
+    let path = root.join(relative);
+    let canonical = path.canonicalize().map_err(folder_error)?;
+    // Check every component again after canonicalization. Never enter a redirected directory.
+    if !under(&path_key(&canonical), &path_key(root)) || path_key(&canonical) != path_key(&path) {
+        return Err(MemoryError::InvalidFolder);
+    }
+    let after = inspect(root, relative)?.ok_or(MemoryError::FolderUnavailable)?;
+    if after.is_dir() != metadata.is_dir() || after.is_file() != metadata.is_file() {
+        return Err(MemoryError::FolderUnavailable);
+    }
+    Ok(Some(after))
+}
+
 #[derive(Clone, Default)]
 pub(crate) struct Policy {
     pub(crate) home: Option<PathBuf>,

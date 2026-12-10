@@ -61,6 +61,7 @@ pub(super) fn open(directory: &Path) -> MemoryResult<Connection> {
     connection.busy_timeout(Duration::from_secs(3))?;
     connection.execute_batch("PRAGMA foreign_keys = ON; PRAGMA trusted_schema = OFF;")?;
     super::insights::register_functions(&connection)?;
+    super::personal_index::register_functions(&connection)?;
     let now = utc_now_ms()?;
     migrations::migrate(&mut connection, now)?;
 

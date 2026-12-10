@@ -62,6 +62,27 @@ test('erros desconhecidos não exibem caminhos ou dados retornados pelo backend'
   assert.match(memoryErrorMessage({ code: 'unsupportedSchema' }, 'Falha local'), /mais recente/);
 });
 
+test('índice pessoal escolhe o escopo no backend e revela por identificador', async () => {
+  const calls: [string, unknown][] = [];
+  const api = createMemoryApi(async <T>(command: string, args?: unknown): Promise<T> => {
+    calls.push([command, args]);
+    return {} as T;
+  });
+  const query = { term: 'pdf', offset: 12, limit: 12, kind: 'files' } as const;
+  await api.authorizeIndex('files');
+  await api.indexSearch(query);
+  await api.indexDetail('entity-id');
+  await api.revealIndexedFile('entity-id');
+  await api.indexAction('source-id', 'revoke');
+  assert.deepEqual(calls, [
+    ['memory_index_authorize', { kind: 'files', accepted: true, consentVersion: 1 }],
+    ['memory_index_search', { query }],
+    ['memory_index_detail', { entityId: 'entity-id' }],
+    ['memory_index_reveal', { entityId: 'entity-id' }],
+    ['memory_index_action', { sourceId: 'source-id', action: 'revoke' }],
+  ]);
+});
+
 test('coletores enviam aceite por categoria e operam sobre identificadores e seleção nativa', async () => {
   const calls: [string, unknown][] = [];
   const api = createMemoryApi(async <T>(command: string, args?: unknown): Promise<T> => {

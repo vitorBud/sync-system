@@ -1,6 +1,7 @@
 import type { IconName } from '../../components/layout/Icon';
 import type { GameEntry } from '../games/api';
 import type { ActivityContext } from './contexts';
+import type { IndexEntity, IndexKind } from './indexTypes';
 import type { GitCommit, HistoryRecord, Project } from './types';
 
 export const mapCategories = [
@@ -30,6 +31,7 @@ export type MapNode = Entry & (
   | { kind: 'commit'; commit: GitCommit }
   | { kind: 'device'; local: boolean; identifier?: string }
   | { kind: 'game'; game: GameEntry }
+  | { kind: 'indexed'; entity: IndexEntity }
 );
 
 export function recordNode(record: HistoryRecord, relation: Relation = 'original'): MapNode {
@@ -47,14 +49,26 @@ export function projectNode(project: Project): MapNode {
   return { id: 'project:' + project.id, label: project.name, kind: 'project', icon: 'branch', relation: 'group', project };
 }
 
-export function findRecordPath(nodes: MapNode[], record: HistoryRecord): string[] | undefined {
-  const id = record.kind + ':' + record.id;
+export function indexedNode(entity: IndexEntity, relation: Relation = 'group'): MapNode {
+  const icon = entity.kind === 'files' ? 'file' : entity.kind === 'games' ? 'games' : 'devices';
+  return { id: 'index:' + entity.id, kind: 'indexed', label: entity.name, icon, relation, entity };
+}
+
+export function categoryForIndex(kind: IndexKind): MapCategory {
+  return { files: 'files', applications: 'apps', device: 'devices', games: 'games' }[kind] as MapCategory;
+}
+
+export function findNodePath(nodes: MapNode[], id: string): string[] | undefined {
   for (const node of nodes) {
-    if (node.kind === 'record' && node.id === id) return [id];
+    if (node.id === id) return [id];
     if (!('children' in node)) continue;
-    const path = findRecordPath(node.children, record);
+    const path = findNodePath(node.children, id);
     if (path) return [node.id, ...path];
   }
+}
+
+export function findRecordPath(nodes: MapNode[], record: HistoryRecord): string[] | undefined {
+  return findNodePath(nodes, record.kind + ':' + record.id);
 }
 
 export function applicationNodes(records: HistoryRecord[]) {

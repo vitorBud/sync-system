@@ -169,7 +169,11 @@ fn git_executable() -> Option<PathBuf> {
         ];
         for base in bases.into_iter().filter_map(std::env::var_os) {
             let base = PathBuf::from(base);
-            for path in ["Git/cmd/git.exe", "Programs/Git/cmd/git.exe"] {
+            for path in [
+                "Git/cmd/git.exe",
+                "Git/bin/git.exe",
+                "Programs/Git/cmd/git.exe",
+            ] {
                 let executable = base.join(path);
                 if executable.is_absolute() && executable.is_file() {
                     return Some(executable);
@@ -277,7 +281,14 @@ impl Git {
         if bytes.len() as u64 > OUTPUT_LIMIT {
             return Err(io::Error::other("Git output limit"));
         }
-        Ok(result?.success().then_some(bytes))
+        let status = result?;
+        match status.code() {
+            Some(0) => Ok(Some(bytes)),
+            Some(1) if matches!(args.first().copied(), Some("symbolic-ref" | "rev-parse")) => {
+                Ok(None)
+            }
+            _ => Err(io::Error::other("Git command failed")),
+        }
     }
 }
 
@@ -379,39 +390,46 @@ pub(super) fn snapshot(root: &Path, home: &Path, messages: bool) -> Snapshot {
     };
     let branch = match git.read(&["symbolic-ref", "--quiet", "--short", "HEAD"]) {
         Ok(value) => value.map(|data| clean(String::from_utf8_lossy(&data).trim(), 255)),
-        Err(_) => return unavailable("metadataUnavailable"),
+        Err(_) => return unavailable("gitExecutionFailed"),
+    };
+    let read_head = || {
+        git.read(&["rev-parse", "--verify", "--quiet", "HEAD"])
+            .map(|data| data.map(|data| clean(String::from_utf8_lossy(&data).trim(), 64)))
+    };
+    let head = match read_head() {
+        Ok(head) => head,
+        Err(_) => return unavailable("gitExecutionFailed"),
     };
     let format = if messages {
         "--format=tformat:%H%x00%ct%x00%s"
     } else {
         "--format=tformat:%H%x00%ct"
     };
-    let commits = match git.read(&[
-        "log",
-        "-z",
-        "-n",
-        "50",
-        "--no-show-signature",
-        "--no-notes",
-        "--no-decorate",
-        "--no-patch",
-        "--no-use-mailmap",
-        format,
-        "HEAD",
-        "--",
-    ]) {
-        Ok(Some(data)) => parse_log(&data, messages),
-        Ok(None)
-            if branch.is_some()
-                && matches!(
-                    git.read(&["rev-parse", "--verify", "--quiet", "HEAD"]),
-                    Ok(None)
-                ) =>
-        {
-            Vec::new()
+    let commits = if head.is_none() && branch.is_some() {
+        Vec::new()
+    } else {
+        match git.read(&[
+            "log",
+            "-z",
+            "-n",
+            "50",
+            "--first-parent",
+            "--no-show-signature",
+            "--no-notes",
+            "--no-decorate",
+            "--no-patch",
+            "--no-use-mailmap",
+            format,
+            "HEAD",
+            "--",
+        ]) {
+            Ok(Some(data)) => parse_log(&data, messages),
+            _ => return unavailable("gitExecutionFailed"),
         }
-        _ => return unavailable("metadataUnavailable"),
     };
+    if head.as_deref() != commits.first().map(|commit| commit.hash.as_str()) {
+        return unavailable("gitExecutionFailed");
+    }
     let staged_files = git
         .read(&[
             "diff",
@@ -429,8 +447,9 @@ pub(super) fn snapshot(root: &Path, home: &Path, messages: bool) -> Snapshot {
         .map(|data| data.iter().filter(|byte| **byte == 0).count());
     let current_branch = git.read(&["symbolic-ref", "--quiet", "--short", "HEAD"]);
     if !matches!(current_branch, Ok(value) if value.as_deref().map(|data| clean(String::from_utf8_lossy(data).trim(), 255)) == branch)
+        || !matches!(read_head(), Ok(current) if current == head)
     {
-        return unavailable("metadataUnavailable");
+        return unavailable("gitReferenceInMotion");
     }
     let state = if commits.is_empty() {
         "unborn"

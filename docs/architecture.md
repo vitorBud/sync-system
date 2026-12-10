@@ -21,6 +21,10 @@
 
 O [serviço local do SYNC Memory](memory.md) possui banco e ciclo de inicialização próprios. Uma falha nesse serviço é reportada pelos comandos do Memory e permite que os controles e integrações deste documento continuem disponíveis.
 
+O Memory mantém histórico de observações e um índice de metadados no mesmo SQLite. Os trabalhadores de coleta, Git e indexação têm cadências independentes. Transações curtas amarram a gravação do índice à autorização e à geração atuais. As relações estruturais são derivadas de fontes, UUIDs e pertencimento a projetos. As relações observadas e sugeridas usam os registros de atividade e podem ser reconstruídas.
+
+Para uma integração futura com Connect, os contratos de consulta carregam UUID da instalação, IDs das entidades e fonte autorizada. Os cadastros remotos continuam apenas cadastros. Para Assistant, busca e detalhamento expõem metadados limitados e evidência, enquanto ações aceitam IDs e revalidam a permissão no Rust. Nenhum dos contratos atuais resolve identidade remota, transfere dados ou autoriza operações entre instalações. [Memory](memory.md)
+
 ## Validação
 
 - `npm test` verifica capacidades, confirmação, concorrência e tratamento de erros.

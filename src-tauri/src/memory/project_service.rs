@@ -50,7 +50,7 @@ impl MemoryService {
     }
 
     pub(crate) fn save_project(&self, id: &str, change: ProjectSettings) -> MemoryResult<Project> {
-        self.change_privacy(|tx| {
+        let (saved, first_git) = self.change_privacy(|tx| {
             let project = projects::find(tx, id)?;
             let root = Path::new(&project.path);
             self.path_policy(tx)?.validate_root(root)?;
@@ -60,8 +60,14 @@ impl MemoryService {
             {
                 return Err(MemoryError::InvalidProject);
             }
-            projects::save(tx, &project, &change)
-        })
+            let first_git = change.git_enabled && !project.git_enabled;
+            Ok((projects::save(tx, &project, &change)?, first_git))
+        })?;
+        if first_git {
+            // Observe the reference at authorization, before leaving it to the periodic worker.
+            let _ = self.project_git(id);
+        }
+        Ok(saved)
     }
 
     pub(crate) fn revoke_project(&self, id: &str) -> MemoryResult<()> {
@@ -110,19 +116,27 @@ impl MemoryService {
             self.project_home()?,
             project.git_messages,
         );
+        let now = db::utc_now_ms()?;
         self.with_connection(|connection| {
             if epoch != self.control.epoch() {
                 return Err(MemoryError::InvalidConsent);
             }
             self.path_policy(connection)?
-                .validate_root(Path::new(&project.path))
+                .validate_root(Path::new(&project.path))?;
+            let settings = repository::preferences(connection)?;
+            if settings.enabled && !settings.paused {
+                let tx = connection.transaction()?;
+                projects::apply_snapshot(&tx, &project, &snapshot, now)?;
+                tx.commit()?;
+            }
+            Ok(())
         })?;
         Ok(ProjectGit {
             state: snapshot.state.into(),
             branch: snapshot.branch,
             staged_files: snapshot.staged_files,
             commits: snapshot.commits,
-            checked_at_utc_ms: db::utc_now_ms()?,
+            checked_at_utc_ms: now,
         })
     }
 
@@ -139,13 +153,15 @@ impl MemoryService {
             {
                 return Ok(None);
             }
-            Ok(projects::next_git(connection)?.map(|project| {
-                let allowed = self
-                    .path_policy(connection)
-                    .and_then(|policy| policy.validate_root(Path::new(&project.path)))
-                    .is_ok();
-                (project, allowed)
-            }))
+            Ok(
+                projects::next_git(connection, now.saturating_sub(20_000))?.map(|project| {
+                    let allowed = self
+                        .path_policy(connection)
+                        .and_then(|policy| policy.validate_root(Path::new(&project.path)))
+                        .is_ok();
+                    (project, allowed)
+                }),
+            )
         })?;
         let Some((project, allowed)) = candidate else {
             return Ok(false);

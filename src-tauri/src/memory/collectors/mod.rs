@@ -54,7 +54,7 @@ impl Control {
         self.invalidate();
     }
 
-    fn wait(&self, epoch: u64, timeout: Option<Duration>) {
+    pub(super) fn wait(&self, epoch: u64, timeout: Option<Duration>) {
         let Ok(guard) = self.boundary.lock() else {
             return;
         };

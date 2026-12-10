@@ -13,6 +13,8 @@ export const gitStatus = (state: string) => ({
   unborn: 'Repositório sem commits',
   gitUnavailable: 'Git indisponível neste computador',
   metadataUnavailable: 'Metadados Git inacessíveis ou fora do escopo',
+  gitExecutionFailed: 'A consulta ao executável Git falhou',
+  gitReferenceInMotion: 'A referência mudou durante a consulta',
 }[state] ?? state);
 
 type Panel = { kind: 'list' } | { kind: 'edit' | 'git' | 'revoke'; project: Project };
@@ -158,7 +160,8 @@ function ProjectGitDetail({ project, onBack, onHistory }: { project: Project; on
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
-    void memoryApi.projectGit(project.id).then(result => { if (active) setData(result); })
+    const query = attempt ? memoryApi.refreshProjectGit(project.id) : memoryApi.projectGit(project.id);
+    void query.then(result => { if (active) setData(result); })
       .catch(cause => { if (active) setError(memoryErrorMessage(cause, 'Não foi possível consultar o Git.')); });
     return () => { active = false; };
   }, [project.id, attempt]);
@@ -166,7 +169,13 @@ function ProjectGitDetail({ project, onBack, onHistory }: { project: Project; on
     {!data && !error && <p className="motion-loading" role="status">Consultando repositório…</p>}
     {error && <p className="control-feedback" role="alert">{error}</p>}
     {data && <>
-      <p>{gitStatus(data.state)}{data.branch && ' · ' + data.branch}</p>
+      <dl className="memory-details">
+        <div><dt>Diagnóstico</dt><dd>{gitStatus(data.state)}</dd></div>
+        <div><dt>Última consulta</dt><dd>{formatDateTime(data.checkedAtUtcMs)}</dd></div>
+        {data.branch && <div><dt>Branch</dt><dd>{data.branch}</dd></div>}
+        {data.commits[0] && <div><dt>Último commit da referência</dt><dd><code>{data.commits[0].hash.slice(0, 12)}</code>
+          {' · '}{formatDateTime(data.commits[0].committedAtUtcMs)}</dd></div>}
+      </dl>
       {data.stagedFiles !== null && <p>{data.stagedFiles} arquivos com alterações no índice do Git.</p>}
       {data.commits.length > 0 && <>
         <h3>Histórico do repositório</h3>

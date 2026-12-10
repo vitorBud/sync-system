@@ -1,10 +1,10 @@
 import { readRemoteComputers } from '../controls/api';
-import { readGamesCatalog } from '../games/api';
 import { readLocalSetup } from '../overview/LocalSetup';
 import { native } from '../../platform/window';
 import { memoryApi } from './api';
 import { activityContexts } from './contexts';
-import { applicationNodes, contextNode, groupNode, projectNode, recordNode, type MapCategory, type MapNode } from './neuralMapModel';
+import { applicationNodes, contextNode, groupNode, indexedNode, projectNode, recordNode, type MapCategory, type MapNode } from './neuralMapModel';
+import type { IndexKind } from './indexTypes';
 import { historyForDay, localDay } from './time';
 import type { MemoryFilter, Project } from './types';
 
@@ -15,7 +15,35 @@ function recent(category: RecordCategory = null, projectId: string | null = null
   return memoryApi.search(historyForDay(localDay(), null, 30), { term: '', category, projectId, newestFirst: true });
 }
 
+const indexedCategories: Partial<Record<MapCategory, { kind: IndexKind; name: string }>> = {
+  files: { kind: 'files', name: 'Arquivos indexados' },
+  apps: { kind: 'applications', name: 'Aplicativos instalados' },
+  devices: { kind: 'device', name: 'Informações locais' },
+  games: { kind: 'games', name: 'Biblioteca indexada' },
+};
+
 export async function loadMapBranch(category: MapCategory, historyAvailable: boolean): Promise<MapBranch> {
+  const indexed = indexedCategories[category];
+  const [history, catalog] = await Promise.allSettled([
+    existingBranch(category, historyAvailable),
+    indexed && historyAvailable ? memoryApi.indexSearch({ kind: indexed.kind, limit: 24 }) : undefined,
+  ]);
+  const fallback = history.status === 'fulfilled' ? history.value : undefined;
+  const indexedPage = catalog.status === 'fulfilled' ? catalog.value : undefined;
+  const entries = indexedPage?.entities ?? [];
+  if (!indexed || entries.length === 0) {
+    if (history.status === 'rejected') throw history.reason;
+    return history.value;
+  }
+  const indexNode = groupNode('index-' + indexed.kind, indexed.name, entries[0].kind === 'files' ? 'file' : 'devices',
+    entries.map(item => indexedNode(item)), indexedPage?.nextOffset !== null
+      ? 'Há mais resultados no índice pessoal.' : 'Metadados de fontes autorizadas.');
+  return { nodes: [indexNode, ...(fallback?.nodes ?? [])],
+    note: (indexed.kind !== 'games' ? fallback?.note : undefined)
+      ?? (history.status === 'rejected' ? 'O histórico ou cadastro está temporariamente indisponível.' : undefined) };
+}
+
+async function existingBranch(category: MapCategory, historyAvailable: boolean): Promise<MapBranch> {
   if (category === 'devices') {
     const setup = readLocalSetup();
     const nodes: Extract<MapNode, { kind: 'device' }>[] = [{ id: 'this-device', label: setup?.label ?? 'Este computador', kind: 'device',
@@ -34,9 +62,7 @@ export async function loadMapBranch(category: MapCategory, historyAvailable: boo
   }
   if (category === 'games') {
     if (!native) return { nodes: [], note: 'Biblioteca disponível no aplicativo desktop.' };
-    const { games } = await readGamesCatalog();
-    return { nodes: games.map(game => ({ id: 'game:' + game.id, label: game.name, kind: 'game',
-      icon: 'games', relation: 'group', game })) };
+    return { nodes: [], note: 'Autorize a Biblioteca em Fontes e privacidade para consultar jogos na Memória.' };
   }
   if (!historyAvailable) return { nodes: [], note: 'A fonte local da Memória está indisponível.' };
   if (category === 'projects') {
@@ -68,11 +94,18 @@ export async function loadMapBranch(category: MapCategory, historyAvailable: boo
 }
 
 export async function loadProjectBranch(project: Project): Promise<MapBranch> {
-  const [fileResult, gitResult] = await Promise.allSettled([
+  const [fileResult, gitResult, indexResult, activity] = await Promise.allSettled([
     recent('file', project.id),
     project.gitEnabled ? memoryApi.projectGit(project.id) : Promise.resolve(undefined),
+    memoryApi.indexSearch({ kind: 'files', projectId: project.id, limit: 24 }),
+    recent(null, project.id),
   ]);
   const nodes: MapNode[] = [];
+  if (indexResult.status === 'fulfilled' && indexResult.value?.entities.length) {
+    nodes.push(groupNode('indexed-project-files', 'Arquivos indexados', 'file',
+      indexResult.value.entities.map(item => indexedNode(item, 'confirmed')),
+      'Pertencimento à pasta autorizada do projeto.', 'confirmed'));
+  }
   if (fileResult.status === 'fulfilled' && fileResult.value.records.length) {
     nodes.push(groupNode('project-files', 'Arquivos associados', 'file',
       fileResult.value.records.map(record => recordNode(record, 'confirmed')), fileResult.value.nextCursor
@@ -80,11 +113,21 @@ export async function loadProjectBranch(project: Project): Promise<MapBranch> {
   }
   if (gitResult.status === 'fulfilled' && gitResult.value) {
     const git = gitResult.value;
-    nodes.push(groupNode('project-git', 'Git', 'branch', git.commits.map(commit => ({
+    const commits: MapNode[] = git.commits.map(commit => ({
       id: 'commit:' + commit.hash, label: commit.subject || commit.hash.slice(0, 10),
       icon: 'branch', kind: 'commit', relation: 'confirmed', commit,
-    })), git.branch ? `Branch ${git.branch} · ${git.commits.length} commits consultados`
-      : `${git.commits.length} commits consultados · ${git.state === 'ready' ? 'Referência sem branch' : 'Leitura limitada'}`, 'confirmed'));
+    }));
+    const refs = git.branch ? [groupNode('git-branch:' + git.branch, git.branch, 'branch', commits,
+      'Branch local identificada pelo Git.', 'confirmed')] : commits;
+    nodes.push(groupNode('project-git', 'Git', 'branch', refs, git.branch
+      ? `Branch ${git.branch} · ${commits.length} commits consultados`
+      : `${commits.length} commits consultados · ${git.state === 'ready' ? 'Referência sem branch' : 'Leitura limitada'}`,
+      git.state === 'ready' ? 'confirmed' : 'group'));
+  }
+  if (activity.status === 'fulfilled' && activity.value.records.length) {
+    nodes.push(groupNode('project-contexts', 'Contextos e atividades', 'timeline',
+      activityContexts(activity.value.records, !activity.value.nextCursor).map(contextNode),
+      'Registros associados diretamente a este projeto.', 'confirmed'));
   }
   return { nodes, note: fileResult.status === 'rejected' || gitResult.status === 'rejected'
     ? 'Parte das informações do projeto está indisponível. Confira as fontes e autorizações.'

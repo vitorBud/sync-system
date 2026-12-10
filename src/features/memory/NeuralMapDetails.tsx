@@ -2,16 +2,18 @@ import { useId, useState } from 'react';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryRecordInfo } from './MemoryRecord';
+import { MemoryIndexDetail } from './MemoryIndexDetail';
 import { relationLabels, type MapNode } from './neuralMapModel';
 import { formatDateTime, formatDuration } from './time';
 import type { HistoryRecord, Project } from './types';
 
 const gameSources = { steam: 'Steam', epic: 'Epic Games', xbox: 'Xbox', folder: 'Pasta', manual: 'Cadastro manual' };
 
-export function NeuralMapDetails({ node, onClose, onRecord, onProject, onNavigate, onManage, onGit, activeId }: {
+export function NeuralMapDetails({ node, onClose, onRecord, onProject, onNavigate, onManage, onGit, activeId, revision }: {
   node: MapNode; onClose: () => void; onRecord: (record: HistoryRecord) => void;
   onProject: (project: Project) => void; onNavigate: (page: 'devices' | 'games') => void; onManage: () => void;
   onGit: (project: Project) => void; activeId?: string;
+  revision: number;
 }) {
   const title = useId();
   const [feedback, setFeedback] = useState<{ text: string; failed?: true }>();
@@ -57,6 +59,7 @@ export function NeuralMapDetails({ node, onClose, onRecord, onProject, onNavigat
     {node.kind === 'record' && <MemoryRecordInfo record={node.record} active={node.record.id === activeId} actions={
       <button className="ui-button" type="button" onClick={() => onRecord(node.record)}>Abrir no histórico</button>
     } />}
+    {node.kind === 'indexed' && <MemoryIndexDetail entity={node.entity} revision={revision} />}
     {node.kind === 'group' && <p>{node.description}</p>}
     {node.kind === 'app' && <dl className="memory-details">
       <div><dt>Sessões nesta seleção</dt><dd>{node.records.length}</dd></div>
