@@ -1,6 +1,4 @@
-import { useId, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react';
-import { MemoryRecord } from './MemoryRecord';
-import type { HistoryRecord } from './types';
+import { useId, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 
 export function MemoryCurve() {
   const gradient = useId();
@@ -45,45 +43,42 @@ function scrollTrack(event: KeyboardEvent<HTMLDivElement>) {
   event.preventDefault();
 }
 
-export function MemoryTimeline({ records, onOpen, activeId }: {
-  records: HistoryRecord[]; onOpen: (record: HistoryRecord) => void; activeId?: string;
-}) {
+export function MemoryTimeline({ items }: { items: { key: string; content: ReactNode }[] }) {
   const gradient = useId();
   const container = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ key: string; fraction: number } | null>(null);
-  const recordKey = (record: HistoryRecord) => record.kind + ':' + record.id;
-  const style = { '--memory-columns': records.length } as CSSProperties;
+  const style = { '--memory-columns': items.length } as CSSProperties;
 
   function rememberPosition() {
     const scroll = container.current;
-    const stride = (track.current?.clientWidth ?? 0) / records.length;
+    const stride = (track.current?.clientWidth ?? 0) / items.length;
     if (!scroll || !stride) return;
     const position = scroll.scrollLeft / stride;
     const index = Math.floor(position);
-    const first = records[index];
-    anchor.current = first && scroll.scrollLeft > 1 ? { key: recordKey(first), fraction: position - index } : null;
+    const first = items[index];
+    anchor.current = first && scroll.scrollLeft > 1 ? { key: first.key, fraction: position - index } : null;
   }
 
   useLayoutEffect(() => {
     const saved = anchor.current;
     const scroll = container.current;
-    const stride = (track.current?.clientWidth ?? 0) / records.length;
+    const stride = (track.current?.clientWidth ?? 0) / items.length;
     if (!saved || !scroll || !stride) return;
-    const index = records.findIndex(record => recordKey(record) === saved.key);
+    const index = items.findIndex(item => item.key === saved.key);
     if (index >= 0) scroll.scrollLeft = (index + saved.fraction) * stride;
     else anchor.current = null;
-  }, [records]);
+  }, [items]);
 
   return <div className="memory-track-scroll" ref={container} role="region" aria-label="Timeline horizontal" tabIndex={0}
     onScroll={rememberPosition} onKeyDown={scrollTrack}>
     <div className="memory-track" ref={track} style={style}>
-      <ol className="memory-track-records">{records.map((record, index) => <li key={recordKey(record)} className="memory-track-stop"
+      <ol className="memory-track-records">{items.map((item, index) => <li key={item.key} className="memory-track-stop"
         style={{ '--anchor-height': anchorHeight(index) + '%' } as CSSProperties}>
         <span className="memory-anchor" aria-hidden="true" />
-        <MemoryRecord record={record} onOpen={onOpen} active={record.id === activeId} />
+        {item.content}
       </li>)}</ol>
-      <svg viewBox={`0 0 ${records.length * 100} 100`} preserveAspectRatio="none" className="memory-track-path"
+      <svg viewBox={`0 0 ${items.length * 100} 100`} preserveAspectRatio="none" className="memory-track-path"
         aria-hidden="true" focusable="false">
         <defs>
           <linearGradient id={gradient}>
@@ -93,7 +88,7 @@ export function MemoryTimeline({ records, onOpen, activeId }: {
             <stop offset="1" stopColor="#9487d9" stopOpacity=".22" />
           </linearGradient>
         </defs>
-        <path d={trackPath(records.length)} fill="none" stroke={`url(#${gradient})`} strokeWidth="1.25"
+        <path d={trackPath(items.length)} fill="none" stroke={`url(#${gradient})`} strokeWidth="1.25"
           vectorEffect="non-scaling-stroke" />
       </svg>
     </div>

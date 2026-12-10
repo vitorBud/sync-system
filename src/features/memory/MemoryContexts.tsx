@@ -10,8 +10,9 @@ const level = {
   unassigned: 'Sem contexto identificado',
 };
 
-export function MemoryContexts({ records, complete, activeId, targetId, onOpen }: {
+export function MemoryContexts({ records, complete, activeId, targetId, onOpen, term, inlineDetails }: {
   records: HistoryRecord[]; complete: boolean; activeId?: string; targetId?: string; onOpen: (record: HistoryRecord) => void;
+  term?: string; inlineDetails?: boolean;
 }) {
   const contexts = useMemo(() => activityContexts(records, complete), [records, complete]);
   const target = useRef<HTMLDetailsElement>(null);
@@ -50,7 +51,7 @@ export function MemoryContexts({ records, complete, activeId, targetId, onOpen }
           <ol className="memory-record-list" aria-label="Registros originais">
             {context.entries.map(({ record, suggested }) => <li key={record.kind + ':' + record.id}>
               {suggested && <small className="memory-suggested">Associação temporal sugerida</small>}
-              <MemoryRecord record={record} onOpen={onOpen} active={record.id === activeId} />
+              <MemoryRecord record={record} onOpen={onOpen} active={record.id === activeId} term={term} inlineDetails={inlineDetails} />
             </li>)}
           </ol>
         </div>

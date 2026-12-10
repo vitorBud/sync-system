@@ -35,7 +35,7 @@ export type DeviceIdentity = { id: string; createdAtUtcMs: number };
 export type RecordCounts = { activityEvents: number; usageSessions: number };
 export type Exclusion = { kind: 'app' | 'folder'; value: string };
 export type Retention = { mode: 'limited'; days: number } | { mode: 'unlimited' };
-export type MemoryView = 'contexts' | 'timeline' | 'list' | 'summary';
+export type MemoryView = 'contexts' | 'records' | 'timeline' | 'list' | 'summary';
 
 export type HistoryCursor = {
   id: string;

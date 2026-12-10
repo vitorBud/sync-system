@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon, type IconName } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
@@ -50,20 +50,31 @@ function category(record: HistoryRecord) {
     ? categoryStyles[record.category] : { label: labelFromIdentifier(record.category), icon: 'memory' as const };
 }
 
+export function recordCategoryLabel(record: HistoryRecord) {
+  return category(record).label ?? 'Outras atividades';
+}
+
 function device(record: HistoryRecord) {
   return record.localDevice ? 'Este dispositivo' : 'Outro dispositivo';
 }
 
-export function MemoryRecord({ record, onOpen, active }: {
-  record: HistoryRecord; onOpen: (record: HistoryRecord) => void; active?: boolean;
+function Highlight({ title, term }: { title: string; term?: string }) {
+  const start = term ? title.toLocaleLowerCase().indexOf(term.toLocaleLowerCase()) : -1;
+  if (start < 0 || !term) return title;
+  return <>{title.slice(0, start)}<mark>{title.slice(start, start + term.length)}</mark>{title.slice(start + term.length)}</>;
+}
+
+export function MemoryRecord({ record, onOpen, active, term, showDate, inlineDetails }: {
+  record: HistoryRecord; onOpen: (record: HistoryRecord) => void; active?: boolean; term?: string; showDate?: boolean; inlineDetails?: boolean;
 }) {
   const duration = record.endedAtUtcMs === null ? null : formatDuration(record.startedAtUtcMs, record.endedAtUtcMs);
-  return <button type="button" className="memory-record glass-surface" aria-haspopup="dialog" onClick={() => onOpen(record)}>
+  return <button type="button" className="memory-record glass-surface" aria-haspopup={inlineDetails ? undefined : 'dialog'} onClick={() => onOpen(record)}>
     <span className="memory-record-icon"><Icon name={category(record).icon} /></span>
     <span className="memory-record-copy">
-      <strong>{record.title || activityLabel(record)}</strong>
+      <strong><Highlight title={record.title || activityLabel(record)} term={term} /></strong>
       {record.title && <small>{activityLabel(record)}</small>}
-      <small><time dateTime={new Date(record.startedAtUtcMs).toISOString()}>{formatTime(record.startedAtUtcMs)}</time>
+      <small><time dateTime={new Date(record.startedAtUtcMs).toISOString()}>{showDate
+        ? formatDateTime(record.startedAtUtcMs) : formatTime(record.startedAtUtcMs)}</time>
         {record.endedAtUtcMs !== null ? ' – ' + formatTime(record.endedAtUtcMs) : ''}
         {duration ? ' · ' + duration : ''}</small>
       <small className="memory-record-device" data-active={active || undefined}>{active ? 'Em utilização' : device(record)}</small>
@@ -71,7 +82,18 @@ export function MemoryRecord({ record, onOpen, active }: {
   </button>;
 }
 
-export function MemoryDetails({ record, onClose, active }: { record: HistoryRecord; onClose: () => void; active?: boolean }) {
+export function MemoryDetails({ record, onClose, active, onMap }: {
+  record: HistoryRecord; onClose: () => void; active?: boolean; onMap?: (record: HistoryRecord) => void;
+}) {
+  return <Dialog title={record.title || activityLabel(record)} onCancel={onClose}>
+    {close => <MemoryRecordInfo record={record} active={active} actions={<>
+      {onMap && <button type="button" className="ui-button" onClick={() => close(() => onMap(record))}>Ver no mapa</button>}
+      <DialogDismiss className="ui-button">Fechar</DialogDismiss>
+    </>} />}
+  </Dialog>;
+}
+
+export function MemoryRecordInfo({ record, active, actions }: { record: HistoryRecord; active?: boolean; actions?: ReactNode }) {
   const files = record.source === 'filesystem';
   const [location, setLocation] = useState<FileLocation | null>();
   const [reveal, setReveal] = useState<{ busy: boolean; error?: string }>({ busy: false });
@@ -84,7 +106,7 @@ export function MemoryDetails({ record, onClose, active }: { record: HistoryReco
     return () => { mounted = false; };
   }, [record.id, files]);
   const extension = files && record.title?.match(/[^.]+\.([^.]+)$/)?.[1];
-  return <Dialog title={record.title || activityLabel(record)} onCancel={onClose}>
+  return <>
     <dl className="memory-details">
       {record.title && <div><dt>Atividade</dt><dd>{activityLabel(record)}</dd></div>}
       {category(record).label && <div><dt>Categoria</dt><dd>{category(record).label}</dd></div>}
@@ -117,7 +139,7 @@ export function MemoryDetails({ record, onClose, active }: { record: HistoryReco
           setReveal({ busy: false, error: memoryErrorMessage(error, 'Não foi possível revelar o arquivo.') });
         }
       }}>{reveal.busy ? 'Abrindo…' : 'Mostrar no explorador'}</button>}
-      <DialogDismiss className="ui-button">Fechar</DialogDismiss>
+      {actions}
     </div>
-  </Dialog>;
+  </>;
 }

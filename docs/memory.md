@@ -113,6 +113,25 @@ O SyncMind usa WebGL e uma malha procedural com duas superfícies corticais, cer
 
 O refinamento foi conferido no Chromium do Windows com IPC simulado em 760×540, 980×660, 1160×760, 1440×900 e 1920×1080. O teste cobriu busca, abertura de categorias pelo teclado, privacidade, ações de retomada, Timeline, Lista, cadastro, estado sem registros, preservação de foco durante atualização do histórico, animação com janela oculta, modos Econômico e Reduzido e recuperação do WebGL. TypeScript, bundle e os 25 testes do frontend passaram. A aprovação visual e a medição de desempenho no WebView2 do Windows e no WKWebView do macOS ainda estão pendentes.
 
+## M2 · Mapa da memória
+
+- **Visão Geral** abre o mapa pelo SyncMind ou pelo atalho. O dock global mantém a navegação do aplicativo. A busca da Memória pode receber foco com **Ctrl+K** ou **Cmd+K** quando o módulo está aberto.
+- **Mapa** usa SVG para filamentos e botões HTML para os nós. A exploração começa pelas categorias, abre em ramos de até quatro nós por página e oferece uma lista com o mesmo conteúdo. O painel contextual reutiliza localizações e ações autorizadas. As conexões distinguem categoria, evidência direta, sugestão temporal e registro original.
+- **Fontes do mapa** incluem projetos autorizados, consultas de histórico dos últimos 30 dias, leitura Git sob demanda, identidade da instalação, cadastros em Dispositivos e catálogo da Biblioteca. As ramificações de histórico usam a primeira página de cada consulta. A busca completa e as páginas adicionais continuam em **Explorar**. Cadastros de dispositivos representam configuração e identidade, com presença remota indisponível nesta etapa.
+- **Timeline** oferece Momentos e Atividades em linha horizontal ou lista. Os Momentos usam os agrupamentos existentes. **Explorar** apresenta resultados por categoria, contexto e abertura do registro no mapa. **Insights** compara períodos usando os resumos existentes. A busca, a Timeline e os Insights guardam seus próprios filtros. **Fontes e privacidade** organiza o consentimento e as pastas por fonte, com pausa, retenção, exclusões e histórico no mesmo painel.
+
+Validação no Chromium do Windows com IPC simulado em 760×540, 980×660, 1160×760, 1440×900 e 1920×1080. Foram exercitados os seis ramos, seleção e retorno, lista, busca, detalhes, ações por identificador, comparação de períodos, scroll após atualização, teclado, modos Econômico e Reduzido, pausa da janela, estado sem registros, cadastro e consentimento. O bundle, o TypeScript e 27 testes de lógica passaram. Maximização nativa, WebView2 e WKWebView ainda precisam de teste. A aprovação visual depende da avaliação do usuário.
+
+O ponto de retomada para M3 é validar a experiência nos WebViews instalados e tratar a política de atualização das consultas com os eventos dos coletores reais. O mapa pode passar a consumir relações nativas mais abrangentes quando estiverem disponíveis.
+
+## Experiência espacial unificada
+
+A navegação do módulo ficou em **Visão Geral**, **Timeline** e **Insights**. Na Visão Geral, o mesmo SyncMind 3D dá origem aos filamentos e se desloca conforme a categoria escolhida. **Visualizar lista** oferece os mesmos ramos em uma lista. **Ver registros** e **Ctrl+K** ou **Cmd+K** dão acesso às consultas existentes, com filtros, período e contexto na tela principal.
+
+Projetos, arquivos e atividades recentes abrem no mesmo painel contextual usado pelos ramos. Ao abrir um resultado, o mapa procura o registro pelo tipo e pelo identificador. Caso ele esteja fora do recorte carregado, o painel exibe o registro dentro da categoria correspondente. Fechar o detalhe volta ao ramo anterior e devolve o foco ao controle de origem quando ele permanece visível. Novos eventos entram no mapa ao voltar à composição inicial. Revisões explícitas de projetos ou do histórico ainda invalidam a consulta. Os contratos IPC seguem a M2.
+
+TypeScript, build Vite e 28 testes passaram. A verificação no Chromium do Windows com IPC simulado cobriu cinco dimensões entre 760×540 e 1920×1080, foco, busca, retomada, estado sem registros, atualização durante exploração, Timeline, Insights e pausa do Canvas. A conferência visual no WebView2 e no WKWebView segue pendente.
+
 ## Validação local
 
 A partir da raiz do projeto, execute os comandos abaixo no macOS Apple Silicon e no Windows x64.

@@ -3,6 +3,7 @@ import test from 'node:test';
 import { navigation } from '../../components/layout/navigation.ts';
 import { createMemoryApi, memoryErrorMessage } from './api.ts';
 import { activityContexts, contextCounts } from './contexts.ts';
+import { applicationNodes, categoryForRecord, contextNode, findRecordPath, groupNode, recordNode } from './neuralMapModel.ts';
 import { formatDuration, historyForDay, localDay } from './time.ts';
 import type { HistoryCursor, HistoryRecord } from './types.ts';
 
@@ -143,4 +144,36 @@ test('ações de continuidade enviam apenas identificadores e a ação permitida
     ['memory_open_project', { projectId: 'test-project', action: 'openEditor' }],
     ['memory_reveal_file', { recordId: 'test-file' }],
   ]);
+});
+
+test('o mapa preserva a distinção entre vínculo direto e associação sugerida', () => {
+  const file = observation('file', 10, { projectId: 'sync', projectName: 'SYNC' });
+  const session = observation('app', 12, { kind: 'session', category: 'app', title: 'Codex' });
+  const [context] = activityContexts([file, session]);
+  const node = contextNode(context);
+  assert.equal(node.relation, 'confirmed');
+  assert.equal(node.kind, 'context');
+  if (node.kind === 'context') assert.deepEqual(node.children.map(child => child.relation), ['confirmed', 'suggested']);
+  assert.equal(categoryForRecord(file), 'files');
+  assert.equal(categoryForRecord(session), 'apps');
+});
+
+test('sessões de aplicativos homônimos em instalações diferentes ficam em ramos distintos', () => {
+  const session = { kind: 'session', category: 'app', title: 'Codex' } as const;
+  const nodes = applicationNodes([
+    observation('first', 10, session),
+    observation('second', 11, { ...session, deviceId: 'another', localDevice: false }),
+    observation('third', 12, { ...session, kind: 'event' }),
+  ]);
+  assert.deepEqual(nodes.map(node => node.kind === 'app' && node.records.length), [1, 1]);
+  assert.notEqual(nodes[0].id, nodes[1].id);
+});
+
+test('um resultado entra no ramo que contém seu registro original', () => {
+  const event = observation('shared', 10);
+  const session = observation('shared', 11, { kind: 'session', category: 'app' });
+  const branches = [groupNode('files', 'Arquivos', 'file', [recordNode(event)], '')];
+  assert.deepEqual(findRecordPath(branches, event), ['files', 'event:shared']);
+  assert.equal(findRecordPath(branches, session), undefined);
+  assert.equal(findRecordPath(branches, observation('older', 2)), undefined);
 });

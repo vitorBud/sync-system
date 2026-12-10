@@ -2,35 +2,33 @@ import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState, type F
 import { Icon, type IconName } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryHistory } from './MemoryHistory';
+import { MemoryInsights } from './MemoryInsights';
 import { MemoryProjects } from './MemoryProjects';
 import { MemoryRecovery } from './MemoryRecovery';
 import { MemoryTimeNavigator } from './MemoryTimeNavigator';
-import { SyncMind } from './SyncMind';
-import { formatDuration, historyForDay, localDay } from './time';
-import type { HistoryRecord, MemoryFilter, MemoryStatus, MemorySummary, Project } from './types';
+import { NeuralMap, type MapTarget } from './NeuralMap';
+import type { MapCategory } from './neuralMapModel';
+import { localDay } from './time';
+import type { HistoryRecord, MemoryFilter, MemoryStatus, Project } from './types';
 
-type View = 'overview' | 'timeline' | 'explore' | 'insights';
-const views: { id: View; label: string }[] = [
-  { id: 'overview', label: 'Visão Geral' },
-  { id: 'timeline', label: 'Timeline' },
-  { id: 'explore', label: 'Explorar' },
-  { id: 'insights', label: 'Insights' },
-];
+const views = [
+  { id: 'overview', label: 'Visão Geral', icon: 'memory' },
+  { id: 'timeline', label: 'Timeline', icon: 'timeline' },
+  { id: 'insights', label: 'Insights', icon: 'list' },
+] as const satisfies readonly { id: string; label: string; icon: IconName }[];
+type View = typeof views[number]['id'];
+type QueryView = 'timeline' | 'explore' | 'insights';
+type Query = { day: Date; days: number; filter: MemoryFilter };
 
-const memoryCategories = [
-  { id: 'files', label: 'Arquivos', icon: 'file', requiresHistory: true },
-  { id: 'projects', label: 'Projetos', icon: 'branch', requiresHistory: true },
-  { id: 'apps', label: 'Aplicativos', icon: 'devices', requiresHistory: true },
-  { id: 'activity', label: 'Atividades', icon: 'timeline', requiresHistory: true },
-  { id: 'devices', label: 'Dispositivos', icon: 'map', requiresHistory: false },
-  { id: 'games', label: 'Jogos', icon: 'games', requiresHistory: false },
-] as const satisfies readonly { id: string; label: string; icon: IconName; requiresHistory: boolean }[];
-
-type MemoryCategory = typeof memoryCategories[number]['id'];
-
+function emptyQuery(days: number): Query {
+  return { day: localDay(), days, filter: { term: '', category: null, projectId: null } };
+}
 function savedChronology() {
   try { return localStorage.getItem('sync.memory.view') === 'list' ? 'list' : 'timeline'; }
   catch { return 'timeline'; }
+}
+function queryKey(query: Query) {
+  return JSON.stringify([query.day.getTime(), query.days, query.filter]);
 }
 
 export function MemoryExplorer({ status, liveRevision, revision, onEnable, onChange, onNavigate, unavailable, onRetry }: {
@@ -39,283 +37,317 @@ export function MemoryExplorer({ status, liveRevision, revision, onEnable, onCha
   unavailable?: string; onRetry?: () => void;
 }) {
   const [view, setView] = useState<View>('overview');
-  const [details, setDetails] = useState<'timeline' | 'list'>(savedChronology);
-  const [day, setDay] = useState(localDay);
-  const [days, setDays] = useState(1);
+  const [mapTarget, setMapTarget] = useState<MapTarget>();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchRequest, setSearchRequest] = useState(0);
+  const [chronology, setChronology] = useState<'timeline' | 'list'>(savedChronology);
+  const [momentView, setMomentView] = useState(true);
+  const [results, setResults] = useState<'records' | 'contexts'>('records');
+  const [queries, setQueries] = useState<Record<QueryView, Query>>(() => ({
+    timeline: emptyQuery(1), explore: emptyQuery(30), insights: emptyQuery(30),
+  }));
   const [text, setText] = useState('');
-  const [term, setTerm] = useState('');
-  const [category, setCategory] = useState<MemoryFilter['category']>(null);
-  const [projectId, setProjectId] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectsError, setProjectsError] = useState('');
   const [projectRetry, setProjectRetry] = useState(0);
   const [manager, setManager] = useState<{ git?: Project }>();
   const [targetId, setTargetId] = useState<string>();
-  const anchor = useRef<HTMLElement>(null);
-  const categoryPicker = useRef<HTMLDetailsElement>(null);
+  const nav = useRef<HTMLElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const resultPanel = useRef<HTMLElement>(null);
+  const focusResults = useRef(false);
   const scroll = useRef<Partial<Record<View, number>>>({});
   const ready = Boolean(status);
-  const filter = useMemo(() => ({ term, category, projectId }), [term, category, projectId]);
-  const recentFilter = useMemo(() => ({ ...filter, newestFirst: true }), [filter]);
-  const queryKey = JSON.stringify([day.getTime(), days, term, category, projectId]);
-  const activeId = status?.activeApplication?.id;
+  const historyRevision = revision + liveRevision;
+  const exploreFilter = useMemo(() => ({ ...queries.explore.filter, newestFirst: true }), [queries.explore.filter]);
 
   useLayoutEffect(() => {
-    const viewport = anchor.current?.closest('.app-content');
+    const viewport = nav.current?.closest('.app-content');
     if (viewport) viewport.scrollTop = scroll.current[view] ?? 0;
   }, [view]);
 
-  function go(next: View, reset = false, focusNavigation = false) {
-    if (focusNavigation) anchor.current?.querySelector<HTMLButtonElement>(`[data-memory-view="${next}"]`)?.focus({ preventScroll: true });
-    if (next === view) {
-      if (reset && anchor.current) anchor.current.closest('.app-content')?.scrollTo(0, 0);
-      return;
+  useEffect(() => {
+    if (!focusResults.current || view !== 'overview' || !searchOpen) return;
+    const frame = requestAnimationFrame(() => {
+      const panel = resultPanel.current;
+      if (!panel?.getClientRects().length) return;
+      focusResults.current = false;
+      panel.focus({ preventScroll: true });
+      panel.scrollIntoView({ block: 'nearest' });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [searchRequest, searchOpen, view]);
+
+  useEffect(() => {
+    function focusSearch(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || !(event.metaKey || event.ctrlKey) || event.altKey ||
+        event.key.toLowerCase() !== 'k' || search.current?.disabled || document.querySelector('dialog[open]')) return;
+      event.preventDefault();
+      search.current?.focus();
+      search.current?.select();
     }
-    scroll.current[view] = anchor.current?.closest('.app-content')?.scrollTop ?? 0;
+    window.addEventListener('keydown', focusSearch);
+    return () => window.removeEventListener('keydown', focusSearch);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    let current = true;
+    void memoryApi.projects().then(result => {
+      if (!current) return;
+      setProjects(result);
+      setProjectsError('');
+      setQueries(previous => {
+        let next = previous;
+        for (const key of ['timeline', 'explore', 'insights'] as const) {
+          const query = previous[key];
+          if (query.filter.projectId && !result.some(project => project.id === query.filter.projectId)) {
+            next = { ...next, [key]: { ...query, filter: { ...query.filter, projectId: null } } };
+          }
+        }
+        return next;
+      });
+    }).catch(error => {
+      if (current) setProjectsError(memoryErrorMessage(error, 'Não foi possível consultar os projetos.'));
+    });
+    return () => { current = false; };
+  }, [ready, historyRevision, projectRetry]);
+
+  function go(next: View, reset = false, focus = false) {
+    if (focus) nav.current?.querySelector<HTMLButtonElement>(`[data-memory-view="${next}"]`)?.focus({ preventScroll: true });
+    const viewport = nav.current?.closest('.app-content');
+    if (next === view) { if (reset) viewport?.scrollTo(0, 0); return; }
+    scroll.current[view] = viewport?.scrollTop ?? 0;
     if (reset) scroll.current[next] = 0;
     setView(next);
   }
 
-  useEffect(() => {
-    if (!ready) return;
-    let active = true;
-    void memoryApi.projects().then(result => {
-      if (!active) return;
-      setProjects(result);
-      setProjectsError('');
-      setProjectId(current => current && result.some(project => project.id === current) ? current : null);
-    }).catch(error => {
-      if (active) setProjectsError(memoryErrorMessage(error, 'Não foi possível consultar os projetos.'));
-    });
-    return () => { active = false; };
-  }, [ready, revision, liveRevision, projectRetry]);
+  function updateQuery(view: QueryView, update: (query: Query) => Query) {
+    setQueries(previous => ({ ...previous, [view]: update(previous[view]) }));
+    if (view === 'explore') setTargetId(undefined);
+  }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    setTargetId(undefined);
-    setTerm(text.trim());
-    if (view === 'overview') {
-      setDays(30);
-      setDay(localDay());
-      setCategory(null);
-      setProjectId(null);
-    }
-    go('explore', true);
+    if (!ready) return;
+    updateQuery('explore', previous => {
+      const query = view === 'overview' && searchOpen ? previous : emptyQuery(30);
+      return { ...query, filter: { ...query.filter, term: text.trim() } };
+    });
+    setResults('records');
+    openResults();
+  }
+
+  function openResults() {
+    focusResults.current = true;
+    setSearchOpen(true);
+    setSearchRequest(value => value + 1);
+    go('overview', view !== 'overview');
+  }
+
+  function closeResults() {
+    focusResults.current = false;
+    setSearchOpen(false);
+    search.current?.focus();
   }
 
   function showRecord(record: HistoryRecord) {
-    setDay(localDay(new Date(record.startedAtUtcMs)));
-    setDays(1);
+    updateQuery('explore', () => ({ ...emptyQuery(1), day: localDay(new Date(record.startedAtUtcMs)) }));
     setText('');
-    setTerm('');
-    setCategory(null);
-    setProjectId(null);
     setTargetId(record.id);
-    go('explore', true, true);
+    setResults('contexts');
+    openResults();
   }
 
   function showProject(project: Project, kind?: 'file' | 'git') {
-    if (project.lastActivityAtUtcMs) setDay(localDay(new Date(project.lastActivityAtUtcMs)));
-    setDays(30);
+    const query = emptyQuery(30);
+    if (project.lastActivityAtUtcMs) query.day = localDay(new Date(project.lastActivityAtUtcMs));
+    updateQuery('explore', () => ({ ...query, filter: { ...query.filter, category: kind ?? null, projectId: project.id } }));
     setText('');
-    setTerm('');
-    setCategory(kind ?? null);
-    setProjectId(project.id);
-    setTargetId(undefined);
-    go('explore', true, true);
+    setResults('contexts');
+    openResults();
   }
 
-  function closeCategories() {
-    const picker = categoryPicker.current;
-    if (!picker?.open) return;
-    picker.querySelector('summary')?.focus({ preventScroll: true });
-    picker.open = false;
-  }
-
-  function openCategory(item: MemoryCategory) {
-    closeCategories();
-    if (item === 'devices' || item === 'games') { onNavigate(item); return; }
-    if (!ready) return;
-    if (item === 'projects') { setManager({}); return; }
+  function exploreCategory(item: MapCategory, preset?: MemoryFilter['category']) {
+    updateQuery('explore', () => {
+      const query = emptyQuery(30);
+      return { ...query, filter: { ...query.filter, category: preset ?? (item === 'files' ? 'file' : item === 'apps' ? 'app' : null) } };
+    });
     setText('');
-    setTerm('');
-    setTargetId(undefined);
-    setProjectId(null);
-    setCategory(item === 'files' ? 'file' : item === 'apps' ? 'app' : null);
-    setDay(localDay());
-    setDays(item === 'activity' ? 1 : 30);
-    go(item === 'activity' ? 'timeline' : 'explore', true, true);
+    setResults(item === 'activity' ? 'contexts' : 'records');
+    openResults();
   }
 
-  function selectChronology(mode: 'timeline' | 'list') {
-    setDetails(mode);
-    try { localStorage.setItem('sync.memory.view', mode); } catch { /* Keep the choice for the session. */ }
+  function showOnMap(record: HistoryRecord) {
+    setMapTarget({ record, origin: document.activeElement instanceof HTMLElement ? document.activeElement : undefined });
+    go('overview', view !== 'overview');
   }
 
+  function showProjectOnMap(project: Project) {
+    setMapTarget({ project, origin: document.activeElement instanceof HTMLElement ? document.activeElement : undefined });
+  }
+
+  function selectChronology(value: 'timeline' | 'list') {
+    setChronology(value);
+    try { localStorage.setItem('sync.memory.view', value); } catch { /* Keep the current session selection. */ }
+  }
+
+  function queryControls(key: QueryView) {
+    const currentQuery = queries[key];
+    return <div className="memory-query-controls">
+      <div className="memory-query">
+        <label>Categoria
+          <select value={currentQuery.filter.category ?? ''} onChange={event => {
+            const category = (event.target.value || null) as MemoryFilter['category'];
+            updateQuery(key, query => ({ ...query, filter: { ...query.filter, category } }));
+          }}>
+            <option value="">Todas</option><option value="app">Aplicativos</option><option value="file">Arquivos</option>
+            <option value="download">Downloads</option><option value="git">Git</option>
+          </select>
+        </label>
+        <label>Projeto
+          <select value={currentQuery.filter.projectId ?? ''} onChange={event => {
+            const projectId = event.target.value || null;
+            updateQuery(key, query => ({ ...query, filter: { ...query.filter, projectId } }));
+          }}>
+            <option value="">Todos</option>
+            {projects.map(project => <option value={project.id} key={project.id}>{project.name}</option>)}
+          </select>
+        </label>
+        <label>Período
+          <select value={currentQuery.days} onChange={event => {
+            const days = Number(event.target.value);
+            updateQuery(key, query => ({ ...query, days }));
+          }}>
+            <option value={1}>Dia selecionado</option><option value={30}>30 dias até a data</option>
+          </select>
+        </label>
+        {key === 'explore' && currentQuery.filter.term && <button className="ui-button memory-quiet-action" type="button"
+          onClick={() => { setText(''); updateQuery('explore', query => ({ ...query, filter: { ...query.filter, term: '' } })); search.current?.focus(); }}>
+          <Icon name="close" /> Limpar busca
+        </button>}
+      </div>
+      <MemoryTimeNavigator day={currentQuery.day} onChange={day => updateQuery(key, query => ({ ...query, day }))} />
+    </div>;
+  }
+
+  const activeId = status?.activeApplication?.id;
+  const projectsFeedback = projectsError && <div className="memory-action-row">
+    <p role="alert" className="control-feedback">{projectsError}</p>
+    <button type="button" className="ui-button" onClick={() => setProjectRetry(value => value + 1)}>Tentar novamente</button>
+  </div>;
+  const searchPanel = status && <section className="memory-search-panel glass-surface" ref={resultPanel} tabIndex={-1}
+    aria-labelledby="memory-search-results" onKeyDown={event => {
+      if (event.key === 'Escape') { event.preventDefault(); closeResults(); }
+    }}>
+    <header>
+      <h2 id="memory-search-results">{queries.explore.filter.term ? 'Resultados da busca' : 'Histórico local'}</h2>
+      <button type="button" className="icon-button" aria-label="Fechar resultados" title="Fechar resultados" onClick={closeResults}>
+        <Icon name="close" />
+      </button>
+    </header>
+    <div className="memory-search-actions">
+      <div className="segmented-control glass-surface memory-switch" data-view={results === 'contexts' ? 'list' : 'records'}
+        role="group" aria-label="Agrupamento dos resultados">
+        <button type="button" aria-pressed={results === 'records'} onClick={() => setResults('records')}>Registros</button>
+        <button type="button" aria-pressed={results === 'contexts'} onClick={() => setResults('contexts')}>Contextos</button>
+      </div>
+      <button type="button" className="ui-button memory-quiet-action" onClick={() => setManager({})}>Gerenciar projetos</button>
+    </div>
+    <details className="memory-search-filters">
+      <summary className="memory-quiet-action">Filtros e período <Icon name="chevron" /></summary>
+      {queryControls('explore')}
+      {projectsFeedback}
+    </details>
+    <MemoryHistory key={queryKey(queries.explore)} {...queries.explore} filter={exploreFilter} view={results}
+      collectionAvailable={status.collectionAvailable} liveRevision={historyRevision} activeId={activeId}
+      targetId={targetId} onEnable={onEnable} onRecord={showOnMap} />
+  </section>;
   return <>
-    <nav className="memory-neural-nav" aria-label="Navegação da Memória" ref={anchor}>
-      <div className="segmented-control neural-tabs" data-view={view}
-        onKeyDown={event => {
-          const focused = (event.target as HTMLElement).closest('button')?.dataset.memoryView;
-          const current = views.findIndex(item => item.id === (focused ?? view));
-          const last = views.length - 1;
-          const offsets = { ArrowLeft: (current + last) % views.length, ArrowRight: (current + 1) % views.length, Home: 0, End: last };
-          const index = offsets[event.key as keyof typeof offsets];
-          if (index === undefined) return;
-          event.preventDefault();
-          go(views[index].id);
-          event.currentTarget.querySelectorAll('button')[index]?.focus({ preventScroll: true });
-        }}>
-        {views.map(tab => <button key={tab.id} type="button" data-memory-view={tab.id}
-          aria-pressed={view === tab.id} onClick={() => go(tab.id)}>
-          {tab.label}
-        </button>)}
+    <nav className="memory-neural-nav" aria-label="Navegação da Memória" ref={nav}>
+      <div className="segmented-control neural-tabs" data-view={view} onKeyDown={event => {
+        const index = views.findIndex(item => item.id === (event.target as HTMLElement).closest('button')?.dataset.memoryView);
+        if (index < 0) return;
+        const last = views.length - 1;
+        const targets = { ArrowLeft: (index + last) % views.length, ArrowRight: (index + 1) % views.length, Home: 0, End: last };
+        const target = targets[event.key as keyof typeof targets];
+        if (target === undefined) return;
+        event.preventDefault();
+        go(views[target].id, false, true);
+      }}>
+        {views.map(tab => <button key={tab.id} type="button" data-memory-view={tab.id} aria-pressed={view === tab.id}
+          onClick={() => go(tab.id)}><Icon name={tab.icon} />{tab.label}</button>)}
       </div>
     </nav>
     <div className="memory-neural-stage" data-view={view}>
-      <Activity mode={view === 'overview' ? 'visible' : 'hidden'}>
-        <SyncMind />
-      </Activity>
       <div className="memory-neural-copy">
-        {view === 'overview' && <div className="memory-neural-heading">
-          <h2>Seu universo digital</h2>
-        </div>}
-        <form className="memory-spotlight glass-surface" onSubmit={submit} aria-label="Pesquisa no Memory">
+        <form className="memory-spotlight glass-surface" onSubmit={submit} aria-label="Pesquisa na Memória" role="search">
           <Icon name="search" />
-          <input type="search" value={text} maxLength={120} placeholder="O que você está procurando?"
-            aria-label="O que você está procurando?" aria-describedby="memory-search-scope" disabled={!ready}
-            onChange={event => { setText(event.target.value); if (!event.target.value) setTerm(''); }} />
-          <button type="submit" className="ui-button" aria-label="Pesquisar" disabled={!ready}>
-            <span aria-hidden="true">↵</span>
-          </button>
+          <input ref={search} type="search" value={text} maxLength={120} placeholder="Buscar na memória"
+            aria-label="Buscar na memória" aria-describedby="memory-search-scope" aria-keyshortcuts="Control+k Meta+k"
+            disabled={!ready} onChange={event => {
+              const next = event.target.value;
+              setText(next);
+              if (view === 'overview' && searchOpen && !next && queries.explore.filter.term) {
+                updateQuery('explore', previous => ({ ...previous, filter: { ...previous.filter, term: '' } }));
+              }
+            }} />
+          <button type="submit" className="ui-button" aria-label="Pesquisar" disabled={!ready}><span aria-hidden="true">↵</span></button>
         </form>
         <p className="memory-search-scope" id="memory-search-scope">
-          {ready ? (view === 'overview' ? 'Arquivos, projetos e atividades dos últimos 30 dias'
-            : (days === 30 ? 'Histórico local · 30 dias até a data escolhida' : 'Histórico local · dia selecionado'))
-            : 'Pesquisa disponível com o banco local'}
+          {ready ? view === 'overview' && searchOpen ? 'Busca nas fontes locais autorizadas e no período selecionado.'
+            : 'Busca nas fontes locais autorizadas dos últimos 30 dias.' : 'Pesquisa disponível com o banco local.'}
         </p>
       </div>
-      {view === 'overview' && <details className="memory-category-picker" ref={categoryPicker}
-        onKeyDown={event => {
-          if (event.key === 'Escape' && event.currentTarget.open) {
-            event.preventDefault();
-            closeCategories();
-          }
-        }}
-        onToggle={event => {
-          if (event.currentTarget.open) event.currentTarget.scrollIntoView({ block: 'nearest' });
-        }}>
-        <summary className="memory-quiet-action">Explorar por categoria <Icon name="chevron" /></summary>
-        <div className="memory-category-options" role="group" aria-label="Categorias da Memória">
-          {memoryCategories.map(item => <button key={item.id} type="button" className="ui-button memory-quiet-action"
-            disabled={item.requiresHistory && !ready} onClick={() => openCategory(item.id)}>
-            <Icon name={item.icon} />{item.label}
-          </button>)}
-        </div>
-      </details>}
-      {view === 'explore' && ready && <button type="button" className="ui-button glass-surface" onClick={() => setManager({})}>Gerenciar projetos</button>}
-      {view === 'timeline' && <div className="segmented-control glass-surface memory-switch"
-        data-view={details} role="group" aria-label="Formato cronológico">
-        <button type="button" aria-pressed={details === 'timeline'} onClick={() => selectChronology('timeline')}>Linha do tempo</button>
-        <button type="button" aria-pressed={details === 'list'} onClick={() => selectChronology('list')}>Lista</button>
-      </div>}
+      {view === 'overview' && ready && <button type="button" className="ui-button memory-quiet-action memory-history-shortcut"
+        onClick={openResults}><Icon name="list" /> Ver registros</button>}
     </div>
     {unavailable && <div className="memory-neural-notice" role="status">
       <p>{unavailable}</p>
       {onRetry && <button type="button" className="ui-button" onClick={onRetry}>Tentar novamente</button>}
     </div>}
-    {ready && view !== 'overview' && <div className="memory-query glass-surface">
-      <label>Categoria
-        <select value={category ?? ''} onChange={event => { setTargetId(undefined); setCategory((event.target.value || null) as MemoryFilter['category']); }}>
-          <option value="">Todas</option>
-          <option value="app">Aplicativos</option>
-          <option value="file">Arquivos</option>
-          <option value="download">Downloads</option>
-          <option value="git">Git</option>
-        </select>
-      </label>
-      <label>Projeto
-        <select value={projectId ?? ''} onChange={event => { setTargetId(undefined); setProjectId(event.target.value || null); }}>
-          <option value="">Todos</option>
-          {projects.map(project => <option value={project.id} key={project.id}>{project.name}</option>)}
-        </select>
-      </label>
-      <label>Período
-        <select value={days} onChange={event => { setTargetId(undefined); setDays(Number(event.target.value)); }}>
-          <option value={1}>Dia selecionado</option>
-          <option value={30}>30 dias até a data</option>
-        </select>
-      </label>
-    </div>}
-    {projectsError && <div className="memory-action-row">
-      <p className="control-feedback" role="alert">{projectsError}</p>
-      <button type="button" className="ui-button" onClick={() => setProjectRetry(value => value + 1)}>Tentar novamente</button>
-    </div>}
-    {status && <>
-      <Activity mode={view === 'overview' ? 'visible' : 'hidden'}>
+    <Activity mode={view === 'overview' ? 'visible' : 'hidden'}>
+      <NeuralMap available={ready} revision={historyRevision} sourceRevision={revision} target={mapTarget}
+        searchRequest={searchRequest} searchOpen={ready && searchOpen} searchPanel={searchPanel}
+        onRecord={showRecord} onProject={showProject} activeId={activeId} onNavigate={onNavigate}
+        onManage={() => setManager({})} onGit={git => setManager({ git })} onExplore={exploreCategory} />
+      {status && <>
         {onEnable && <button type="button" className="ui-button memory-mind-open" onClick={onEnable}>Ativar memória</button>}
-        <MemoryRecovery revision={liveRevision + revision} onTimeline={() => go('timeline', true, true)}
-          onContext={showRecord} onProject={showProject} onGit={git => setManager({ git })} />
-      </Activity>
+        <MemoryRecovery revision={historyRevision} onTimeline={() => go('timeline', false, true)}
+          onContext={showOnMap} onProject={showProjectOnMap} />
+      </>}
+    </Activity>
+    {ready && view !== 'overview' && <section className="memory-query-section">
+      <header className="memory-section-heading">
+        <div>
+          <h2>{view === 'timeline' ? 'Momentos digitais' : 'Resumo da memória'}</h2>
+          <p>{view === 'timeline' ? 'Percorra o histórico na ordem em que aconteceu.' : 'Atividades registradas no período escolhido.'}</p>
+        </div>
+        {view === 'timeline' && <div className="memory-view-controls">
+          <div className="segmented-control glass-surface memory-switch" data-view={momentView ? 'moments' : 'list'}
+            role="group" aria-label="Conteúdo da Timeline">
+            <button type="button" aria-pressed={momentView} onClick={() => setMomentView(true)}>Momentos</button>
+            <button type="button" aria-pressed={!momentView} onClick={() => setMomentView(false)}>Atividades</button>
+          </div>
+          <div className="segmented-control glass-surface memory-switch" data-view={chronology} role="group" aria-label="Formato cronológico">
+            <button type="button" aria-pressed={chronology === 'timeline'} onClick={() => selectChronology('timeline')}>Linha do tempo</button>
+            <button type="button" aria-pressed={chronology === 'list'} onClick={() => selectChronology('list')}>Lista</button>
+          </div>
+        </div>}
+      </header>
+      {queryControls(view)}
+      {projectsFeedback}
+    </section>}
+    {status && <>
       <Activity mode={view === 'timeline' ? 'visible' : 'hidden'}>
-        <MemoryHistory key={queryKey} day={day} days={days} filter={filter} view={details}
-          collectionAvailable={status.collectionAvailable} liveRevision={liveRevision + revision} activeId={activeId} onEnable={onEnable} />
-      </Activity>
-      <Activity mode={view === 'explore' ? 'visible' : 'hidden'}>
-        <MemoryHistory key={queryKey} day={day} days={days} filter={recentFilter} view="contexts"
-          collectionAvailable={status.collectionAvailable} liveRevision={liveRevision + revision}
-          activeId={activeId} targetId={targetId} onEnable={onEnable} />
+        <MemoryHistory key={queryKey(queries.timeline)} {...queries.timeline} view={chronology} moments={momentView}
+          collectionAvailable={status.collectionAvailable} liveRevision={historyRevision} activeId={activeId} onEnable={onEnable} onMap={showOnMap} />
       </Activity>
       <Activity mode={view === 'insights' ? 'visible' : 'hidden'}>
-        <Summary key={queryKey} day={day} days={days} filter={filter} revision={liveRevision + revision} />
+        <MemoryInsights key={queryKey(queries.insights)} {...queries.insights} revision={historyRevision} />
       </Activity>
-      {view !== 'overview' && <MemoryTimeNavigator day={day} onChange={value => { setTargetId(undefined); setDay(value); }} />}
     </>}
     {manager && <MemoryProjects projects={projects} initialGit={manager.git} onClose={() => setManager(undefined)}
       onChange={onChange} onView={(project, kind) => { setManager(undefined); showProject(project, kind); }} />}
   </>;
-}
-
-function Summary({ day, days, filter, revision }: { day: Date; days: number; filter: MemoryFilter; revision: number }) {
-  const [result, setResult] = useState<MemorySummary>();
-  const [error, setError] = useState('');
-  const [attempt, setAttempt] = useState(0);
-  useEffect(() => {
-    let active = true;
-    void memoryApi.summary(historyForDay(day, null, days), filter).then(value => {
-      if (active) { setResult(value); setError(''); }
-    })
-      .catch(cause => { if (active) setError(memoryErrorMessage(cause, 'Não foi possível calcular o resumo.')); });
-    return () => { active = false; };
-  }, [day, days, filter, revision, attempt]);
-  if (error) return <section className="ui-panel glass-surface">
-    <p className="control-feedback" role="alert">{error}</p>
-    <button type="button" className="ui-button" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button>
-  </section>;
-  if (!result) return <p className="motion-loading" role="status">Calculando resumo…</p>;
-  return <section className="memory-summary ui-panel glass-surface" aria-labelledby="memory-summary-title">
-    <h2 id="memory-summary-title">Resumo do período</h2>
-    <dl className="memory-metrics">
-      <div><dt>Registros</dt><dd>{result.records}</dd></div>
-      <div><dt>Sessões</dt><dd>{result.sessions}</dd></div>
-      <div><dt>Tempo registrado</dt><dd>{result.durationMs ? formatDuration(0, result.durationMs) : '0 min'}</dd></div>
-      <div><dt>Arquivos com alterações</dt><dd>{result.files}</dd></div>
-      <div><dt>Commits identificados</dt><dd>{result.commits}</dd></div>
-    </dl>
-    {result.records === 0 && <p>Nenhum registro corresponde a este período e filtros.</p>}
-    <div className="memory-recovery-grid">
-      {result.apps.length > 0 && <section>
-        <h3>Aplicativos mais utilizados</h3>
-        <ol className="memory-compact-list">{result.apps.map((entry, index) => <li key={entry.name + ':' + index}>
-          <strong>{entry.name}</strong><small>{entry.count} sessões · {entry.durationMs ? formatDuration(0, entry.durationMs) : '0 min'}</small>
-        </li>)}</ol>
-      </section>}
-      {result.projects.length > 0 && <section>
-        <h3>Atividade por projeto</h3>
-        <ol className="memory-compact-list">{result.projects.map((entry, index) => <li key={entry.name + ':' + index}>
-          <strong>{entry.name}</strong><small>{entry.count} registros associados</small>
-        </li>)}</ol>
-      </section>}
-    </div>
-  </section>;
 }

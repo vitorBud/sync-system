@@ -9,6 +9,7 @@ import { formatDuration } from './time';
 import type { MemoryPreferences as Preferences, MemoryStatus } from './types';
 import './memory.css';
 import './neural.css';
+import './memoryViews.css';
 
 type StorageState = { kind: 'web' } | { kind: 'loading' } | { kind: 'available'; status: MemoryStatus }
   | { kind: 'unavailable'; error: string };

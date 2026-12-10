@@ -180,18 +180,18 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
 
     {isPreferences && storage && <div className="memory-preferences-content">
       <section className="memory-preference-section">
-        <div className="memory-preference-line">
+        <div className="memory-preference-line memory-privacy-overview">
           <div>
-            <h3>Estado da memória</h3>
-            <p>{!storage.preferences.enabled ? 'Desativada' : storage.preferences.paused ? 'Pausada' : 'Habilitada'} · {
-              status.collectionAvailable ? 'Coleta disponível' : 'Coleta indisponível'
-            }</p>
+            <h3>Memória neste computador</h3>
+            <p>{!storage.preferences.enabled ? 'Desativada' : storage.preferences.paused ? 'Coleta pausada'
+              : status.collectionAvailable ? 'Ativa' : 'Coleta automática indisponível'} · Banco local</p>
+            <p>Você escolhe quais fontes podem registrar atividades.</p>
           </div>
           <div className="module-tools">
             {storage.preferences.enabled ? <>
               <button className="ui-button" type="button" disabled={busy} onClick={() => void perform(async () => {
                 saved(await memoryApi.setPaused(!storage.preferences.paused));
-              })}>{storage.preferences.paused ? 'Retomar' : 'Pausar'}</button>
+              })}>{storage.preferences.paused ? 'Retomar coleta' : 'Pausar coleta'}</button>
               <button className="ui-button" type="button" disabled={busy} onClick={() => void perform(async () => {
                 saved(await memoryApi.disable());
               })}>Desativar</button>
@@ -201,10 +201,11 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
         </div>
       </section>
       <section className="memory-preference-section">
-        <h3>Armazenamento</h3>
-        <p>Banco local disponível{storage.counts && <span className="memory-counts"
+        <h3>Dados armazenados</h3>
+        <p>Histórico neste computador{storage.counts && <span className="memory-counts"
           key={storage.counts.activityEvents + ':' + storage.counts.usageSessions}>
-          { ` · ${storage.counts.activityEvents} eventos · ${storage.counts.usageSessions} sessões` }
+          { ` · ${storage.counts.activityEvents} ${storage.counts.activityEvents === 1 ? 'evento' : 'eventos'}`
+            + ` · ${storage.counts.usageSessions} ${storage.counts.usageSessions === 1 ? 'sessão' : 'sessões'}` }
         </span>}</p>
         <details>
           <summary className="module-summary">Identidade e consentimento</summary>
@@ -226,7 +227,7 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
         if (chosenRetention === null) void setRetention({ mode: 'unlimited' });
         else if (typeof chosenRetention === 'number') openPanel('retention');
       }}>
-        <label htmlFor="memory-retention">Retenção</label>
+        <label htmlFor="memory-retention">Por quanto tempo guardar o histórico</label>
         <div className="memory-preference-line">
           <select className="memory-field" id="memory-retention" value={chosenRetention ?? 'unlimited'} disabled={busy}
             onChange={event => setRetentionDays(event.target.value === 'unlimited' ? null : Number(event.target.value))}>

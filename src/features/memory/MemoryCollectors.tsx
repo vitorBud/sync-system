@@ -25,6 +25,7 @@ const states: Record<CollectorState, string> = {
   error: 'Erro no coletor',
   noFolders: 'Sem pastas acessíveis autorizadas',
 };
+const icons = { applications: 'devices', files: 'file', downloads: 'updates' } as const;
 
 export function MemoryCollectors({ status, busy, perform, onStatus, onFeedback }: {
   status: MemoryStatus;
@@ -49,16 +50,19 @@ export function MemoryCollectors({ status, busy, perform, onStatus, onFeedback }
   }, [attempt]);
 
   return <section className="memory-preference-section">
-    <h3>Coletores</h3>
+    <h3>Fontes da memória</h3>
     {!status.enabled && <p>Ative a memória para que os coletores autorizados possam registrar atividades.</p>}
     {(status.collectors ?? []).map(collector => {
       const kind = collector.kind;
       const canChoose = kind !== 'applications' && collector.state !== 'unavailable';
       return <div className="memory-collector" key={kind}>
         <div className="memory-preference-line">
-          <div>
-            <strong>{labels[kind]}</strong>
-            <span className="memory-collector-state" key={collector.state} data-state={collector.state}>{states[collector.state]}</span>
+          <div className="memory-source-name">
+            <span className="memory-resume-icon"><Icon name={icons[kind]} /></span>
+            <div>
+              <strong>{labels[kind]}</strong>
+              <span className="memory-collector-state" key={collector.state} data-state={collector.state}>{states[collector.state]}</span>
+            </div>
           </div>
           <button type="button" className="ui-button" disabled={busy || collector.state === 'unavailable'}
             aria-label={(collector.authorized ? 'Desativar ' : 'Configurar ') + labels[kind]}
@@ -83,7 +87,9 @@ export function MemoryCollectors({ status, busy, perform, onStatus, onFeedback }
             })}>Autorizar e ativar</button>
           </div>
         </div>}
-        {canChoose && <div className="memory-watched-folders">
+        {canChoose && <details className="memory-watched-folders">
+          <summary className="memory-quiet-action">Pastas autorizadas <Icon name="chevron" /></summary>
+          {folders?.every(folder => folder.kind !== kind) && <p>Nenhuma pasta autorizada para esta fonte.</p>}
           {folders?.some(folder => folder.kind === kind) && <ul className="memory-exclusions">
             {folders.filter(folder => folder.kind === kind).map(folder => <li key={folder.id}>
               <span>{folder.path}</span>
@@ -102,7 +108,7 @@ export function MemoryCollectors({ status, busy, perform, onStatus, onFeedback }
                 onFeedback('Pasta autorizada.');
               }
             })}>Escolher e autorizar pasta</button>
-        </div>}
+        </details>}
       </div>;
     })}
     {loadError && <div className="memory-preferences-feedback">
