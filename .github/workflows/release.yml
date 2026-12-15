@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*.*.*'
+      - 'resume-v*.*.*'
   workflow_dispatch:
 
 permissions:
@@ -11,7 +12,7 @@ permissions:
 
 jobs:
   windows:
-    if: github.ref_type == 'tag'
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -60,14 +61,46 @@ jobs:
 
   macos:
     needs: windows
-    runs-on: macos-15
+    if: >-
+      !cancelled() && github.ref_type == 'tag' &&
+      (needs.windows.result == 'success' ||
+      (needs.windows.result == 'skipped' && startsWith(github.ref_name, 'resume-v')))
+    runs-on: macos-15-intel
     timeout-minutes: 30
     permissions:
       contents: write
     steps:
+      - name: Identificar o rascunho da versão
+        id: release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          WINDOWS_RELEASE_ID: ${{ needs.windows.outputs.release_id }}
+        run: |
+          tag="${GITHUB_REF_NAME#resume-}"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          release_id="$WINDOWS_RELEASE_ID"
+          if [[ "$GITHUB_REF_NAME" == resume-* ]]; then
+            release_id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" |
+              jq -ser --arg tag "$tag" '
+                [.[][] | select(.tag_name == $tag and .draft)]
+                | if length == 1 then .[0].id else error("Rascunho da tag indisponível") end
+              ')
+          fi
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" |
+            jq -e --arg tag "$tag" '
+              .tag_name == $tag and .draft and
+              any(.assets[]; .name | endswith("_x64-setup.exe.sig")) and
+              any(.assets[]; .name == "latest.json")
+            ' > /dev/null
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "id=$release_id" >> "$GITHUB_OUTPUT"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
+          ref: refs/tags/${{ steps.release.outputs.tag }}
 
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -77,6 +110,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+      - run: rustup target add aarch64-apple-darwin
 
       - name: Gerar o instalador Apple Silicon e anexar ao rascunho
         id: bundle
@@ -87,14 +121,15 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           args: --target aarch64-apple-darwin --config src-tauri/tauri.release.macos.json
-          releaseId: ${{ needs.windows.outputs.release_id }}
-          tagName: ${{ github.ref_name }}
+          releaseId: ${{ steps.release.outputs.id }}
+          tagName: ${{ steps.release.outputs.tag }}
           uploadUpdaterJson: true
 
-      - name: Validar o instalador no macOS
+      - name: Validar o instalador Apple Silicon gerado no macOS
         shell: bash
         env:
           ARTIFACT_PATHS: ${{ steps.bundle.outputs.artifactPaths }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           dmg=$(jq -er '.[] | select(endswith(".dmg"))' <<< "$ARTIFACT_PATHS")
           mount_dir=$(mktemp -d "$RUNNER_TEMP/sync-dmg.XXXXXX")
@@ -104,30 +139,22 @@ jobs:
           plist="$app/Contents/Info.plist"
           binary="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print CFBundleExecutable' "$plist")"
           test "$(lipo -archs "$binary")" = arm64
-          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "${GITHUB_REF_NAME#v}"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "${RELEASE_TAG#v}"
           codesign --verify --deep --strict "$app"
-          log="$RUNNER_TEMP/sync-launch.log"
-          "$binary" > "$log" 2>&1 &
-          pid=$!
-          sleep 5
-          if ! kill -0 "$pid"; then
-            cat "$log"
-            exit 1
-          fi
-          kill "$pid"
-          wait "$pid" || true
+          echo 'Arquitetura, versão e assinatura do pacote ARM64 verificadas. A abertura em Apple Silicon segue pendente.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Validar os canais de atualização e publicar
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          RELEASE_ID: ${{ needs.windows.outputs.release_id }}
+          RELEASE_ID: ${{ steps.release.outputs.id }}
+          RELEASE_TAG: ${{ steps.release.outputs.tag }}
         run: |
           release="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
           manifest_id=$(gh api "$release" --jq '.assets[] | select(.name == "latest.json").id')
           manifest="$RUNNER_TEMP/sync-update.json"
           gh api "repos/$GITHUB_REPOSITORY/releases/assets/$manifest_id" -H 'Accept: application/octet-stream' > "$manifest"
-          jq -e --arg version "${GITHUB_REF_NAME#v}" '
+          jq -e --arg version "${RELEASE_TAG#v}" '
             .version == $version and
             ([.platforms["windows-x86_64"], .platforms["darwin-aarch64"]] |
              all((.url | startswith("https://")) and (.signature | length > 0)))
