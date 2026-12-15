@@ -3,6 +3,8 @@ import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { activityLabel } from './MemoryRecord';
 import { formatDateTime } from './time';
+import { SharedResults } from '../connect/SharedResults';
+import { useConnect } from '../connect/useConnect';
 import type { HistoryRecord, MemoryRecovery as Recovery, Project } from './types';
 
 export function MemoryRecovery({ revision, privacyRevision, onContext, onProject, onTimeline }: {
@@ -10,6 +12,7 @@ export function MemoryRecovery({ revision, privacyRevision, onContext, onProject
   privacyRevision: number;
   onProject: (project: Project) => void; onTimeline: () => void;
 }) {
+  const { status: connect } = useConnect();
   const [result, setResult] = useState<{ data: Recovery; privacyRevision: number }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -100,6 +103,7 @@ export function MemoryRecovery({ revision, privacyRevision, onContext, onProject
         {apps.map(record => activityItem(record))}
       </div>
     </details>}
+    {!!connect?.peers.length && <SharedResults category="continuity" compact />}
     {error && <div><p className="control-feedback" role="alert">{error}</p>
       {!data && <button type="button" className="ui-button" onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button>}
     </div>}

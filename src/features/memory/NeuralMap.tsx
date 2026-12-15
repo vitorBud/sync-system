@@ -8,6 +8,7 @@ import { NeuralMapDetails } from './NeuralMapDetails';
 import { SyncMind } from './SyncMind';
 import type { HistoryRecord, MemoryFilter, Project } from './types';
 import type { IndexEntity } from './indexTypes';
+import { useConnect } from '../connect/useConnect';
 import './neuralMap.css';
 
 type Point = readonly [number, number];
@@ -70,6 +71,7 @@ export function NeuralMap({ available, revision, indexRevision, sourceRevision, 
   onExplore: (category: MapCategory, filter?: MemoryFilter['category']) => void;
   onGit: (project: Project) => void; activeId?: string;
 }) {
+  const { status: connectStatus } = useConnect();
   const [selectedCategory, setCategory] = useState<MapCategory>();
   const [branches, setBranches] = useState<Partial<Record<MapCategory, BranchState>>>({});
   const [attempt, setAttempt] = useState(0);
@@ -91,6 +93,8 @@ export function NeuralMap({ available, revision, indexRevision, sourceRevision, 
   const external = externalSelection?.sourceRevision === sourceRevision ? externalSelection.target : undefined;
   const category = external ? ('record' in external ? categoryForRecord(external.record)
     : 'entity' in external ? categoryForIndex(external.entity.kind) : 'projects') : selectedCategory;
+  const connectedDevices = category === 'devices'
+    ? connectStatus?.peers.map(peer => peer.fingerprint + ':' + peer.state + ':' + peer.name).join('|') : undefined;
 
   useEffect(() => {
     if (!category) return;
@@ -103,7 +107,7 @@ export function NeuralMap({ available, revision, indexRevision, sourceRevision, 
       }));
     });
     return () => { current = false; };
-  }, [available, attempt, category, sourceRevision, revision, indexRevision]);
+  }, [available, attempt, category, sourceRevision, revision, indexRevision, connectedDevices]);
 
   useEffect(() => {
     if (!target || target === lastTarget.current) return;

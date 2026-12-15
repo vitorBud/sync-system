@@ -7,6 +7,9 @@ import { MemoryIndexResults } from './MemoryIndexResults';
 import { MemoryProjects } from './MemoryProjects';
 import { MemoryRecovery } from './MemoryRecovery';
 import { MemoryTimeNavigator } from './MemoryTimeNavigator';
+import { SharedResults } from '../connect/SharedResults';
+import { useConnect } from '../connect/useConnect';
+import type { ShareCategory } from '../connect/api';
 import { NeuralMap, type MapTarget } from './NeuralMap';
 import type { MapCategory } from './neuralMapModel';
 import { localDay } from './time';
@@ -45,6 +48,11 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchRequest, setSearchRequest] = useState(0);
   const [indexCategory, setIndexCategory] = useState<IndexCategory>();
+  const [origin, setOrigin] = useState('');
+  const { status: connect } = useConnect();
+  const hasPeers = Boolean(connect?.peers.length);
+  const source = origin === 'local' || connect?.peers.some(peer => peer.fingerprint === origin) ? origin : '';
+  const showLocal = source === '' || source === 'local';
   const [chronology, setChronology] = useState<'timeline' | 'list'>(savedChronology);
   const [momentView, setMomentView] = useState(true);
   const [results, setResults] = useState<'records' | 'contexts'>('records');
@@ -240,7 +248,18 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
               <option value="games">Jogos</option></>}
           </select>
         </label>
-        <label>Projeto
+        {key === 'explore' && hasPeers && <label>Origem
+          <select value={source} onChange={event => {
+            setOrigin(event.target.value);
+            setResults('records');
+            updateQuery(key, query => ({ ...query, filter: { ...query.filter, projectId: null } }));
+          }}>
+            <option value="">Todos os dispositivos autorizados</option>
+            <option value="local">Este computador</option>
+            {connect?.peers.map(peer => <option value={peer.fingerprint} key={peer.fingerprint}>{peer.name}</option>)}
+          </select>
+        </label>}
+        {!(key === 'explore' && source && source !== 'local') && <label>Projeto
           <select value={currentQuery.filter.projectId ?? ''} onChange={event => {
             const projectId = event.target.value || null;
             updateQuery(key, query => ({ ...query, filter: { ...query.filter, projectId } }));
@@ -248,7 +267,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
             <option value="">Todos</option>
             {projects.map(project => <option value={project.id} key={project.id}>{project.name}</option>)}
           </select>
-        </label>
+        </label>}
         <label>Período
           <select value={currentQuery.days} onChange={event => {
             const days = Number(event.target.value);
@@ -268,6 +287,11 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
 
   const activeId = status?.activeApplication?.id;
   const searchTerm = normalizeTerm(queries.explore.filter.term);
+  const historyShare: Partial<Record<NonNullable<MemoryFilter['category']>, ShareCategory>> = {
+    file: 'files', app: 'applications', git: 'git',
+  };
+  const sharedCategory: ShareCategory | null = indexCategory === 'project' ? 'projects' : indexCategory
+    ?? (exploreFilter.category ? historyShare[exploreFilter.category] : null) ?? null;
   const matchingProjects = (indexCategory === 'project' || (!indexCategory && searchTerm &&
     (exploreFilter.category === null || exploreFilter.category === 'git'))) ? projects.filter(project => {
     if (exploreFilter.projectId && project.id !== exploreFilter.projectId) return false;
@@ -294,7 +318,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
       <div className="segmented-control glass-surface memory-switch" data-view={results === 'contexts' ? 'list' : 'records'}
         role="group" aria-label="Agrupamento dos resultados">
         <button type="button" aria-pressed={results === 'records'} onClick={() => setResults('records')}>Registros</button>
-        <button type="button" disabled={Boolean(indexCategory)} aria-pressed={results === 'contexts'} onClick={() => setResults('contexts')}>Contextos</button>
+        <button type="button" disabled={Boolean(indexCategory) || !showLocal} aria-pressed={results === 'contexts'} onClick={() => setResults('contexts')}>Contextos</button>
       </div>
       <button type="button" className="ui-button memory-quiet-action" onClick={() => setManager({})}>Gerenciar projetos</button>
     </div>
@@ -303,7 +327,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
       {queryControls('explore')}
       {projectsFeedback}
     </details>
-    {results === 'records' && (matchingProjects.length > 0 || indexCategory === 'project') && <section className="memory-results">
+    {showLocal && results === 'records' && (matchingProjects.length > 0 || indexCategory === 'project') && <section className="memory-results">
       <h3>Projetos autorizados</h3>
       {matchingProjects.length === 0 && <p>Nenhum projeto corresponde à pesquisa.</p>}
       <ul className="memory-record-list">{matchingProjects.map(project => <li key={project.id}>
@@ -314,10 +338,13 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
         </button>
       </li>)}</ul>
     </section>}
-    {results === 'records' && indexCategory !== 'project' && <MemoryIndexResults
+    {showLocal && results === 'records' && indexCategory !== 'project' && <MemoryIndexResults
       key={queryKey(queries.explore) + ':' + revision + ':' + (indexCategory ?? '')}
       filter={queries.explore.filter} kind={indexCategory} revision={indexRevision} onOpen={showIndexOnMap} />}
-    {!indexCategory && <MemoryHistory key={queryKey(queries.explore) + ':' + historyPrivacyRevision} {...queries.explore} filter={exploreFilter} view={results}
+    {hasPeers && source !== 'local' && results === 'records' && !exploreFilter.projectId && exploreFilter.category !== 'download' &&
+      <SharedResults key={queryKey(queries.explore) + ':' + source + ':' + sharedCategory}
+        fingerprint={source || null} term={queries.explore.filter.term} category={sharedCategory} />}
+    {showLocal && !indexCategory && <MemoryHistory key={queryKey(queries.explore) + ':' + historyPrivacyRevision} {...queries.explore} filter={exploreFilter} view={results}
       collectionAvailable={status.collectionAvailable} liveRevision={historyRevision} activeId={activeId}
       targetId={targetId} onEnable={onEnable} onRecord={showOnMap} />}
   </section>;

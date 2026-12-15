@@ -3,6 +3,8 @@ import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryRecordInfo } from './MemoryRecord';
 import { MemoryIndexDetail } from './MemoryIndexDetail';
+import { SharedResults } from '../connect/SharedResults';
+import { peerLabels } from '../connect/api';
 import { relationLabels, type MapNode } from './neuralMapModel';
 import { formatDateTime, formatDuration } from './time';
 import type { HistoryRecord, Project } from './types';
@@ -86,6 +88,11 @@ export function NeuralMapDetails({ node, onClose, onRecord, onProject, onNavigat
       {node.identifier && <dl className="memory-details"><div><dt>{node.local ? 'Identidade local' : 'ID RustDesk'}</dt>
         <dd><code>{node.identifier}</code></dd></div></dl>}
       <button className="ui-button" type="button" onClick={() => onNavigate('devices')}>Abrir Dispositivos</button>
+    </>}
+    {node.kind === 'sharedDevice' && <>
+      <p>{peerLabels[node.peer.state]}</p>
+      <SharedResults fingerprint={node.peer.fingerprint} compact />
+      <button className="ui-button" type="button" onClick={() => onNavigate('devices')}>Gerenciar dispositivo</button>
     </>}
     {node.kind === 'game' && <>
       <p>{gameSources[node.game.source]}{node.game.favorite && ' · Favorito'}</p>

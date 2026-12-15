@@ -1,3 +1,4 @@
+mod connect;
 mod core;
 mod desktop;
 mod integrations;
@@ -27,6 +28,7 @@ pub fn run() {
             core::automation::setup_automation_store(app)?;
             core::automation::start_automation_loop(app.handle().clone());
             memory::setup(app);
+            connect::setup(app);
             desktop::setup(app)
         });
 
@@ -93,6 +95,21 @@ pub fn run() {
         memory::commands::memory_index_search,
         memory::commands::memory_index_detail,
         memory::commands::memory_index_reveal,
+        connect::commands::connect_status,
+        connect::commands::connect_set_enabled,
+        connect::commands::connect_pair,
+        connect::commands::connect_decide,
+        connect::commands::connect_revoke,
+        connect::commands::connect_sharing,
+        connect::commands::connect_save_sharing,
+        connect::commands::connect_search_shared,
+        connect::commands::connect_clear_received,
+        connect::commands::connect_send_files,
+        connect::commands::connect_transfer_respond,
+        connect::commands::connect_cancel_transfer,
+        connect::commands::connect_open_received,
+        connect::commands::connect_request_file,
+        connect::commands::connect_approve_file_request,
         desktop::minimize_window,
         desktop::toggle_maximize_window,
         desktop::quit_app,
@@ -111,6 +128,7 @@ pub fn run() {
         .expect("Falha ao iniciar o Sync System")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {
+                connect::stop(app);
                 memory::stop(app);
                 window_geometry::save(app);
             }

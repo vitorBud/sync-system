@@ -3914,12 +3914,15 @@ name = "sync-system"
 version = "0.1.5"
 dependencies = [
  "base64 0.22.1",
+ "libc",
  "notify",
  "objc2",
  "objc2-app-kit",
  "quick-xml 0.38.4",
  "reqwest 0.12.28",
+ "ring",
  "rusqlite",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",
@@ -3932,6 +3935,7 @@ dependencies = [
  "tempfile",
  "uuid",
  "windows-sys 0.61.2",
+ "zeroize",
 ]
 
 [[package]]

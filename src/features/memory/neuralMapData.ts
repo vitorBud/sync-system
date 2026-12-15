@@ -1,5 +1,6 @@
 import { readRemoteComputers } from '../controls/api';
 import { readLocalSetup } from '../overview/LocalSetup';
+import { connectApi } from '../connect/api';
 import { native } from '../../platform/window';
 import { memoryApi } from './api';
 import { activityContexts } from './contexts';
@@ -49,16 +50,20 @@ async function existingBranch(category: MapCategory, historyAvailable: boolean):
     const nodes: Extract<MapNode, { kind: 'device' }>[] = [{ id: 'this-device', label: setup?.label ?? 'Este computador', kind: 'device',
       icon: 'devices', relation: 'group', local: true }];
     if (!native) return { nodes, note: 'Cadastros de dispositivos disponíveis no aplicativo desktop.' };
-    const [identity, remote] = await Promise.allSettled([
+    const [identity, remote, connect] = await Promise.allSettled([
       historyAvailable ? memoryApi.identity() : Promise.resolve(undefined), readRemoteComputers(),
+      connectApi.status(),
     ]);
     if (identity.status === 'fulfilled') nodes[0] = { ...nodes[0], identifier: identity.value?.id };
-    if (remote.status === 'rejected') return { nodes, note: 'Cadastros de outros computadores indisponíveis.' };
+    const peers: MapNode[] = connect.status === 'fulfilled' ? connect.value.peers.map(peer => ({
+      id: 'connect:' + peer.fingerprint, label: peer.name, kind: 'sharedDevice', icon: 'devices', relation: 'confirmed', peer,
+    })) : [];
+    if (remote.status === 'rejected') return { nodes: [...nodes, ...peers], note: 'Cadastros de outros computadores indisponíveis.' };
     for (const computer of remote.value.settings.computers) {
       if (computer.id !== remote.value.localId) nodes.push({ id: 'device:' + computer.id, label: computer.name,
         kind: 'device', icon: 'devices', relation: 'group', local: false, identifier: computer.id });
     }
-    return { nodes };
+    return { nodes: [...nodes, ...peers] };
   }
   if (category === 'games') {
     if (!native) return { nodes: [], note: 'Biblioteca disponível no aplicativo desktop.' };

@@ -15,6 +15,8 @@ use super::{
 
 mod inventory;
 mod worker;
+#[cfg(all(test, windows))]
+pub(crate) use worker::connect_test_index;
 pub(super) use worker::run;
 
 const CONSENT: u16 = 1;
@@ -247,7 +249,7 @@ fn validate_id(id: &str) -> MemoryResult<()> {
 }
 
 // Normalize common Portuguese diacritics as well as case in the searchable metadata.
-fn fold(text: &str) -> String {
+pub(crate) fn fold(text: &str) -> String {
     text.chars()
         .flat_map(char::to_lowercase)
         .filter_map(|letter| match letter {
@@ -485,7 +487,7 @@ impl MemoryService {
         })
     }
 
-    fn index_file(&self, connection: &Connection, id: &str) -> MemoryResult<Option<PathBuf>> {
+    pub(super) fn index_file(&self, connection: &Connection, id: &str) -> MemoryResult<Option<PathBuf>> {
         let (root, relative, identity): (String,String,Option<String>) = connection.query_row(
             "SELECT s.root,e.relative_path,e.native_key FROM memory_index_entities e JOIN memory_index_sources s
              ON e.source_id=s.id WHERE e.id=?1 AND s.kind='files'", [id],

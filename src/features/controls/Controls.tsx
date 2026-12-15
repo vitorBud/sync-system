@@ -5,13 +5,14 @@ import { RemoteComputers } from './RemoteComputers';
 import { SettingsEditor } from './SettingsEditor';
 import { ShutdownDialog } from './ShutdownDialog';
 import { useControlCenter } from './useControlCenter';
+import { ConnectPanel } from '../connect/ConnectPanel';
 
 const fallbackSettings: Settings = {
   version: 1,
   wakeTarget: null,
 };
 
-export type DeviceEntry = { type: 'add' } | { type: 'edit'; id: string };
+export type DeviceEntry = { type: 'add' } | { type: 'edit'; id: string } | { type: 'connect' };
 
 export function Controls({ onOpenGuide, entry }: {
   onOpenGuide?: (topic: GuideTopic) => void;
@@ -35,6 +36,7 @@ export function Controls({ onOpenGuide, entry }: {
     <header className="module-header"><h1>Dispositivos</h1></header>
     {error && <p className="control-feedback" role="alert">{error}</p>}
     {feedback && <p className="control-feedback" role="status">{feedback}</p>}
+    <ConnectPanel focus={entry?.type === 'connect'} />
     <RemoteComputers
       startAdding={entry?.type === 'add'}
       startEditId={entry?.type === 'edit' ? entry.id : undefined}

@@ -671,6 +671,17 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub(crate) fn run(_: AppHandle, _: MemoryService) {}
 
+#[cfg(all(test, windows))]
+pub(crate) fn connect_test_index(root: &Path, home: PathBuf, storage: PathBuf) -> MemoryResult<MemoryService> {
+    let service = MemoryService::new().with_home(Some(home));
+    service.initialize(Ok(storage))?;
+    service.enable(true, crate::memory::models::CONSENT_VERSION)?;
+    service.authorize_index(IndexKind::Files, Some(root), true, super::CONSENT)?;
+    let job = claim(&service)?.ok_or(MemoryError::IndexSourceUnavailable)?;
+    scan_files(&service, &job)?;
+    Ok(service)
+}
+
 #[cfg(all(test, any(target_os = "windows", target_os = "macos")))]
 mod tests {
     use super::*;

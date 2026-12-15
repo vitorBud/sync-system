@@ -1,0 +1,117 @@
+use super::shared::{Cursor, Page};
+use serde::{Deserialize, Serialize};
+use std::net::Ipv4Addr;
+use uuid::Uuid;
+
+pub(super) const VERSION: u16 = 1;
+pub(super) const GROUP: Ipv4Addr = Ipv4Addr::new(239, 255, 93, 81);
+pub(super) const DISCOVERY_PORT: u16 = 44762;
+pub(super) const MAGIC: &str = "sync-connect";
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Hello {
+    pub(super) installation: String,
+    pub(super) name: String,
+    pub(super) port: u16,
+}
+
+impl Hello {
+    pub(super) fn valid(&self) -> bool {
+        valid_id(&self.installation) && valid_name(&self.name) && self.port > 0
+    }
+}
+
+pub(super) fn valid_id(value: &str) -> bool {
+    Uuid::parse_str(value).is_ok_and(|id| id.to_string() == value)
+}
+
+pub(super) fn valid_name(value: &str) -> bool {
+    !value.trim().is_empty()
+        && value.len() <= 96
+        && !value.chars().any(|c| {
+            c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+        })
+}
+
+pub(super) fn valid_fingerprint(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
+pub(super) fn local(ip: Ipv4Addr, loopback: bool) -> bool {
+    ip.is_private() || ip.is_link_local() || (loopback && ip.is_loopback())
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Announcement {
+    pub(super) protocol: String,
+    pub(super) version: u16,
+    pub(super) name: String,
+    pub(super) port: u16,
+    pub(super) fingerprint: String,
+}
+impl Announcement {
+    pub(super) fn valid(&self) -> bool {
+        self.protocol == MAGIC
+            && self.port > 0
+            && valid_name(&self.name)
+            && valid_fingerprint(&self.fingerprint)
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Frame<T> {
+    version: u16,
+    pub(super) id: String,
+    pub(super) body: T,
+}
+impl<T> Frame<T> {
+    pub(super) fn new(id: String, body: T) -> Self {
+        Self {
+            version: VERSION,
+            id,
+            body,
+        }
+    }
+    pub(super) fn valid(&self) -> bool {
+        self.version == VERSION && valid_id(&self.id)
+    }
+    pub(super) fn matches(&self, id: &str) -> bool {
+        self.valid() && self.id == id
+    }
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct Request {
+    pub(super) from: Hello,
+    pub(super) operation: Operation,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum Operation {
+    Pair,
+    Presence,
+    Pull { cursor: Cursor },
+    Transfer { name: String, size: u64 },
+    RequestFile { entity: String, revision: i64 },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(super) enum Reply {
+    PairReady { from: Hello },
+    Presence { from: Hello },
+    Shared { from: Hello, page: Page },
+    Decision { accepted: bool },
+    Rejected,
+    TransferDecision { accepted: bool },
+    TransferSaved,
+    FileRequested { queued: bool },
+}

@@ -1,0 +1,175 @@
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
+use std::{fs, io, path::Path};
+
+const APP_ID: i32 = 0x5359434e;
+const LIMIT: usize = 32;
+
+#[derive(Clone, Debug)]
+pub(super) struct Peer {
+    pub(super) fingerprint: String,
+    pub(super) installation: String,
+    pub(super) name: String,
+    pub(super) address: String,
+    pub(super) last_seen: Option<i64>,
+}
+
+pub(super) fn open(directory: &Path) -> io::Result<Connection> {
+    fs::create_dir_all(directory)?;
+    let path = directory.join("connect.sqlite3");
+    if let Ok(meta) = path.symlink_metadata() {
+        if !meta.is_file() {
+            return Err(io::Error::other("invalid Connect storage path"));
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            if meta.file_attributes() & 0x400 != 0 {
+                return Err(io::Error::other("redirected Connect database"));
+            }
+        }
+    } else {
+        let mut options = fs::OpenOptions::new();
+        options.create_new(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        match options.open(&path) {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let mut db = Connection::open_with_flags(
+        &path,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NOFOLLOW,
+    )
+    .map_err(io::Error::other)?;
+    db.busy_timeout(std::time::Duration::from_secs(2))
+        .map_err(io::Error::other)?;
+    db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")
+        .map_err(io::Error::other)?;
+    let tx = db.transaction().map_err(io::Error::other)?;
+    let app: i32 = tx
+        .pragma_query_value(None, "application_id", |row| row.get(0))
+        .map_err(io::Error::other)?;
+    let version: i32 = tx
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .map_err(io::Error::other)?;
+    if app == 0 && version == 0 {
+        let occupied: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE name NOT LIKE 'sqlite_%')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(io::Error::other)?;
+        if occupied {
+            return Err(io::Error::other("foreign Connect database"));
+        }
+        tx.execute_batch(include_str!("schema.sql"))
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "application_id", APP_ID)
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "user_version", 1)
+            .map_err(io::Error::other)?;
+    } else if app != APP_ID || version != 1 {
+        return Err(io::Error::other("unsupported Connect database"));
+    }
+    tx.commit().map_err(io::Error::other)?;
+    db.pragma_update(None, "secure_delete", true)
+        .map_err(io::Error::other)?;
+    Ok(db)
+}
+
+pub(super) fn preferences(db: &Connection) -> rusqlite::Result<(bool, String)> {
+    db.query_row(
+        "SELECT enabled, name FROM connect_settings WHERE singleton=1",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+}
+
+pub(super) fn set_enabled(db: &Connection, enabled: bool, name: &str) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE connect_settings SET enabled=?1, name=?2 WHERE singleton=1",
+        params![enabled, name],
+    )
+    .map(|_| ())
+}
+
+fn peer(row: &rusqlite::Row<'_>) -> rusqlite::Result<Peer> {
+    Ok(Peer {
+        fingerprint: row.get(0)?,
+        installation: row.get(1)?,
+        name: row.get(2)?,
+        address: row.get(3)?,
+        last_seen: row.get(4)?,
+    })
+}
+
+pub(super) fn peers(db: &Connection) -> rusqlite::Result<Vec<Peer>> {
+    let mut stmt = db.prepare_cached("SELECT fingerprint,installation,name,address,last_seen FROM connect_peers ORDER BY name,fingerprint LIMIT 32")?;
+    let rows = stmt.query_map([], peer)?;
+    rows.collect()
+}
+
+pub(super) fn find(db: &Connection, fingerprint: &str) -> rusqlite::Result<Option<Peer>> {
+    db.query_row("SELECT fingerprint,installation,name,address,last_seen FROM connect_peers WHERE fingerprint=?1", [fingerprint], peer).optional()
+}
+
+pub(super) fn remember(db: &mut Connection, value: &Peer) -> rusqlite::Result<()> {
+    let tx = db.transaction()?;
+    if find(&tx, &value.fingerprint)?.is_some_and(|old| old.installation != value.installation) {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    tx.execute(
+        "DELETE FROM connect_peers WHERE installation=?1 AND fingerprint<>?2",
+        params![value.installation, value.fingerprint],
+    )?;
+    if find(&tx, &value.fingerprint)?.is_none()
+        && tx.query_row("SELECT count(*) FROM connect_peers", [], |row| {
+            row.get::<_, usize>(0)
+        })? >= LIMIT
+    {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    tx.execute(
+        "INSERT INTO connect_peers(fingerprint,installation,name,address,last_seen) VALUES (?1,?2,?3,?4,?5)
+         ON CONFLICT(fingerprint) DO UPDATE SET name=excluded.name,address=excluded.address,last_seen=excluded.last_seen",
+        params![value.fingerprint, value.installation, value.name, value.address, value.last_seen],
+    )?;
+    tx.execute(
+        "DELETE FROM connect_inbox WHERE peer=?1",
+        [&value.fingerprint],
+    )?;
+    tx.execute(
+        "DELETE FROM connect_received WHERE peer=?1",
+        [&value.fingerprint],
+    )?;
+    tx.commit()
+}
+
+pub(super) fn seen(db: &Connection, value: &Peer) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE connect_peers SET last_seen=?2,address=?3,name=?4
+        WHERE fingerprint=?1 AND installation=?5",
+        params![
+            value.fingerprint,
+            value.last_seen,
+            value.address,
+            value.name,
+            value.installation
+        ],
+    )?;
+    Ok(())
+}
+
+pub(super) fn revoke(db: &Connection, fingerprint: &str) -> rusqlite::Result<()> {
+    db.execute(
+        "DELETE FROM connect_peers WHERE fingerprint=?1",
+        [fingerprint],
+    )
+    .map(|_| ())
+}

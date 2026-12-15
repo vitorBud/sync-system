@@ -1,6 +1,7 @@
 mod collection_store;
 mod collectors;
 pub(crate) mod commands;
+mod connect_export;
 mod db;
 mod insights;
 mod migrations;
@@ -11,6 +12,9 @@ mod project_git;
 mod project_service;
 mod projects;
 mod repository;
+pub(crate) use personal_index::fold as connect_fold;
+#[cfg(all(test, windows))]
+pub(crate) use personal_index::connect_test_index;
 pub(crate) mod service;
 #[cfg(test)]
 mod tests;

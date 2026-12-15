@@ -158,6 +158,10 @@ impl MemoryService {
         self.with_connection(|connection| repository::identity(connection))
     }
 
+    pub(crate) fn installation_id(&self) -> MemoryResult<String> {
+        self.identity().map(|identity| identity.id)
+    }
+
     pub(crate) fn preferences(&self) -> MemoryResult<Preferences> {
         self.with_connection(|connection| repository::preferences(connection))
     }

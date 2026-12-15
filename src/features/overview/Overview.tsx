@@ -8,6 +8,8 @@ import { connectRemoteComputer, readRemoteComputers, removeRemoteComputer,
 import type { DeviceEntry } from '../controls/Controls';
 import { RemoveComputerDialog } from '../controls/RemoveComputerDialog';
 import { computerSetup, readLocalSetup, saveLocalSetup, SetupIcon, SetupPicker, type Setup } from './LocalSetup';
+import { peerLabels, type Peer } from '../connect/api';
+import { useConnect } from '../connect/useConnect';
 import './overview.css';
 
 const localPosition = { x: 17, y: 47 };
@@ -17,6 +19,7 @@ type DiagramDevice = {
   id: string | null;
   name: string;
   setup?: Setup;
+  peer?: Peer;
 };
 
 function DeviceButton({ device, selected, detailsId, onSelect, position }: {
@@ -35,14 +38,14 @@ function DeviceButton({ device, selected, detailsId, onSelect, position }: {
     <SetupIcon setup={local ? device.setup : computerSetup(device.name)} />
     <span className="ecosystem-device-copy">
       <strong>{device.name}</strong>
-      <small>{local ? (device.setup ? 'Este computador' : 'Tipo não definido') : 'Cadastrado'}</small>
+      <small>{local ? 'Este computador' : device.peer ? peerLabels[device.peer.state] : 'RustDesk · Cadastrado'}</small>
     </span>
   </button>;
 }
 
 function Diagram({ local, computers, selected, detailsId, onSelect }: {
   local: DiagramDevice;
-  computers: RemoteComputer[];
+  computers: DiagramDevice[];
   selected: string | null | undefined;
   detailsId: string;
   onSelect: (id: string | null) => void;
@@ -69,6 +72,8 @@ function Diagram({ local, computers, selected, detailsId, onSelect }: {
         width: `calc(${Math.abs(originX - x)}% - var(--node-width) / 2)`,
       };
       return <svg key={device.id ?? 'local'} className="ecosystem-link" data-local={device.id === null || undefined}
+        data-connect-state={device.peer?.state}
+        data-syncing={device.peer?.syncing || undefined}
         data-selected={device.id === selected || undefined} style={style} viewBox="0 0 100 100"
         preserveAspectRatio="none" aria-hidden="true" focusable="false">
         <path vectorEffect="non-scaling-stroke" d={`M 0 ${startY} C 52 ${startY}, 48 ${endY}, 100 ${endY}`} />
@@ -86,6 +91,7 @@ export function Overview({ onOpenDevices }: {
   onOpenDevices: (entry?: DeviceEntry) => void;
 }) {
   const [setup, setSetup] = useState(readLocalSetup);
+  const { status: connect } = useConnect();
   const [editingSetup, setEditingSetup] = useState(false);
   const [remote, setRemote] = useState<RemoteState | null>(null);
   const [loading, setLoading] = useState(native);
@@ -111,10 +117,15 @@ export function Overview({ onOpenDevices }: {
   }, [attempt]);
 
   const computers = remote?.settings.computers.filter(computer => computer.id !== remote.localId) ?? [];
+  const paired: DiagramDevice[] = (connect?.peers ?? []).map(peer => ({
+    id: 'connect:' + peer.fingerprint, name: peer.name, peer,
+  }));
+  const diagram = [...paired, ...computers];
   const selected = computers.find(computer => computer.id === selectedId);
-  const local = { id: null, name: setup?.label ?? 'Este computador', setup };
-  const hasOverflow = computers.length > remotePositions.length;
-  const showDetails = selectedId === null || selected !== undefined;
+  const selectedPeer = paired.find(computer => computer.id === selectedId)?.peer;
+  const local = { id: null, name: connect?.localName || setup?.label || 'Este computador', setup };
+  const hasOverflow = diagram.length > remotePositions.length;
+  const showDetails = selectedId === null || selected !== undefined || selectedPeer !== undefined;
 
   useEffect(() => {
     if (showDetails) detailRef.current?.scrollIntoView({ block: 'nearest' });
@@ -152,16 +163,19 @@ export function Overview({ onOpenDevices }: {
     key={selectedId ?? 'local'} ref={detailRef}
     aria-labelledby={`${detailsId}-name`}>
     <div className="ecosystem-detail-device">
-      <span className="ecosystem-detail-icon"><SetupIcon setup={selected ? computerSetup(selected.name) : setup} /></span>
+      <span className="ecosystem-detail-icon"><SetupIcon setup={selectedPeer || selected ? computerSetup((selectedPeer ?? selected)!.name) : setup} /></span>
       <div className="ecosystem-detail-name">
-        <h2 id={`${detailsId}-name`}>{selected?.name ?? local.name}</h2>
+        <h2 id={`${detailsId}-name`}>{selectedPeer?.name ?? selected?.name ?? local.name}</h2>
+        {selectedPeer && <span>{peerLabels[selectedPeer.state]}</span>}
         {selected && <span>RustDesk <code>{selected.id}</code></span>}
-        {!selected && remote?.localId && <span>Seu ID RustDesk <code>{remote.localId}</code></span>}
-        {!selected && !remote?.localId && setup && <span>Dispositivo atual</span>}
+        {selectedId === null && remote?.localId && <span>Seu ID RustDesk <code>{remote.localId}</code></span>}
+        {selectedId === null && !remote?.localId && setup && <span>Dispositivo atual</span>}
       </div>
     </div>
     <div className="ecosystem-actions">
-      {selected ? <>
+      {selectedPeer ? <button className="ui-button ecosystem-action" type="button" onClick={() => onOpenDevices({ type: 'connect' })}>
+        <Icon name="connect" /> Gerenciar Connect
+      </button> : selected ? <>
         {remote?.clientInstalled
           ? <button className="ui-button ui-button-primary ecosystem-action" type="button" disabled={busy !== null}
               onClick={() => void operate('connect', async () => {
@@ -193,6 +207,7 @@ export function Overview({ onOpenDevices }: {
         <div className="ecosystem-count">
           {loading && <span role="status">Carregando cadastros…</span>}
           {remote && <span>{computers.length === 1 ? '1 computador cadastrado' : `${computers.length} computadores cadastrados`}</span>}
+          {!!paired.length && <span>{paired.filter(item => item.peer?.state === 'online').length} online no Connect</span>}
           {!native && <span>Cadastros disponíveis no aplicativo desktop</span>}
         </div>
       </div>
@@ -206,6 +221,9 @@ export function Overview({ onOpenDevices }: {
             <Icon name="list" /> Lista
           </button>
         </div>
+        {native && <button className="ui-button glass-surface ecosystem-add" type="button"
+          onClick={() => onOpenDevices({ type: 'connect' })}><Icon name="connect" />
+          {connect?.pairings.length ? 'Revisar pareamento' : 'SYNC Connect'}</button>}
         {native && <button className="ui-button glass-surface ecosystem-add" type="button"
           onClick={() => onOpenDevices({ type: 'add' })}><Icon name="add" /> Adicionar</button>}
       </div>
@@ -221,14 +239,14 @@ export function Overview({ onOpenDevices }: {
     </div>}
 
     {mode === 'map' ? <>
-      <Diagram local={local} computers={computers} selected={selectedId} detailsId={detailsId} onSelect={select} />
+      <Diagram local={local} computers={diagram} selected={selectedId} detailsId={detailsId} onSelect={select} />
       {hasOverflow && <button className="text-link ecosystem-overflow" type="button" onClick={() => setMode('list')}>
-        Ver todos os {computers.length} computadores
+        Ver todos os {diagram.length} computadores
       </button>}
       {details}
       {message}
     </> : <ul className="ecosystem-list">
-      {[local, ...computers].map(device => <li key={device.id ?? 'local'}>
+      {[local, ...diagram].map(device => <li key={device.id ?? 'local'}>
         <DeviceButton device={device} selected={device.id === selectedId} detailsId={detailsId} onSelect={() => select(device.id)} />
         {device.id === selectedId && <>{details}{message}</>}
       </li>)}

@@ -145,9 +145,16 @@
 
 .ecosystem-link { transition: stroke var(--motion-fast), opacity var(--motion-fast); }
 .ecosystem-link[data-local] { stroke: #a5baffb5; }
+.ecosystem-link[data-connect-state="online"] { stroke: #8dddc9; }
+.ecosystem-link[data-connect-state="connecting"],
+.ecosystem-link[data-connect-state="reconnecting"] { stroke-dasharray: 3 3; }
+.ecosystem-link[data-connect-state="offline"],
+.ecosystem-link[data-connect-state="trustRevoked"],
+.ecosystem-link[data-connect-state="identityChanged"] { opacity: .35; stroke-dasharray: 2 4; }
 .ecosystem-link[data-selected] { stroke: #ded9ff; }
 .ecosystem-link-knot { stroke-width: 3px; }
 .ecosystem-link[data-selected] .ecosystem-link-knot { stroke-width: 4px; }
+.ecosystem-link[data-syncing] { stroke: #c6fff0; stroke-width: 2px; }
 
 .ecosystem-device {
   --glass-tint: #181b2de8;
