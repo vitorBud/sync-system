@@ -2,6 +2,24 @@ use std::path::{Component, Path, PathBuf};
 
 use super::models::{Exclusion, ExclusionKind, MemoryError, MemoryResult};
 
+pub(super) fn canonical_folder_exclusion(exclusion: &Exclusion) -> Option<Exclusion> {
+    if exclusion.kind != ExclusionKind::Folder {
+        return None;
+    }
+    let path = Path::new(&exclusion.value).canonicalize().ok()?;
+    let value = path.to_str()?;
+    #[cfg(windows)]
+    let value = match value.strip_prefix(r"\\?\") {
+        Some(disk_path) if disk_path.as_bytes().get(1) == Some(&b':') => disk_path,
+        _ => value,
+    };
+    normalize_exclusion(Exclusion {
+        kind: exclusion.kind,
+        value: value.to_owned(),
+    })
+    .ok()
+}
+
 pub(super) fn validate_retention(days: Option<u16>) -> MemoryResult<()> {
     match days {
         None | Some(7 | 30 | 90 | 180 | 365) => Ok(()),

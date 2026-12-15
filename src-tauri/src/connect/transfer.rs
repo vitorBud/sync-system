@@ -572,8 +572,9 @@ mod tests {
     #[test]
     fn destination_rejects_insufficient_free_space() {
         let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().canonicalize().unwrap();
         assert_eq!(
-            destination(directory.path(), u64::MAX).unwrap_err().kind(),
+            destination(&path, u64::MAX).unwrap_err().kind(),
             io::ErrorKind::StorageFull
         );
     }

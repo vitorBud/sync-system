@@ -672,7 +672,11 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
 pub(crate) fn run(_: AppHandle, _: MemoryService) {}
 
 #[cfg(all(test, windows))]
-pub(crate) fn connect_test_index(root: &Path, home: PathBuf, storage: PathBuf) -> MemoryResult<MemoryService> {
+pub(crate) fn connect_test_index(
+    root: &Path,
+    home: PathBuf,
+    storage: PathBuf,
+) -> MemoryResult<MemoryService> {
     let service = MemoryService::new().with_home(Some(home));
     service.initialize(Ok(storage))?;
     service.enable(true, crate::memory::models::CONSENT_VERSION)?;
@@ -695,6 +699,7 @@ mod tests {
         let home = temp.path().join("profile");
         let docs = home.join("Documentos");
         fs::create_dir_all(&docs).unwrap();
+        let docs = docs.canonicalize().unwrap();
         let service = MemoryService::new().with_home(Some(home));
         service.initialize(Ok(temp.path().join("storage"))).unwrap();
         service.enable(true, CONSENT_VERSION).unwrap();

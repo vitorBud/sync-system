@@ -125,6 +125,12 @@ pub(super) fn policy(connection: &Connection, home: Option<PathBuf>) -> MemoryRe
             ExclusionKind::Folder => {
                 let path = Path::new(&exclusion.value);
                 files.excluded.push(filesystem::path_key(path));
+                if let Some(alias) = super::privacy::canonical_folder_exclusion(&exclusion) {
+                    let key = filesystem::path_key(Path::new(&alias.value));
+                    if !files.excluded.contains(&key) {
+                        files.excluded.push(key);
+                    }
+                }
             }
         }
     }

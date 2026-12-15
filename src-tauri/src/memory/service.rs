@@ -390,13 +390,25 @@ impl MemoryService {
 
     pub(crate) fn add_exclusion(&self, exclusion: Exclusion) -> MemoryResult<Exclusion> {
         let exclusion = privacy::normalize_exclusion(exclusion)?;
+        let exclusion = privacy::canonical_folder_exclusion(&exclusion).unwrap_or(exclusion);
         self.change_privacy(|connection| repository::add_exclusion(connection, &exclusion))?;
         Ok(exclusion)
     }
 
     pub(crate) fn remove_exclusion(&self, exclusion: Exclusion) -> MemoryResult<bool> {
         let exclusion = privacy::normalize_exclusion(exclusion)?;
-        self.change_privacy(|connection| repository::remove_exclusion(connection, &exclusion))
+        let canonical = privacy::canonical_folder_exclusion(&exclusion);
+        self.change_privacy(|connection| {
+            if repository::remove_exclusion(connection, &exclusion)? {
+                return Ok(true);
+            }
+            match canonical {
+                Some(candidate) if candidate.value != exclusion.value => {
+                    repository::remove_exclusion(connection, &candidate)
+                }
+                _ => Ok(false),
+            }
+        })
     }
 
     pub(crate) fn clear_history(&self, confirmed: bool) -> MemoryResult<RecordCounts> {
