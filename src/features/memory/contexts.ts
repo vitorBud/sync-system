@@ -9,6 +9,8 @@ export type ActivityContext = {
   title: string;
   projectId: string | null;
   confidence: 'confirmed' | 'suggested' | 'unassigned';
+  grouping: 'project' | 'time' | 'single';
+  deviceId: string;
   from: number;
   to: number;
   entries: { record: HistoryRecord; suggested: boolean }[];
@@ -24,6 +26,8 @@ function startContext(record: HistoryRecord): ActivityContext {
     title: record.projectName ?? record.title ?? 'Atividade registrada',
     projectId: record.projectId,
     confidence: record.projectId ? 'confirmed' : 'unassigned',
+    grouping: record.projectId ? 'project' : 'single',
+    deviceId: record.deviceId,
     from: record.startedAtUtcMs,
     to: end(record),
     entries: [{ record, suggested: false }],
@@ -69,6 +73,7 @@ function fromDevice(records: HistoryRecord[], cutoff: number) {
         record.startedAtUtcMs - previous.to <= applicationGap) {
       const sameApp = previous.title === record.title;
       attach(previous, record);
+      previous.grouping = 'time';
       previous.confidence = sameApp ? 'suggested' : 'unassigned';
       if (!sameApp) previous.title = 'Aplicativos em sequência';
     } else {
@@ -81,7 +86,8 @@ function fromDevice(records: HistoryRecord[], cutoff: number) {
 
 export function activityContexts(records: readonly HistoryRecord[], complete = true) {
   const devices = new Map<string, HistoryRecord[]>();
-  const ordered = [...records].sort(recordOrder);
+  const independent = new Map(records.map(record => [record.deviceId + ':' + record.kind + ':' + record.id, record]));
+  const ordered = [...independent.values()].sort(recordOrder);
   for (const record of ordered) {
     const device = devices.get(record.deviceId);
     if (device) device.push(record);

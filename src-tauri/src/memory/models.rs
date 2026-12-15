@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub(crate) const SCHEMA_VERSION: i32 = 4;
+pub(crate) const SCHEMA_VERSION: i32 = 5;
 pub(crate) const CONSENT_VERSION: u16 = 1;
 pub(crate) const COLLECTOR_CONSENT_VERSION: u16 = 1;
 pub(super) const DAY_MS: i64 = 86_400_000;

@@ -52,6 +52,9 @@ pub(super) fn migrate(connection: &mut Connection, now: i64) -> MemoryResult<()>
     }
     if version < 4 {
         transaction.execute_batch(include_str!("schema_v4.sql"))?;
+    }
+    if version < 5 {
+        transaction.execute_batch(include_str!("schema_v5.sql"))?;
         transaction.pragma_update(None, "user_version", SCHEMA_VERSION)?;
     }
     transaction.commit()?;

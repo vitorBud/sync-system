@@ -94,6 +94,8 @@ export function MemoryIndexSources({ enabled, paused }: { enabled: boolean; paus
           <p><strong>{item.root || item.label}</strong></p>
           <p role="status">{states[item.state]}
             {item.state === 'running' && ` · ${item.scanned} processados`}
+            {(item.state === 'ready' || item.state === 'partial') && ` · ${item.scanned} encontrados`}
+            {item.reconciliationPending && ' · Verificação agendada'}
             {item.updatedAtUtcMs !== null && ` · Atualizado em ${formatDateTime(item.updatedAtUtcMs)}`}</p>
           {revoking === item.id ? <div>
             <p>Revogar apaga as entradas deste índice. Os arquivos originais e o histórico coletado ficam preservados.</p>

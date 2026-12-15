@@ -50,6 +50,13 @@ pub(super) fn open(directory: &Path) -> MemoryResult<Connection> {
             if !metadata.is_file() {
                 return Err(MemoryError::StorageUnavailable);
             }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if metadata.file_attributes() & 0x400 != 0 {
+                    return Err(MemoryError::StorageUnavailable);
+                }
+            }
         }
         Err(_) => return Err(MemoryError::StorageUnavailable),
     }

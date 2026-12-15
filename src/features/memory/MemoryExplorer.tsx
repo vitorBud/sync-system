@@ -35,8 +35,8 @@ function queryKey(query: Query) {
   return JSON.stringify([query.day.getTime(), query.days, query.filter]);
 }
 
-export function MemoryExplorer({ status, liveRevision, indexRevision, revision, onEnable, onChange, onNavigate, unavailable, onRetry }: {
-  status?: MemoryStatus; liveRevision: number; indexRevision: number; revision: number;
+export function MemoryExplorer({ status, liveRevision, indexRevision, revision, historyPrivacyRevision, onEnable, onChange, onNavigate, unavailable, onRetry }: {
+  status?: MemoryStatus; liveRevision: number; indexRevision: number; revision: number; historyPrivacyRevision: number;
   onEnable?: () => void; onChange: () => void; onNavigate: (page: 'devices' | 'games') => void;
   unavailable?: string; onRetry?: () => void;
 }) {
@@ -52,7 +52,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
     timeline: emptyQuery(1), explore: emptyQuery(30), insights: emptyQuery(30),
   }));
   const [text, setText] = useState('');
-  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectSnapshot, setProjectSnapshot] = useState<{ items: Project[]; privacyRevision: number }>();
   const [projectsError, setProjectsError] = useState('');
   const [projectRetry, setProjectRetry] = useState(0);
   const [manager, setManager] = useState<{ git?: Project }>();
@@ -63,8 +63,8 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
   const focusResults = useRef(false);
   const scroll = useRef<Partial<Record<View, number>>>({});
   const ready = Boolean(status);
-  const historyRevision = revision + liveRevision;
-  const knowledgeRevision = historyRevision + indexRevision;
+  const projects = projectSnapshot?.privacyRevision === historyPrivacyRevision ? projectSnapshot.items : [];
+  const historyRevision = historyPrivacyRevision + liveRevision;
   const exploreFilter = useMemo(() => ({ ...queries.explore.filter, newestFirst: true }), [queries.explore.filter]);
   const timelineFilter = useMemo(() => ({ ...queries.timeline.filter, includeOverlappingSessions: true }), [queries.timeline.filter]);
 
@@ -114,7 +114,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
     let current = true;
     void memoryApi.projects().then(result => {
       if (!current) return;
-      setProjects(result);
+      setProjectSnapshot({ items: result, privacyRevision: historyPrivacyRevision });
       setProjectsError('');
       setQueries(previous => {
         let next = previous;
@@ -130,7 +130,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
       if (current) setProjectsError(memoryErrorMessage(error, 'Não foi possível consultar os projetos.'));
     });
     return () => { current = false; };
-  }, [ready, historyRevision, projectRetry]);
+  }, [ready, historyRevision, historyPrivacyRevision, projectRetry]);
 
   function go(next: View, reset = false, focus = false) {
     if (focus) nav.current?.querySelector<HTMLButtonElement>(`[data-memory-view="${next}"]`)?.focus({ preventScroll: true });
@@ -317,7 +317,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
     {results === 'records' && indexCategory !== 'project' && <MemoryIndexResults
       key={queryKey(queries.explore) + ':' + revision + ':' + (indexCategory ?? '')}
       filter={queries.explore.filter} kind={indexCategory} revision={indexRevision} onOpen={showIndexOnMap} />}
-    {!indexCategory && <MemoryHistory key={queryKey(queries.explore)} {...queries.explore} filter={exploreFilter} view={results}
+    {!indexCategory && <MemoryHistory key={queryKey(queries.explore) + ':' + historyPrivacyRevision} {...queries.explore} filter={exploreFilter} view={results}
       collectionAvailable={status.collectionAvailable} liveRevision={historyRevision} activeId={activeId}
       targetId={targetId} onEnable={onEnable} onRecord={showOnMap} />}
   </section>;
@@ -365,13 +365,13 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
       {onRetry && <button type="button" className="ui-button" onClick={onRetry}>Tentar novamente</button>}
     </div>}
     <Activity mode={view === 'overview' ? 'visible' : 'hidden'}>
-      <NeuralMap available={ready} revision={knowledgeRevision} sourceRevision={revision} target={mapTarget}
+      <NeuralMap available={ready} revision={historyRevision} indexRevision={indexRevision} sourceRevision={revision} target={mapTarget}
         searchRequest={searchRequest} searchOpen={ready && searchOpen} searchPanel={searchPanel}
         onRecord={showRecord} onProject={showProject} activeId={activeId} onNavigate={onNavigate}
         onManage={() => setManager({})} onGit={git => setManager({ git })} onExplore={exploreCategory} />
       {status && <>
         {onEnable && <button type="button" className="ui-button memory-mind-open" onClick={onEnable}>Ativar memória</button>}
-        <MemoryRecovery revision={historyRevision} onTimeline={() => go('timeline', false, true)}
+        <MemoryRecovery revision={historyRevision} privacyRevision={historyPrivacyRevision} onTimeline={() => go('timeline', false, true)}
           onContext={showOnMap} onProject={showProjectOnMap} />
       </>}
     </Activity>
@@ -398,11 +398,11 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
     </section>}
     {status && <>
       <Activity mode={view === 'timeline' ? 'visible' : 'hidden'}>
-        <MemoryHistory key={queryKey(queries.timeline)} {...queries.timeline} filter={timelineFilter} view={chronology} moments={momentView}
+        <MemoryHistory key={queryKey(queries.timeline) + ':' + historyPrivacyRevision} {...queries.timeline} filter={timelineFilter} view={chronology} moments={momentView}
           collectionAvailable={status.collectionAvailable} liveRevision={historyRevision} activeId={activeId} onEnable={onEnable} onMap={showOnMap} />
       </Activity>
       <Activity mode={view === 'insights' ? 'visible' : 'hidden'}>
-        <MemoryInsights key={queryKey(queries.insights)} {...queries.insights} revision={historyRevision} />
+        <MemoryInsights key={queryKey(queries.insights) + ':' + historyPrivacyRevision} {...queries.insights} revision={historyRevision + indexRevision} />
       </Activity>
     </>}
     {manager && <MemoryProjects projects={projects} initialGit={manager.git} onClose={() => setManager(undefined)}

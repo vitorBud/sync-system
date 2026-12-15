@@ -152,6 +152,16 @@ test('sessões ambíguas, de outro dispositivo ou próximas de uma página incom
   assert.equal(partial.find(context => context.projectId === 'a')?.entries.length, 1);
 });
 
+test('agrupamento temporal remove registros repetidos e mantém a origem', () => {
+  const a = observation('browser', 10, { kind: 'session', title: 'Navegador', category: 'app' });
+  const b = observation('editor', 11, { kind: 'session', title: 'Editor', category: 'app' });
+  const [moment] = activityContexts([a, b, { ...b }]);
+  assert.equal(moment.grouping, 'time');
+  assert.equal(moment.deviceId, a.deviceId);
+  assert.equal(moment.projectId, null);
+  assert.deepEqual(moment.entries.map(entry => entry.record.id), ['browser', 'editor']);
+});
+
 test('ações de continuidade enviam apenas identificadores e a ação permitida', async () => {
   const calls: [string, unknown][] = [];
   const api = createMemoryApi(async <T>(command: string, args?: unknown): Promise<T> => {

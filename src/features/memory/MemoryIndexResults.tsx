@@ -42,7 +42,8 @@ export function MemoryIndexResults({ filter, kind, revision, onOpen }: {
           <span className="memory-record-icon"><Icon name={item.kind === 'files' ? 'file' : item.kind === 'games' ? 'games' : 'devices'} /></span>
           <span className="memory-record-copy">
             <strong>{item.name}</strong>
-            <small>{item.sourceLabel}{item.projectName && ` · ${item.projectName}`}</small>
+            <small>{typeof item.metadata?.format === 'string' && `${item.metadata.format} · `}
+              {item.sourceLabel}{item.projectName && ` · ${item.projectName}`}</small>
             <small>{item.available ? formatDateTime(item.modifiedAtUtcMs ?? item.observedAtUtcMs) : 'Disponibilidade a verificar'}</small>
           </span>
         </button>

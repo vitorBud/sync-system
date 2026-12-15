@@ -14,6 +14,7 @@ export const gitStatus = (state: string) => ({
   gitUnavailable: 'Git indisponível neste computador',
   metadataUnavailable: 'Metadados Git inacessíveis ou fora do escopo',
   gitExecutionFailed: 'A consulta ao executável Git falhou',
+  gitAccessDenied: 'O Git não confirmou o acesso ao repositório',
   gitReferenceInMotion: 'A referência mudou durante a consulta',
 }[state] ?? state);
 
@@ -25,6 +26,7 @@ export function MemoryProjects({ projects, initialGit, onClose, onChange, onView
 }) {
   const [panel, setPanel] = useState<Panel>(initialGit ? { kind: 'git', project: initialGit } : { kind: 'list' });
   const [busy, setBusy] = useState(false);
+  const [deleteGitHistory, setDeleteGitHistory] = useState(false);
   const [feedback, setFeedback] = useState<{ text: string; error?: boolean }>();
 
   async function perform(operation: () => Promise<void>) {
@@ -37,6 +39,7 @@ export function MemoryProjects({ projects, initialGit, onClose, onChange, onView
 
   function show(next: Panel) {
     setFeedback(undefined);
+    setDeleteGitHistory(false);
     setPanel(next);
   }
 
@@ -94,13 +97,17 @@ export function MemoryProjects({ projects, initialGit, onClose, onChange, onView
         onBack={() => show({ kind: 'list' })}
         onHistory={() => close(() => onView(panel.project, 'git'))} />}
       {panel.kind === 'revoke' && <>
-        <p className="sync-dialog-description">Revogar o projeto {panel.project.name} interrompe a coleta Git e remove os atalhos deste projeto. Os registros de atividade permanecem no histórico.</p>
+        <p className="sync-dialog-description">Revogar o projeto {panel.project.name} interrompe a coleta Git e remove os atalhos deste projeto.</p>
+        <label className="check-label"><input type="checkbox" checked={deleteGitHistory} disabled={busy}
+          onChange={event => setDeleteGitHistory(event.target.checked)} />
+          Apagar também os registros Git deste projeto da Memória
+        </label>
         <div className="sync-dialog-actions">
           <button type="button" className="ui-button" disabled={busy}
             onClick={() => show({ kind: 'edit', project: panel.project })}>Voltar</button>
           <button type="button" className="ui-button danger-action" disabled={busy}
             onClick={() => void perform(async () => {
-              await memoryApi.revokeProject(panel.project.id);
+              await memoryApi.revokeProject(panel.project.id, deleteGitHistory);
               onChange();
               show({ kind: 'list' });
               setFeedback({ text: 'Autorização revogada.' });
@@ -158,11 +165,13 @@ function ProjectGitDetail({ project, onBack, onHistory }: { project: Project; on
   const [data, setData] = useState<ProjectGit>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     let active = true;
     const query = attempt ? memoryApi.refreshProjectGit(project.id) : memoryApi.projectGit(project.id);
     void query.then(result => { if (active) setData(result); })
-      .catch(cause => { if (active) setError(memoryErrorMessage(cause, 'Não foi possível consultar o Git.')); });
+      .catch(cause => { if (active) setError(memoryErrorMessage(cause, 'Não foi possível consultar o Git.')); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [project.id, attempt]);
   return <>
@@ -172,11 +181,25 @@ function ProjectGitDetail({ project, onBack, onHistory }: { project: Project; on
       <dl className="memory-details">
         <div><dt>Diagnóstico</dt><dd>{gitStatus(data.state)}</dd></div>
         <div><dt>Última consulta</dt><dd>{formatDateTime(data.checkedAtUtcMs)}</dd></div>
+        {data.lastSuccessAtUtcMs != null && <div><dt>Última leitura bem-sucedida</dt>
+          <dd>{formatDateTime(data.lastSuccessAtUtcMs)}</dd></div>}
         {data.branch && <div><dt>Branch</dt><dd>{data.branch}</dd></div>}
         {data.commits[0] && <div><dt>Último commit da referência</dt><dd><code>{data.commits[0].hash.slice(0, 12)}</code>
           {' · '}{formatDateTime(data.commits[0].committedAtUtcMs)}</dd></div>}
       </dl>
-      {data.stagedFiles !== null && <p>{data.stagedFiles} arquivos com alterações no índice do Git.</p>}
+      {data.worktree ? <dl className="memory-details">
+        <div><dt>Preparados</dt><dd>{data.worktree.staged}</dd></div>
+        <div><dt>Não preparados por metadados</dt><dd>{data.worktree.unstaged}</dd></div>
+        <div><dt>Não rastreados</dt><dd>{data.worktree.untracked}</dd></div>
+        <div><dt>Removidos</dt><dd>{data.worktree.removed}</dd></div>
+        <div><dt>Renomeados no índice</dt><dd>{data.worktree.renamed}</dd></div>
+        {data.worktree.conflicted > 0 && <div><dt>Conflitos</dt><dd>{data.worktree.conflicted}</dd></div>}
+        <div><dt>Árvore de trabalho</dt><dd>{data.worktree.incomplete ? 'Leitura parcial' :
+          data.worktree.staged + data.worktree.unstaged + data.worktree.untracked + data.worktree.conflicted > 0 ?
+            'Alterações detectadas' : 'Sem alterações detectadas'}</dd></div>
+        {data.worktree.ahead != null && data.worktree.behind != null && <div><dt>Upstream local</dt>
+          <dd>{data.worktree.ahead} à frente · {data.worktree.behind} atrás</dd></div>}
+      </dl> : data.stagedFiles !== null && <p>{data.stagedFiles} arquivos com alterações no índice do Git.</p>}
       {data.commits.length > 0 && <>
         <h3>Histórico do repositório</h3>
         <p>Consulta local dos commits da referência atual.</p>
@@ -191,11 +214,11 @@ function ProjectGitDetail({ project, onBack, onHistory }: { project: Project; on
     <div className="sync-dialog-actions">
       <button type="button" className="ui-button" onClick={onBack}>Voltar</button>
       <button type="button" className="ui-button" onClick={onHistory}>Ver atividades observadas</button>
-      {(error || data) && <button type="button" className="ui-button" onClick={() => {
+      {(error || data) && <button type="button" className="ui-button" disabled={loading} onClick={() => {
         setError('');
-        setData(undefined);
+        setLoading(true);
         setAttempt(value => value + 1);
-      }}>Consultar novamente</button>}
+      }}>{loading ? 'Consultando…' : 'Consultar novamente'}</button>}
     </div>
   </>;
 }

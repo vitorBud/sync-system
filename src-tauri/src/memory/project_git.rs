@@ -13,6 +13,9 @@ use serde::Serialize;
 
 use super::collectors::filesystem;
 
+mod worktree;
+pub(crate) use worktree::Worktree;
+
 const OUTPUT_LIMIT: u64 = 512 * 1024;
 const HISTORY_LIMIT: usize = 50;
 
@@ -29,6 +32,7 @@ pub(super) struct Snapshot {
     pub(super) branch: Option<String>,
     pub(super) commits: Vec<GitCommit>,
     pub(super) staged_files: Option<usize>,
+    pub(super) worktree: Option<Worktree>,
 }
 
 fn checked_path(home: &Path, path: &Path) -> Option<PathBuf> {
@@ -89,7 +93,15 @@ fn checked_repository(home: &Path, common: &Path, worktree: &Path) -> Option<()>
     for (base, names) in [
         (
             common,
-            &["config", "objects", "objects/info", "refs", "packed-refs"][..],
+            &[
+                "config",
+                "objects",
+                "objects/info",
+                "refs",
+                "packed-refs",
+                "info",
+                "info/exclude",
+            ][..],
         ),
         (worktree, &["HEAD", "index", "config.worktree"][..]),
     ] {
@@ -132,6 +144,25 @@ fn git_directory(root: &Path, home: &Path) -> Option<PathBuf> {
     let pointer = small_file(&marker)?;
     let pointer = pointer.trim().strip_prefix("gitdir: ")?;
     let dir = checked_path(home, &path_from(root, pointer)?)?;
+    // A conventional submodule points to the matching project's entry in the parent's metadata.
+    for parent in root
+        .ancestors()
+        .skip(1)
+        .take_while(|path| filesystem::relative_under(path, home).is_some())
+    {
+        let Some(relative) = filesystem::relative_under(root, parent) else {
+            continue;
+        };
+        if filesystem::path_key(&parent.join(".git/modules").join(relative))
+            == filesystem::path_key(&dir)
+        {
+            if exists(&dir.join("commondir")) {
+                return None;
+            }
+            checked_repository(home, &dir, &dir)?;
+            return Some(dir);
+        }
+    }
     let worktrees = dir.parent()?;
     let common = worktrees.parent()?;
     if worktrees.file_name()?.to_str()? != "worktrees" || common.file_name()?.to_str()? != ".git" {
@@ -203,6 +234,10 @@ struct Git {
 
 impl Git {
     fn read(&self, args: &[&str]) -> io::Result<Option<Vec<u8>>> {
+        self.run(args, true)
+    }
+
+    fn run(&self, args: &[&str], explicit: bool) -> io::Result<Option<Vec<u8>>> {
         let mut git_dir = OsString::from("--git-dir=");
         git_dir.push(display_path(&self.directory));
         let mut worktree = OsString::from("--work-tree=");
@@ -218,22 +253,28 @@ impl Git {
             }
         }
         let null_device = if cfg!(windows) { "NUL" } else { "/dev/null" };
+        command.args(["--no-pager", "--no-optional-locks", "--no-replace-objects"]);
+        if explicit {
+            command.arg(git_dir).arg(worktree);
+        }
         command
-            .args(["--no-pager", "--no-optional-locks", "--no-replace-objects"])
-            .arg(git_dir)
-            .arg(worktree)
             .args([
                 "-c",
                 "core.fsmonitor=false",
                 "-c",
                 "log.showSignature=false",
+                "-c",
+                "core.untrackedCache=false",
             ])
+            .arg("-c")
+            .arg(format!("core.excludesFile={null_device}"))
             .args(args)
             .env("GIT_CONFIG_GLOBAL", null_device)
             .env("GIT_CONFIG_NOSYSTEM", "1")
             .env("GIT_NO_LAZY_FETCH", "1")
             .env("GIT_ALLOW_PROTOCOL", "")
             .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_ATTR_NOSYSTEM", "1")
             .current_dir(&self.root)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -370,12 +411,18 @@ fn parse_log(data: &[u8], messages: bool) -> Vec<GitCommit> {
         .collect()
 }
 
-pub(super) fn snapshot(root: &Path, home: &Path, messages: bool) -> Snapshot {
+pub(super) fn snapshot(
+    root: &Path,
+    home: &Path,
+    messages: bool,
+    include_worktree: bool,
+) -> Snapshot {
     let unavailable = |state| Snapshot {
         state,
         branch: None,
         commits: Vec::new(),
         staged_files: None,
+        worktree: None,
     };
     let Some(directory) = git_directory(root, home) else {
         return unavailable("metadataUnavailable");
@@ -388,6 +435,15 @@ pub(super) fn snapshot(root: &Path, home: &Path, messages: bool) -> Snapshot {
         root: root.to_owned(),
         directory,
     };
+    // Let Git apply its normal ownership checks with implicit discovery, then match the
+    // discovered directory against the scope already validated by the application.
+    let discovered = git.run(&["rev-parse", "--absolute-git-dir"], false);
+    if !matches!(discovered, Ok(Some(path)) if std::str::from_utf8(&path).ok()
+        .is_some_and(|path| filesystem::path_key(Path::new(path.trim_end_matches(['\r','\n'])))
+            == filesystem::path_key(&git.directory)))
+    {
+        return unavailable("gitAccessDenied");
+    }
     let branch = match git.read(&["symbolic-ref", "--quiet", "--short", "HEAD"]) {
         Ok(value) => value.map(|data| clean(String::from_utf8_lossy(&data).trim(), 255)),
         Err(_) => return unavailable("gitExecutionFailed"),
@@ -430,8 +486,13 @@ pub(super) fn snapshot(root: &Path, home: &Path, messages: bool) -> Snapshot {
     if head.as_deref() != commits.first().map(|commit| commit.hash.as_str()) {
         return unavailable("gitExecutionFailed");
     }
-    let staged_files = git
-        .read(&[
+    let worktree = include_worktree
+        .then(|| worktree::inspect(&git, branch.is_some() && head.is_some()))
+        .flatten();
+    let staged_files = if let Some(state) = &worktree {
+        Some(state.staged as usize)
+    } else {
+        git.read(&[
             "diff",
             "--cached",
             "--name-only",
@@ -444,9 +505,11 @@ pub(super) fn snapshot(root: &Path, home: &Path, messages: bool) -> Snapshot {
         ])
         .ok()
         .flatten()
-        .map(|data| data.iter().filter(|byte| **byte == 0).count());
+        .map(|data| data.iter().filter(|byte| **byte == 0).count())
+    };
     let current_branch = git.read(&["symbolic-ref", "--quiet", "--short", "HEAD"]);
-    if !matches!(current_branch, Ok(value) if value.as_deref().map(|data| clean(String::from_utf8_lossy(data).trim(), 255)) == branch)
+    if git_directory(root, home).as_ref() != Some(&git.directory)
+        || !matches!(current_branch, Ok(value) if value.as_deref().map(|data| clean(String::from_utf8_lossy(data).trim(), 255)) == branch)
         || !matches!(read_head(), Ok(current) if current == head)
     {
         return unavailable("gitReferenceInMotion");
@@ -463,6 +526,7 @@ pub(super) fn snapshot(root: &Path, home: &Path, messages: bool) -> Snapshot {
         branch,
         commits,
         staged_files,
+        worktree,
     }
 }
 
@@ -510,7 +574,7 @@ mod tests {
         let root = temp.path().join("repo");
         fs::create_dir(&root).unwrap();
         fixture_git(&git, &root, &["init", "--initial-branch=fixture"], b"");
-        let initial = snapshot(&root, temp.path(), false);
+        let initial = snapshot(&root, temp.path(), false, true);
         assert_eq!(initial.state, "unborn");
         assert_eq!(initial.branch.as_deref(), Some("fixture"));
 
@@ -531,13 +595,13 @@ mod tests {
             commit.as_bytes(),
         );
         fs::write(root.join(".git/refs/heads/fixture"), format!("{hash}\n")).unwrap();
-        let current = snapshot(&root, temp.path(), false);
+        let current = snapshot(&root, temp.path(), false, true);
         assert_eq!(current.state, "ready");
         assert_eq!(current.commits[0].hash, hash);
         assert_eq!(current.commits[0].committed_at_utc_ms, 1_700_000_000_000);
         assert!(current.commits[0].subject.is_none());
         assert_eq!(
-            snapshot(&root, temp.path(), true).commits[0]
+            snapshot(&root, temp.path(), true, false).commits[0]
                 .subject
                 .as_deref(),
             Some("Private subject")
@@ -559,11 +623,64 @@ mod tests {
         )
         .unwrap();
         fs::write(metadata.join("HEAD"), format!("{hash}\n")).unwrap();
-        assert_eq!(snapshot(&worktree, temp.path(), false).state, "detached");
+        assert_eq!(
+            snapshot(&worktree, temp.path(), false, false).state,
+            "detached"
+        );
         fs::write(metadata.join("commondir"), "../../../..\n").unwrap();
         assert_eq!(
-            snapshot(&worktree, temp.path(), false).state,
+            snapshot(&worktree, temp.path(), false, false).state,
             "metadataUnavailable"
         );
+    }
+
+    #[test]
+    fn reports_worktree_changes_without_altering_the_index_or_files() {
+        let Some(git) = git_executable() else {
+            return;
+        };
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("repo");
+        fs::create_dir(&root).unwrap();
+        fixture_git(&git, &root, &["init", "--initial-branch=fixture"], b"");
+        for name in ["renomear título.txt", "modified.txt", "removed.txt"] {
+            fs::write(root.join(name), name.as_bytes()).unwrap();
+        }
+        fixture_git(&git, &root, &["add", "--", "."], b"");
+        let tree = fixture_git(&git, &root, &["write-tree"], b"");
+        let commit = format!("tree {tree}\nauthor Fixture <fixture@example.invalid> 1700000000 +0000\ncommitter Fixture <fixture@example.invalid> 1700000000 +0000\n\nFixture\n");
+        let hash = fixture_git(
+            &git,
+            &root,
+            &["hash-object", "-w", "-t", "commit", "--stdin"],
+            commit.as_bytes(),
+        );
+        fs::write(root.join(".git/refs/heads/fixture"), format!("{hash}\n")).unwrap();
+        let clean = snapshot(&root, temp.path(), false, true).worktree.unwrap();
+        assert_eq!(clean, Worktree::default());
+        fs::rename(
+            root.join("renomear título.txt"),
+            root.join("novo título.txt"),
+        )
+        .unwrap();
+        fixture_git(&git, &root, &["add", "-A"], b"");
+        fs::write(root.join("modified.txt"), b"modified after stage").unwrap();
+        fs::remove_file(root.join("removed.txt")).unwrap();
+        fs::write(root.join("untracked.txt"), b"fixture").unwrap();
+        let index = fs::read(root.join(".git/index")).unwrap();
+        let result = snapshot(&root, temp.path(), false, true).worktree.unwrap();
+        assert_eq!(
+            (
+                result.staged,
+                result.renamed,
+                result.unstaged,
+                result.removed,
+                result.untracked
+            ),
+            (1, 1, 2, 1, 1)
+        );
+        assert!(!result.incomplete);
+        assert_eq!(fs::read(root.join(".git/index")).unwrap(), index);
+        assert!(root.join("untracked.txt").is_file());
     }
 }

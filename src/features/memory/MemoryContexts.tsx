@@ -34,7 +34,9 @@ export function MemoryContexts({ records, complete, activeId, targetId, onOpen, 
         <summary>
           <div className="memory-context-title">
             <strong>{context.title}</strong>
-            <span className="memory-evidence" data-confidence={context.confidence}>{level[context.confidence]}</span>
+            <span className="memory-evidence" data-confidence={context.confidence}>
+              {context.grouping === 'time' ? 'Agrupamento temporal' : level[context.confidence]}
+            </span>
           </div>
           <span>{formatDateTime(context.from)}{context.to > context.from && ' – ' + formatDateTime(context.to)}</span>
           <span>{[
@@ -46,7 +48,7 @@ export function MemoryContexts({ records, complete, activeId, targetId, onOpen, 
         <div className="memory-context-body">
           {context.projectId && <p>O contexto reúne registros de arquivos ou Git associados ao projeto no mesmo dispositivo.</p>}
           {suggested && <p>As sessões marcadas como sugeridas estiveram a até oito minutos dessas evidências no mesmo dispositivo, sem outro projeto candidato.</p>}
-          {context.confidence === 'suggested' && <p>Sessões do mesmo aplicativo, no mesmo dispositivo, separadas por até dois minutos.</p>}
+          {context.grouping === 'time' && <p>Sessões no mesmo dispositivo, separadas por até dois minutos.</p>}
           {apps.length > 0 && <p>Aplicativos {apps.join(', ')}</p>}
           <ol className="memory-record-list" aria-label="Registros originais">
             {context.entries.map(({ record, suggested }) => <li key={record.kind + ':' + record.id}>

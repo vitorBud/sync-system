@@ -89,6 +89,10 @@ export type Project = {
   headHash: string | null;
   stagedFiles: number | null;
   lastActivityAtUtcMs: number | null;
+  deviceId?: string;
+  gitOkAtUtcMs?: number | null;
+  worktreeCheckedAtUtcMs?: number | null;
+  worktree?: GitWorktree | null;
 };
 
 export type ProjectSettings = Pick<Project, 'name' | 'gitEnabled' | 'gitMessages' | 'editor'> & {
@@ -97,16 +101,24 @@ export type ProjectSettings = Pick<Project, 'name' | 'gitEnabled' | 'gitMessages
 };
 
 export type GitCommit = { hash: string; committedAtUtcMs: number; subject: string | null };
+export type GitWorktree = {
+  staged: number; unstaged: number; untracked: number; removed: number; renamed: number; conflicted: number;
+  incomplete: boolean; ahead: number | null; behind: number | null;
+};
 export type ProjectGit = {
   state: string;
   branch: string | null;
   stagedFiles: number | null;
   commits: GitCommit[];
   checkedAtUtcMs: number;
+  lastSuccessAtUtcMs?: number | null;
+  worktree?: GitWorktree | null;
 };
 
 export type MemoryRank = { name: string; count: number; durationMs: number };
 export type MemorySummary = {
+  attentionSources?: number;
+  dirtyProjects?: string[];
   records: number;
   sessions: number;
   files: number;
@@ -116,4 +128,10 @@ export type MemorySummary = {
   projects: MemoryRank[];
 };
 
-export type MemoryRecovery = { projects: Project[]; files: HistoryRecord[]; apps: HistoryRecord[]; latest: HistoryRecord | null };
+export type MemoryRecovery = {
+  projects: Project[]; files: HistoryRecord[]; apps: HistoryRecord[]; latest: HistoryRecord | null;
+  resume?: {
+    id: string; projectId: string; deviceId: string; observedAtUtcMs: number; evidence: HistoryRecord[];
+    actions: ('openFolder' | 'openEditor' | 'showGit' | 'showTimeline')[];
+  } | null;
+};

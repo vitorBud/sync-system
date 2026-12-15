@@ -112,7 +112,7 @@ export function MemoryHistory({ day, days, filter, view, collectionAvailable, li
       <span className="memory-record-icon"><Icon name={moment.projectId ? 'branch' : 'timeline'} /></span>
       <span className="memory-record-copy">
         <strong>{moment.title}</strong>
-        <small>{moment.confidence === 'confirmed' ? 'Contexto confirmado' : moment.confidence === 'suggested'
+        <small>{moment.grouping === 'time' ? 'Agrupamento temporal' : moment.confidence === 'confirmed' ? 'Contexto confirmado' : moment.confidence === 'suggested'
           ? 'Agrupamento sugerido' : 'Registro original'}</small>
         <small>{formatTime(moment.from)} · {moment.entries.length} {moment.entries.length === 1 ? 'registro' : 'registros'}</small>
       </span>
@@ -166,7 +166,8 @@ export function MemoryHistory({ day, days, filter, view, collectionAvailable, li
     </div>}
     {selectedMoment && <Dialog title={selectedMoment.title} onCancel={() => setMomentId(undefined)}>
       {close => <>
-        <p className="sync-dialog-description">{selectedMoment.confidence === 'confirmed' ? 'Contexto confirmado por evidências'
+        <p className="sync-dialog-description">{selectedMoment.grouping === 'time' ? 'Sessões próximas da mesma instalação.'
+          : selectedMoment.confidence === 'confirmed' ? 'Contexto confirmado por evidências'
           : selectedMoment.confidence === 'suggested' ? 'Agrupamento sugerido' : 'Atividade registrada'}</p>
         <ol className="memory-record-list" aria-label="Registros originais">
           {selectedMoment.entries.map(({ record, suggested }) => <li key={record.kind + ':' + record.id}>

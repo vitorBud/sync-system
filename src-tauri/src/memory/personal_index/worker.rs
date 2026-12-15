@@ -21,6 +21,8 @@ use crate::memory::{
 };
 
 const BATCH: usize = 48;
+const OFFLINE_RECONCILE_DELAY_MS: i64 = 15_000;
+const UNAVAILABLE_RETRY_MS: i64 = 120_000;
 
 fn stamp(time: SystemTime) -> Option<i64> {
     i64::try_from(time.duration_since(UNIX_EPOCH).ok()?.as_millis()).ok()
@@ -37,7 +39,7 @@ pub(super) fn file_identity(path: &Path, metadata: &Metadata) -> Option<String> 
     {
         use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
         use windows_sys::Win32::Storage::FileSystem::{
-            GetFileInformationByHandle, BY_HANDLE_FILE_INFORMATION,
+            GetFileInformationByHandle, GetFinalPathNameByHandleW, BY_HANDLE_FILE_INFORMATION,
         };
         let _ = metadata;
         // FILE_FLAG_OPEN_REPARSE_POINT and access_mode(0) keep this to attributes on the leaf.
@@ -52,6 +54,22 @@ pub(super) fn file_identity(path: &Path, metadata: &Metadata) -> Option<String> 
             || info.dwFileAttributes & 0x400 != 0
             || info.nNumberOfLinks != 1
         {
+            return None;
+        }
+        let mut resolved = [0u16; 4096];
+        let length = unsafe {
+            GetFinalPathNameByHandleW(
+                handle.as_raw_handle().cast(),
+                resolved.as_mut_ptr(),
+                resolved.len() as u32,
+                0,
+            )
+        } as usize;
+        if length == 0 || length >= resolved.len() {
+            return None;
+        }
+        let resolved = String::from_utf16(&resolved[..length]).ok()?;
+        if filesystem::path_key(Path::new(&resolved)) != filesystem::path_key(path) {
             return None;
         }
         Some(format!(
@@ -70,21 +88,24 @@ fn indexed_file(root: &Path, relative: &Path, metadata: &Metadata) -> Option<Ent
     let name = relative.file_name()?.to_str()?.to_owned();
     let path = root.join(relative);
     let identity = file_identity(&path, metadata)?;
-    // Revalidate after taking the native ID. The action path is revalidated independently on every use.
-    let after = filesystem::index_metadata(root, relative).ok()??;
-    if !after.is_file() || file_identity(&path, &after).as_deref() != Some(&identity) {
-        return None;
-    }
     let extension = relative
         .extension()
         .and_then(|part| part.to_str())
         .map(str::to_lowercase);
     let classification = match extension.as_deref() {
-        Some("pdf" | "doc" | "docx" | "odt" | "rtf" | "txt" | "md") => "Documento",
+        Some("pdf") => "PDF",
+        Some("doc" | "docx" | "odt" | "rtf" | "txt" | "md" | "pages") => "Documento",
         Some("png" | "jpg" | "jpeg" | "heic" | "webp" | "gif") => "Imagem",
-        Some("csv" | "xlsx" | "ods" | "tsv") => "Planilha",
-        Some("rs" | "ts" | "tsx" | "js" | "py" | "go" | "swift" | "css" | "html") => "Código",
-        _ => "Arquivo",
+        Some("mp4" | "mov" | "mkv" | "webm" | "avi" | "m4v") => "Vídeo",
+        Some("mp3" | "aac" | "m4a" | "wav" | "flac" | "ogg" | "opus") => "Áudio",
+        Some("csv" | "xls" | "xlsx" | "ods" | "tsv" | "numbers") => "Planilha",
+        Some("ppt" | "pptx" | "odp" | "key") => "Apresentação",
+        Some("zip" | "7z" | "rar" | "tar" | "gz" | "xz" | "bz2") => "Arquivo compactado",
+        Some(
+            "rs" | "ts" | "tsx" | "js" | "jsx" | "py" | "go" | "swift" | "css" | "html" | "java"
+            | "kt" | "c" | "cpp" | "cs" | "rb" | "php" | "sql" | "sh",
+        ) => "Código-fonte",
+        _ => "Outro arquivo",
     };
     Some(Entry {
         key: filesystem::path_key(relative),
@@ -93,9 +114,9 @@ fn indexed_file(root: &Path, relative: &Path, metadata: &Metadata) -> Option<Ent
         path_key: Some(filesystem::path_key(&path)),
         native_key: Some(identity),
         extension,
-        bytes: i64::try_from(after.len()).ok(),
-        created: after.created().ok().and_then(stamp),
-        modified: after.modified().ok().and_then(stamp),
+        bytes: i64::try_from(metadata.len()).ok(),
+        created: metadata.created().ok().and_then(stamp),
+        modified: metadata.modified().ok().and_then(stamp),
         metadata: serde_json::json!({"format":classification}),
     })
 }
@@ -124,6 +145,12 @@ fn claim(service: &MemoryService) -> MemoryResult<Option<IndexSource>> {
             return Ok(None);
         }
         let tx = connection.transaction()?;
+        let now = db::utc_now_ms()?;
+        tx.execute(
+            "UPDATE memory_index_sources SET state='queued', generation=generation+1, reconcile_after_utc_ms=NULL
+             WHERE kind='files' AND state IN ('ready','partial','unavailable') AND reconcile_after_utc_ms<=?1",
+            [now],
+        )?;
         let job = tx
             .query_row(
                 &format!("{SOURCES} WHERE state='queued' ORDER BY authorized_at_utc_ms,id LIMIT 1"),
@@ -143,16 +170,32 @@ fn claim(service: &MemoryService) -> MemoryResult<Option<IndexSource>> {
 }
 
 fn store(connection: &Connection, job: &IndexSource, entry: Entry, now: i64) -> MemoryResult<()> {
-    // A detectable rename within the same source keeps the ID. A different source never inherits it.
+    // Keep the ID within one source. Probe the native key directly: otherwise SQLite
+    // may use the recency index and scan most of the source for every discovered file.
     if let Some(identity) = &entry.native_key {
         connection.execute(
             "UPDATE memory_index_entities SET entry_key=?2 WHERE id=(
-                SELECT id FROM memory_index_entities WHERE source_id=?1 AND native_key=?3
+                SELECT id FROM memory_index_entities INDEXED BY memory_index_identity
+                WHERE source_id=?1 AND native_key=?3
                   AND (available=1 OR (?4 IS NOT NULL AND created_at_utc_ms=?4))
                 ORDER BY available DESC, observed_at_utc_ms DESC LIMIT 1)
              AND NOT EXISTS(SELECT 1 FROM memory_index_entities WHERE source_id=?1 AND entry_key=?2)",
             params![job.id,entry.key,identity,entry.created])?;
     }
+    let query_metadata = [
+        "format",
+        "launcher",
+        "platform",
+        "identifier",
+        "publisher",
+        "version",
+        "processor",
+        "system",
+    ]
+    .into_iter()
+    .filter_map(|key| entry.metadata.get(key).and_then(serde_json::Value::as_str))
+    .collect::<Vec<_>>()
+    .join(" ");
     let text = fold(
         &[
             entry.name.as_str(),
@@ -160,29 +203,30 @@ fn store(connection: &Connection, job: &IndexSource, entry: Entry, now: i64) -> 
             entry.extension.as_deref().unwrap_or(""),
             job.label.as_str(),
             job.kind.label(),
-            entry
-                .metadata
-                .get("format")
-                .and_then(|value| value.as_str())
-                .unwrap_or(""),
+            &query_metadata,
         ]
         .join(" "),
     );
     connection.execute(
         "INSERT INTO memory_index_entities
          (id,source_id,entry_key,name,search_text,relative_path,path_key,native_key,extension,byte_size,
-          created_at_utc_ms,modified_at_utc_ms,discovered_at_utc_ms,observed_at_utc_ms,generation,available,metadata)
-         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?13,?14,1,?15)
+          created_at_utc_ms,modified_at_utc_ms,discovered_at_utc_ms,observed_at_utc_ms,generation,available,metadata,name_folded)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?13,?14,1,?15,?16)
          ON CONFLICT(source_id,entry_key) DO UPDATE SET name=excluded.name,search_text=excluded.search_text,
            relative_path=excluded.relative_path,path_key=excluded.path_key,native_key=excluded.native_key,
            extension=excluded.extension,byte_size=excluded.byte_size,created_at_utc_ms=excluded.created_at_utc_ms,
            modified_at_utc_ms=excluded.modified_at_utc_ms,
            observed_at_utc_ms=CASE WHEN available=0 OR modified_at_utc_ms IS NOT excluded.modified_at_utc_ms
               OR byte_size IS NOT excluded.byte_size OR name<>excluded.name OR metadata<>excluded.metadata
+              OR relative_path IS NOT excluded.relative_path
               THEN excluded.observed_at_utc_ms ELSE observed_at_utc_ms END,
-           generation=excluded.generation,available=1,metadata=excluded.metadata",
+           revision=CASE WHEN available=0 OR modified_at_utc_ms IS NOT excluded.modified_at_utc_ms
+              OR byte_size IS NOT excluded.byte_size OR name<>excluded.name OR metadata<>excluded.metadata
+              OR relative_path IS NOT excluded.relative_path
+              THEN revision+1 ELSE revision END,
+           generation=excluded.generation,available=1,metadata=excluded.metadata,name_folded=excluded.name_folded",
         params![Uuid::new_v4().to_string(),job.id,entry.key,entry.name,text,entry.relative,entry.path_key,
-            entry.native_key,entry.extension,entry.bytes,entry.created,entry.modified,now,job.generation,entry.metadata.to_string()])?;
+            entry.native_key,entry.extension,entry.bytes,entry.created,entry.modified,now,job.generation,entry.metadata.to_string(),fold(&entry.name)])?;
     Ok(())
 }
 
@@ -225,7 +269,7 @@ fn commit_scan(service: &MemoryService, job: &IndexSource, partial: bool) -> Mem
         if !permit(&tx,job,&["running"])? {return Ok(())}
         let now=db::utc_now_ms()?;
         if !partial {
-            tx.execute("UPDATE memory_index_entities SET available=0,observed_at_utc_ms=?3
+            tx.execute("UPDATE memory_index_entities SET available=0,observed_at_utc_ms=?3,revision=revision+1
                 WHERE source_id=?1 AND generation<>?2 AND available=1",params![job.id,job.generation,now])?;
         } else {
             tx.execute("DELETE FROM memory_index_entities WHERE id IN (SELECT id FROM memory_index_entities
@@ -234,7 +278,9 @@ fn commit_scan(service: &MemoryService, job: &IndexSource, partial: bool) -> Mem
         }
         prune_missing(&tx, &job.id, now)?;
         let status=if partial {"partial"} else {"ready"};
-        tx.execute("UPDATE memory_index_sources SET state=?2,updated_at_utc_ms=?3 WHERE id=?1",params![job.id,status,now])?;
+        tx.execute("UPDATE memory_index_sources SET state=?2,updated_at_utc_ms=?3,
+            scanned=(SELECT count(*) FROM memory_index_entities WHERE source_id=?1 AND available=1)
+            WHERE id=?1",params![job.id,status,now])?;
         tx.commit()?;
         Ok(())
     })
@@ -252,6 +298,14 @@ fn prune_missing(connection: &Connection, source: &str, now: i64) -> MemoryResul
 
 fn reader(root: &Path, relative: &Path) -> MemoryResult<ReadDir> {
     let dir = root.join(relative);
+    if relative.as_os_str().is_empty()
+        && (!fs::symlink_metadata(root).is_ok_and(|meta| meta.is_dir() && !meta.is_symlink())
+            || !root
+                .canonicalize()
+                .is_ok_and(|path| filesystem::path_key(&path) == filesystem::path_key(root)))
+    {
+        return Err(MemoryError::FolderUnavailable);
+    }
     if !relative.as_os_str().is_empty()
         && !filesystem::index_metadata(root, relative)?.is_some_and(|data| data.is_dir())
     {
@@ -407,7 +461,7 @@ fn incremental(
         let now=db::utc_now_ms()?;
         let changed=full || !entries.is_empty() || !missing.is_empty();
         for path in missing {
-            tx.execute("UPDATE memory_index_entities SET available=0,observed_at_utc_ms=?3 WHERE source_id=?1 AND available=1
+            tx.execute("UPDATE memory_index_entities SET available=0,observed_at_utc_ms=?3,revision=revision+1 WHERE source_id=?1 AND available=1
                 AND (entry_key=?2 OR memory_under(entry_key,?2))",params![job.id,path,now])?;
         }
         let mut count: i64 = tx.query_row("SELECT count(*) FROM memory_index_entities WHERE source_id=?1 AND available=1",
@@ -423,12 +477,43 @@ fn incremental(
         }
         if changed { prune_missing(&tx, &job.id, now)?; }
         if full {
-            tx.execute("UPDATE memory_index_sources SET state='queued',generation=generation+1 WHERE id=?1",[&job.id])?;
+            tx.execute("UPDATE memory_index_sources SET state='queued',generation=generation+1,reconcile_after_utc_ms=NULL WHERE id=?1",[&job.id])?;
         } else if changed {
-            tx.execute("UPDATE memory_index_sources SET updated_at_utc_ms=?2 WHERE id=?1",params![job.id,now])?;
+            tx.execute("UPDATE memory_index_sources SET updated_at_utc_ms=?2,
+                scanned=(SELECT count(*) FROM memory_index_entities WHERE source_id=?1 AND available=1)
+                WHERE id=?1",params![job.id,now])?;
         }
         tx.commit()?;
         Ok(changed)
+    })
+}
+
+fn recover_jobs(connection: &Connection, now: i64) -> MemoryResult<()> {
+    connection.execute(
+        "UPDATE memory_index_sources SET state='queued',generation=generation+1 WHERE state='running'", [],
+    )?;
+    // Nested changes may leave the timestamp of the root unchanged. Reconcile once
+    // after restarting, at a lower priority than explicitly queued work.
+    connection.execute(
+        "UPDATE memory_index_sources SET reconcile_after_utc_ms=?1
+         WHERE kind='files' AND state IN ('ready','partial','unavailable')",
+        [now.saturating_add(OFFLINE_RECONCILE_DELAY_MS)],
+    )?;
+    Ok(())
+}
+
+fn mark_unavailable(service: &MemoryService, job: &IndexSource) -> MemoryResult<bool> {
+    service.with_connection(|connection| {
+        let now = db::utc_now_ms()?;
+        Ok(connection.execute(
+            "UPDATE memory_index_sources SET state='unavailable', reconcile_after_utc_ms=?3
+             WHERE id=?1 AND generation=?2 AND state IN ('running','ready','partial')",
+            params![
+                job.id,
+                job.generation,
+                now.saturating_add(UNAVAILABLE_RETRY_MS)
+            ],
+        )? > 0)
     })
 }
 
@@ -459,10 +544,11 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
     let mut next = Instant::now() + Duration::from_secs(12);
     let mut recovered = false;
     let mut suspended = false;
+    let mut root_check = Instant::now() + Duration::from_secs(30);
     while !service.control.stopped() {
         let ready=service.with_connection(|connection| {
             if !recovered {
-                connection.execute("UPDATE memory_index_sources SET state='queued',generation=generation+1 WHERE state='running'",[])?;
+                recover_jobs(connection, db::utc_now_ms()?)?;
             }
             let status=repository::preferences(connection)?;
             if !status.enabled || status.paused {
@@ -479,6 +565,30 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
         });
         if let Ok(sources) = ready {
             recovered = true;
+            if Instant::now() >= root_check {
+                root_check = Instant::now() + Duration::from_secs(30);
+                let policy = service.with_connection(|connection| {
+                    Ok(collection_store::policy(connection, service.home.clone())?.files)
+                });
+                if let Ok(policy) = policy {
+                    let mut invalid = false;
+                    for source in sources
+                        .iter()
+                        .filter(|job| matches!(job.state.as_str(), "ready" | "partial"))
+                    {
+                        if source
+                            .root
+                            .as_deref()
+                            .is_some_and(|root| policy.validate_root(Path::new(root)).is_err())
+                        {
+                            invalid |= mark_unavailable(&service, source).unwrap_or(false);
+                        }
+                    }
+                    if invalid {
+                        let _ = app.emit("memory:index-changed", true);
+                    }
+                }
+            }
             if let Some(watcher) = &mut watcher {
                 let roots = sources
                     .iter()
@@ -526,32 +636,35 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
                 let reconcile = overflow.swap(false, Ordering::AcqRel);
                 let changes = std::mem::take(&mut paths).into_iter().collect::<Vec<_>>();
                 let mut updated = false;
+                let mut unavailable = false;
                 for job in sources.iter().filter(|job| job.kind == IndexKind::Files) {
                     if !changes.is_empty() || reconcile {
-                        updated |= incremental(&service, job, &changes, reconcile).unwrap_or(false);
+                        match incremental(&service, job, &changes, reconcile) {
+                            Ok(changed) => updated |= changed,
+                            Err(
+                                MemoryError::FolderUnavailable
+                                | MemoryError::FolderPermissionRequired
+                                | MemoryError::InvalidFolder,
+                            ) => {
+                                unavailable |= mark_unavailable(&service, job).unwrap_or(false);
+                            }
+                            Err(_) => {}
+                        }
                     }
                 }
-                if updated {
-                    let _ = app.emit("memory:index-changed", false);
+                if updated || unavailable {
+                    let _ = app.emit("memory:index-changed", unavailable);
                 }
             }
             if let Ok(Some(job)) = claim(&service) {
-                if scan(&app, &service, &job).is_err() {
-                    let _ = service.with_connection(|connection| {
-                        connection.execute(
-                            "UPDATE memory_index_sources SET state='unavailable'
-                            WHERE id=?1 AND generation=?2 AND state='running'",
-                            params![job.id, job.generation],
-                        )?;
-                        Ok(())
-                    });
-                }
-                let _ = app.emit("memory:index-changed", false);
+                let unavailable = scan(&app, &service, &job).is_err()
+                    && mark_unavailable(&service, &job).unwrap_or(false);
+                let _ = app.emit("memory:index-changed", unavailable);
                 continue;
             }
         }
         let epoch = service.control.epoch();
-        service.control.wait(epoch, Some(Duration::from_secs(1)));
+        service.control.wait(epoch, Some(Duration::from_secs(2)));
     }
 }
 
@@ -628,9 +741,10 @@ mod tests {
         );
         let detail = service.index_detail(id).unwrap();
         assert_eq!(detail.relations[0].evidence, "explicitConsent");
-        assert_eq!(detail.relations[1].evidence, "authorizedDirectory");
-        service.revoke_project(&project.id).unwrap();
-        assert_eq!(service.index_detail(id).unwrap().relations.len(), 1);
+        assert_eq!(detail.relations[1].evidence, "localInstallation");
+        assert_eq!(detail.relations[2].evidence, "authorizedDirectory");
+        service.revoke_project(&project.id, false).unwrap();
+        assert_eq!(service.index_detail(id).unwrap().relations.len(), 2);
         let renamed = docs.join("Favorecidos.pdf");
         fs::rename(&path, &renamed).unwrap();
         let ready = service.index_sources().unwrap().remove(0);
@@ -664,8 +778,17 @@ mod tests {
 
     #[test]
     fn indexed_files_page_through_a_synthetic_collection() {
+        index_paging_fixture(2000);
+    }
+
+    #[test]
+    fn index_search_remains_paginated_at_ten_thousand_files() {
+        index_paging_fixture(10_000);
+    }
+
+    fn index_paging_fixture(count: usize) {
         let (_temp, docs, service) = setup();
-        for number in 0..2000 {
+        for number in 0..count {
             fs::write(docs.join(format!("Documento-{number:04}.txt")), b"fixture").unwrap();
         }
         service
@@ -683,10 +806,10 @@ mod tests {
             })
             .unwrap();
         println!(
-            "Personal Index, 2.000 arquivos sintéticos: scan {scan_duration:?}, pesquisa {:?}",
+            "Personal Index, {count} arquivos sintéticos: scan {scan_duration:?}, pesquisa {:?}",
             start.elapsed()
         );
-        assert_eq!(service.index_sources().unwrap()[0].scanned, 2000);
+        assert_eq!(service.index_sources().unwrap()[0].scanned, count as i64);
         assert_eq!(first.next_offset, Some(24));
         let second = service
             .index_search(IndexQuery {
@@ -699,5 +822,58 @@ mod tests {
             .entities
             .iter()
             .all(|item| !first.entities.iter().any(|other| other.id == item.id)));
+    }
+
+    #[test]
+    fn restart_reconciles_nested_edits_and_preserves_authorizations_and_entity_ids() {
+        let (temp, docs, service) = setup();
+        let first = docs.join("documento-antes.pdf");
+        let later = docs.join("documento-depois.pdf");
+        fs::write(&first, b"fixture").unwrap();
+        let source = service
+            .authorize_index(IndexKind::Files, Some(&docs), true, CONSENT)
+            .unwrap();
+        scan_files(&service, &claim(&service).unwrap().unwrap()).unwrap();
+        let entity = service
+            .index_search(IndexQuery::default())
+            .unwrap()
+            .entities
+            .remove(0);
+        let installation = service.identity().unwrap().id;
+        drop(service);
+        fs::create_dir(docs.join("Subpasta")).unwrap();
+        fs::rename(&first, &later).unwrap();
+        fs::write(docs.join("Subpasta/adicionado.xlsx"), b"fixture").unwrap();
+        let reopened = MemoryService::new().with_home(Some(docs.parent().unwrap().to_owned()));
+        reopened
+            .initialize(Ok(temp.path().join("storage")))
+            .unwrap();
+        reopened
+            .with_connection(|connection| {
+                recover_jobs(connection, db::utc_now_ms()? - OFFLINE_RECONCILE_DELAY_MS)
+            })
+            .unwrap();
+        assert_eq!(reopened.index_sources().unwrap()[0].id, source.id);
+        scan_files(&reopened, &claim(&reopened).unwrap().unwrap()).unwrap();
+        assert_eq!(reopened.identity().unwrap().id, installation);
+        assert_eq!(
+            reopened.index_detail(&entity.id).unwrap().entity.name,
+            "documento-depois.pdf"
+        );
+        let page = reopened
+            .index_search(IndexQuery {
+                term: "planilha xlsx".into(),
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(page.entities.len(), 1);
+        assert_eq!(page.entities[0].name, "adicionado.xlsx");
+        assert!(reopened
+            .index_search(IndexQuery {
+                limit: Some(1_000),
+                ..Default::default()
+            })
+            .is_err());
+        assert!(reopened.index_detail("../fora").is_err());
     }
 }

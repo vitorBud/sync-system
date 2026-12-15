@@ -2,33 +2,38 @@ import { useEffect, useState } from 'react';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { activityLabel } from './MemoryRecord';
+import { formatDateTime } from './time';
 import type { HistoryRecord, MemoryRecovery as Recovery, Project } from './types';
 
-export function MemoryRecovery({ revision, onContext, onProject, onTimeline }: {
+export function MemoryRecovery({ revision, privacyRevision, onContext, onProject, onTimeline }: {
   revision: number; onContext: (record: HistoryRecord) => void;
+  privacyRevision: number;
   onProject: (project: Project) => void; onTimeline: () => void;
 }) {
-  const [data, setData] = useState<Recovery>();
+  const [result, setResult] = useState<{ data: Recovery; privacyRevision: number }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
     void memoryApi.recovery().then(result => {
-      if (active) { setData(result); setError(''); }
+      if (active) { setResult({ data: result, privacyRevision }); setError(''); }
     }).catch(cause => {
       if (active) setError(memoryErrorMessage(cause, 'Não foi possível recuperar as atividades recentes.'));
     });
     return () => { active = false; };
-  }, [revision, attempt]);
+  }, [revision, privacyRevision, attempt]);
 
+  const data = result?.privacyRevision === privacyRevision ? result.data : undefined;
+  const resume = data?.resume;
   const [project, ...otherProjects] = data?.projects ?? [];
   const [file, ...otherFiles] = data?.files ?? [];
   const latest = data?.latest;
-  const moreFiles = otherFiles.filter(record => record.id !== latest?.id);
+  const related = resume?.evidence ?? [];
+  const moreFiles = otherFiles.filter(record => record.id !== latest?.id && !related.some(item => item.id === record.id));
   const apps = [...(data?.apps ?? [])].filter(record => record.id !== latest?.id)
     .sort((a, b) => b.startedAtUtcMs - a.startedAtUtcMs).slice(0, 3);
   const hasRecent = project || file || latest;
-  const hasMore = otherProjects.length > 0 || moreFiles.length > 0 || apps.length > 0;
+  const hasMore = otherProjects.length > 0 || moreFiles.length > 0 || apps.length > 0 || related.length > 0;
 
   function projectItem(item: Project) {
     return <button type="button" className="memory-resume-row memory-resume-activity memory-resume-project" key={item.id}
@@ -37,6 +42,9 @@ export function MemoryRecovery({ revision, onContext, onProject, onTimeline }: {
       <span className="memory-resume-copy">
         <small>Retomar projeto</small>
         <strong title={item.name}>{item.name}</strong>
+        {item.id === resume?.projectId && <small>
+          {[item.branch, 'Este computador', formatDateTime(resume.observedAtUtcMs)].filter(Boolean).join(' · ')}
+        </small>}
       </span>
       <span className="memory-resume-arrow"><Icon name="chevron" /></span>
     </button>;
@@ -85,6 +93,8 @@ export function MemoryRecovery({ revision, onContext, onProject, onTimeline }: {
     {hasMore && <details className="memory-resume-more">
       <summary className="memory-quiet-action">Mais recentes <Icon name="chevron" /></summary>
       <div className="memory-resume-items">
+        {related.filter(record => record.id !== latest?.id && record.id !== file?.id)
+          .map(record => record.category === 'file' ? fileItem(record) : activityItem(record))}
         {otherProjects.map(projectItem)}
         {moreFiles.map(fileItem)}
         {apps.map(record => activityItem(record))}

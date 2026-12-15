@@ -69,6 +69,7 @@ pub(crate) struct IndexSource {
     #[serde(skip)]
     generation: i64,
     state: String,
+    reconciliation_pending: bool,
     scanned: i64,
     updated_at_utc_ms: Option<i64>,
 }
@@ -120,6 +121,7 @@ pub(crate) struct Entity {
     project_id: Option<String>,
     project_name: Option<String>,
     metadata: serde_json::Value,
+    revision: i64,
 }
 
 #[derive(Serialize)]
@@ -134,6 +136,7 @@ pub(crate) struct IndexDetail {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Relation {
+    id: String,
     from_id: String,
     to_id: String,
     kind: &'static str,
@@ -183,13 +186,16 @@ fn source(row: &Row<'_>) -> rusqlite::Result<IndexSource> {
         state: row.get(5)?,
         scanned: row.get(6)?,
         updated_at_utc_ms: row.get(7)?,
+        reconciliation_pending: row.get(8)?,
     })
 }
 
-const SOURCES: &str = "SELECT id,kind,label,root,generation,state,scanned,updated_at_utc_ms FROM memory_index_sources";
+const SOURCES: &str = "SELECT id,kind,label,root,generation,state,scanned,updated_at_utc_ms,
+    reconcile_after_utc_ms IS NOT NULL FROM memory_index_sources";
 const ENTITIES: &str = "
     WITH eligible AS (
         SELECT e.*, s.kind, s.label AS source_label, m.local_device_id AS device,
+            e.available AND s.state<>'unavailable' AS live,
             (SELECT p.id FROM memory_projects p WHERE p.revoked=0
              AND memory_under(e.path_key,p.path_key)
              AND NOT EXISTS (SELECT 1 FROM privacy_exclusions x WHERE x.kind='folder'
@@ -201,12 +207,14 @@ const ENTITIES: &str = "
             SELECT 1 FROM privacy_exclusions x WHERE
             (x.kind='folder' AND memory_under(e.path_key,memory_file_key('',x.value)))
             OR (x.kind='app' AND s.kind='applications'
-              AND (lower(e.name)=lower(x.value) OR lower(e.entry_key)=lower(x.value)))
+              AND (lower(e.name)=lower(x.value) OR lower(e.entry_key)=lower(x.value)
+                OR CASE WHEN json_valid(e.metadata)
+                   THEN lower(json_extract(e.metadata,'$.identifier'))=lower(x.value) END))
         )
     )
     SELECT e.id,e.kind,e.source_id,e.source_label,e.name,e.extension,e.byte_size,
       e.created_at_utc_ms,e.modified_at_utc_ms,e.discovered_at_utc_ms,e.observed_at_utc_ms,
-      e.available,e.device,e.project,p.name,e.metadata
+      e.live,e.device,e.project,p.name,e.metadata, e.revision
     FROM eligible e LEFT JOIN memory_projects p ON p.id=e.project";
 
 fn entity(row: &Row<'_>) -> rusqlite::Result<Entity> {
@@ -228,6 +236,7 @@ fn entity(row: &Row<'_>) -> rusqlite::Result<Entity> {
         project_id: row.get(13)?,
         project_name: row.get(14)?,
         metadata: serde_json::from_str(&extra).unwrap_or(serde_json::Value::Null),
+        revision: row.get(16)?,
     })
 }
 
@@ -382,6 +391,7 @@ impl MemoryService {
                     };
                     tx.execute(
                         "UPDATE memory_index_sources SET state=?2,generation=generation+1,
+                        reconcile_after_utc_ms=NULL,
                         scanned=CASE WHEN ?2='queued' THEN 0 ELSE scanned END WHERE id=?1",
                         params![id, state],
                     )?;
@@ -412,10 +422,10 @@ impl MemoryService {
                 "{ENTITIES} WHERE (:kind IS NULL OR e.kind=:kind) AND (:project IS NULL OR e.project=:project)
                 AND (:device IS NULL OR e.device=:device)
                 AND (:term='' OR memory_matches(e.search_text || ' ' || memory_index_fold(COALESCE(p.name,'')),:term))
-                ORDER BY CASE WHEN :term='' THEN 0 WHEN memory_index_fold(e.name)=:term THEN 0
-                    WHEN instr(memory_index_fold(e.name),:term)=1 THEN 1
-                    WHEN instr(memory_index_fold(e.name),:term)>0 THEN 2 ELSE 3 END,
-                    e.available DESC, e.observed_at_utc_ms DESC, e.id LIMIT :limit OFFSET :offset"
+                ORDER BY CASE WHEN :term='' THEN 0 WHEN coalesce(e.name_folded,memory_index_fold(e.name))=:term THEN 0
+                    WHEN instr(coalesce(e.name_folded,memory_index_fold(e.name)),:term)=1 THEN 1
+                    WHEN instr(coalesce(e.name_folded,memory_index_fold(e.name)),:term)>0 THEN 2 ELSE 3 END,
+                    e.live DESC, e.observed_at_utc_ms DESC, e.id LIMIT :limit OFFSET :offset"
             ))?;
             let rows = statement.query_map(named_params! {":kind":query.kind.map(IndexKind::as_str),
                 ":project":query.project_id, ":device":query.device_id, ":term":term,
@@ -450,6 +460,7 @@ impl MemoryService {
             };
             entity.available = availability == "available";
             let edge = |from: &str, kind, evidence| Relation {
+                id: format!("{kind}:{from}:{}", entity.id),
                 from_id: from.to_owned(),
                 to_id: entity.id.clone(),
                 kind,
@@ -458,11 +469,10 @@ impl MemoryService {
                 observed_at_utc_ms: entity.observed_at_utc_ms,
                 device_id: entity.device_id.clone(),
             };
-            let mut relations = vec![edge(
-                &entity.source_id,
-                "authorizedSource",
-                "explicitConsent",
-            )];
+            let mut relations = vec![
+                edge(&entity.source_id, "authorizedSource", "explicitConsent"),
+                edge(&entity.device_id, "deviceEntity", "localInstallation"),
+            ];
             if let Some(project) = entity.project_id.as_deref() {
                 relations.push(edge(project, "projectFile", "authorizedDirectory"));
             }

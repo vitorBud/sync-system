@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::{
     collectors::filesystem,
     models::{MemoryError, MemoryResult},
-    project_git::{GitCommit, Snapshot},
+    project_git::{GitCommit, Snapshot, Worktree},
 };
 
 pub(super) const GIT_CONSENT_VERSION: u16 = 1;
@@ -44,6 +44,10 @@ pub(crate) struct Project {
     pub(super) head_hash: Option<String>,
     pub(super) staged_files: Option<u32>,
     pub(super) last_activity_at_utc_ms: Option<i64>,
+    pub(super) device_id: String,
+    pub(super) worktree: Option<Worktree>,
+    pub(super) worktree_checked_at_utc_ms: Option<i64>,
+    pub(super) git_ok_at_utc_ms: Option<i64>,
     #[serde(skip)]
     initialized: bool,
 }
@@ -56,10 +60,14 @@ pub(crate) struct ProjectGit {
     pub(super) staged_files: Option<usize>,
     pub(super) commits: Vec<GitCommit>,
     pub(super) checked_at_utc_ms: i64,
+    pub(super) last_success_at_utc_ms: Option<i64>,
+    pub(super) worktree: Option<Worktree>,
 }
 
 const PROJECT_COLUMNS: &str = "id, name, path, git_state, git_consent_version = 1,
-    git_messages, editor, branch, head_hash, staged_files, git_initialized";
+    git_messages, editor, branch, head_hash, staged_files, git_initialized, git_ok_at_utc_ms,
+    worktree_checked_at_utc_ms, worktree,
+    (SELECT local_device_id FROM memory_settings WHERE singleton=1)";
 
 fn read(row: &Row<'_>) -> rusqlite::Result<Project> {
     Ok(Project {
@@ -74,6 +82,12 @@ fn read(row: &Row<'_>) -> rusqlite::Result<Project> {
         head_hash: row.get(8)?,
         staged_files: row.get(9)?,
         initialized: row.get(10)?,
+        git_ok_at_utc_ms: row.get(11)?,
+        worktree_checked_at_utc_ms: row.get(12)?,
+        worktree: row
+            .get::<_, Option<String>>(13)?
+            .and_then(|data| serde_json::from_str(&data).ok()),
+        device_id: row.get(14)?,
         last_activity_at_utc_ms: None,
     })
 }
@@ -197,7 +211,10 @@ pub(super) fn save(
          checked_at_utc_ms=CASE WHEN ?3 IS NULL OR git_consent_version IS NULL THEN NULL ELSE checked_at_utc_ms END,
          branch=CASE WHEN ?3 IS NULL THEN NULL ELSE branch END,
          head_hash=CASE WHEN ?3 IS NULL THEN NULL ELSE head_hash END,
-         staged_files=CASE WHEN ?3 IS NULL THEN NULL ELSE staged_files END
+         staged_files=CASE WHEN ?3 IS NULL THEN NULL ELSE staged_files END,
+         git_ok_at_utc_ms=CASE WHEN ?3 IS NULL THEN NULL ELSE git_ok_at_utc_ms END,
+         worktree_checked_at_utc_ms=CASE WHEN ?3 IS NULL THEN NULL ELSE worktree_checked_at_utc_ms END,
+         worktree=CASE WHEN ?3 IS NULL THEN NULL ELSE worktree END
          WHERE id=?1",
         params![project.id, name, version, messages, change.editor.map(|_| "vscode")],
     )?;
@@ -212,7 +229,8 @@ pub(super) fn revoke(tx: &Transaction<'_>, id: &str) -> MemoryResult<()> {
     )?;
     tx.execute(
         "UPDATE memory_projects SET revoked=1, git_consent_version=NULL, git_messages=0, editor=NULL,
-          git_initialized=0, checked_at_utc_ms=NULL, branch=NULL, head_hash=NULL, staged_files=NULL
+          git_initialized=0, checked_at_utc_ms=NULL, branch=NULL, head_hash=NULL, staged_files=NULL,
+          git_ok_at_utc_ms=NULL, worktree_checked_at_utc_ms=NULL, worktree=NULL
          WHERE id=?1",
         [id],
     )?;
@@ -288,6 +306,30 @@ pub(super) fn apply_snapshot(
         || project.branch.as_deref() != branch
         || project.head_hash.as_deref() != head
         || project.staged_files.map(|count| count as usize) != snapshot.staged_files;
+    let worktree_changed = match (&project.worktree, &snapshot.worktree) {
+        (Some(previous), Some(current)) if !previous.incomplete && !current.incomplete => {
+            (
+                previous.staged,
+                previous.unstaged,
+                previous.untracked,
+                previous.removed,
+                previous.renamed,
+                previous.conflicted,
+            ) != (
+                current.staged,
+                current.unstaged,
+                current.untracked,
+                current.removed,
+                current.renamed,
+                current.conflicted,
+            )
+        }
+        _ => false,
+    };
+    changed |= snapshot
+        .worktree
+        .as_ref()
+        .is_some_and(|state| project.worktree.as_ref() != Some(state));
     if project.initialized {
         if project.branch.as_deref() != branch {
             changed |= record(tx, project, "git_branch_changed", branch, None, now)?;
@@ -328,17 +370,28 @@ pub(super) fn apply_snapshot(
                 }
             }
         }
+        if worktree_changed {
+            changed |= record(tx, project, "git_worktree_changed", branch, None, now)?;
+        }
     }
+    let worktree = snapshot
+        .worktree
+        .as_ref()
+        .and_then(|state| serde_json::to_string(state).ok());
     tx.execute(
         "UPDATE memory_projects SET git_state=?2, branch=?3, head_hash=?4, staged_files=?5,
-         checked_at_utc_ms=?6, git_initialized=1 WHERE id=?1",
+         checked_at_utc_ms=?6, git_ok_at_utc_ms=?6, git_initialized=1,
+         worktree=coalesce(?7, worktree),
+         worktree_checked_at_utc_ms=CASE WHEN ?7 IS NULL THEN worktree_checked_at_utc_ms ELSE ?6 END
+         WHERE id=?1",
         params![
             project.id,
             snapshot.state,
             branch,
             head,
             snapshot.staged_files.map(|n| n as i64),
-            now
+            now,
+            worktree
         ],
     )?;
     Ok(changed)

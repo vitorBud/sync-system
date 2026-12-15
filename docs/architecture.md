@@ -25,6 +25,8 @@ O Memory mantém histórico de observações e um índice de metadados no mesmo 
 
 Para uma integração futura com Connect, os contratos de consulta carregam UUID da instalação, IDs das entidades e fonte autorizada. Os cadastros remotos continuam apenas cadastros. Para Assistant, busca e detalhamento expõem metadados limitados e evidência, enquanto ações aceitam IDs e revalidam a permissão no Rust. Nenhum dos contratos atuais resolve identidade remota, transfere dados ou autoriza operações entre instalações. [Memory](memory.md)
 
+O esquema v5 acrescenta revisão por entidade, estado local do repositório e agendamento de recuperação do índice. Relações projetadas têm IDs derivados dos extremos e do tipo. O contexto de retomada usa um ID estável do projeto, origem, observação e evidências pagináveis no histórico. Uma futura sincronização deverá associar remoções a IDs da origem e registrar revogação explicitamente, pois a exclusão local remove os dados do índice. A identidade da instalação serve à origem e à deduplicação. Autenticação e consentimento para compartilhamento terão contratos próprios.
+
 ## Validação
 
 - `npm test` verifica capacidades, confirmação, concorrência e tratamento de erros.

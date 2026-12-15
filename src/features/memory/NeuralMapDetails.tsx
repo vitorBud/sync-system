@@ -71,7 +71,8 @@ export function NeuralMapDetails({ node, onClose, onRecord, onProject, onNavigat
     </dl>}
     {node.kind === 'context' && <>
       <p>{node.context.entries.length} registros · {formatDateTime(node.context.from)}</p>
-      <p>{node.context.confidence === 'confirmed' ? 'Registros associados ao mesmo projeto e dispositivo.'
+      <p>{node.context.grouping === 'time' ? 'Agrupamento de sessões próximas no mesmo dispositivo.'
+        : node.context.confidence === 'confirmed' ? 'Registros associados ao mesmo projeto e dispositivo.'
         : node.context.confidence === 'suggested' ? 'Registros próximos no tempo com origem compatível.'
         : 'Atividade sem contexto de projeto identificado.'}</p>
       {node.context.entries.some(entry => entry.suggested) && <p>As sessões ligadas por horário aparecem como sugestões.</p>}

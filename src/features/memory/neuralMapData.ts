@@ -6,7 +6,7 @@ import { activityContexts } from './contexts';
 import { applicationNodes, contextNode, groupNode, indexedNode, projectNode, recordNode, type MapCategory, type MapNode } from './neuralMapModel';
 import type { IndexKind } from './indexTypes';
 import { historyForDay, localDay } from './time';
-import type { MemoryFilter, Project } from './types';
+import type { MemoryFilter } from './types';
 
 export type MapBranch = { nodes: MapNode[]; note?: string };
 type RecordCategory = MemoryFilter['category'];
@@ -93,12 +93,12 @@ async function existingBranch(category: MapCategory, historyAvailable: boolean):
   };
 }
 
-export async function loadProjectBranch(project: Project): Promise<MapBranch> {
+export async function loadProjectBranch(projectId: string, gitEnabled: boolean): Promise<MapBranch> {
   const [fileResult, gitResult, indexResult, activity] = await Promise.allSettled([
-    recent('file', project.id),
-    project.gitEnabled ? memoryApi.projectGit(project.id) : Promise.resolve(undefined),
-    memoryApi.indexSearch({ kind: 'files', projectId: project.id, limit: 24 }),
-    recent(null, project.id),
+    recent('file', projectId),
+    gitEnabled ? memoryApi.projectGit(projectId, false) : Promise.resolve(undefined),
+    memoryApi.indexSearch({ kind: 'files', projectId, limit: 24 }),
+    recent(null, projectId),
   ]);
   const nodes: MapNode[] = [];
   if (indexResult.status === 'fulfilled' && indexResult.value?.entities.length) {

@@ -61,9 +61,9 @@ function Filament({ from, to, color, active, growing, relation, fromMind }: {
 
 export type MapTarget = ({ record: HistoryRecord } | { project: Project } | { entity: IndexEntity }) & { origin?: HTMLElement };
 
-export function NeuralMap({ available, revision, sourceRevision, target, searchRequest, searchPanel, searchOpen,
+export function NeuralMap({ available, revision, indexRevision, sourceRevision, target, searchRequest, searchPanel, searchOpen,
   onRecord, onProject, onNavigate, onManage, onExplore, onGit, activeId }: {
-  available: boolean; revision: number; sourceRevision: number; target?: MapTarget;
+  available: boolean; revision: number; indexRevision: number; sourceRevision: number; target?: MapTarget;
   searchRequest: number; searchPanel: ReactNode; searchOpen: boolean;
   onRecord: (record: HistoryRecord) => void; onProject: (project: Project) => void;
   onNavigate: (page: 'devices' | 'games') => void; onManage: () => void;
@@ -76,7 +76,6 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
   const [trail, setTrail] = useState<string[]>([]);
   const [panel, setPanel] = useState(false);
   const [externalSelection, setExternal] = useState<{ target: MapTarget; sourceRevision: number }>();
-  const [mapRevision, setMapRevision] = useState(revision);
   const [projectBranch, setProjectBranch] = useState<{ id: string; value: MapBranch; sourceRevision: number }>();
   const [page, setPage] = useState(0);
   const [filter, setFilter] = useState('');
@@ -94,34 +93,17 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
     : 'entity' in external ? categoryForIndex(external.entity.kind) : 'projects') : selectedCategory;
 
   useEffect(() => {
-    if (!category) setMapRevision(revision);
-  }, [category, revision]);
-
-  useEffect(() => {
+    if (!category) return;
     let current = true;
-    for (const id of ['projects', 'files', 'apps', 'activity'] as const) {
-      void loadMapBranch(id, available).then(branch => {
-        if (current) setBranches(previous => ({ ...previous, [id]: { branch, sourceRevision } }));
-      }).catch(error => {
-        if (current) setBranches(previous => ({ ...previous,
-          [id]: { error: memoryErrorMessage(error, 'Fonte temporariamente indisponível.'), sourceRevision },
-        }));
-      });
-    }
+    void loadMapBranch(category, available).then(branch => {
+      if (current) setBranches(previous => ({ ...previous, [category]: { branch, sourceRevision } }));
+    }).catch(error => {
+      if (current) setBranches(previous => ({ ...previous,
+        [category]: { error: memoryErrorMessage(error, 'Fonte temporariamente indisponível.'), sourceRevision },
+      }));
+    });
     return () => { current = false; };
-  }, [available, mapRevision, sourceRevision, attempt]);
-
-  useEffect(() => {
-    let current = true;
-    for (const id of ['devices', 'games'] as const) {
-      void loadMapBranch(id, available).then(branch => {
-        if (current) setBranches(previous => ({ ...previous, [id]: { branch, sourceRevision } }));
-      }).catch(() => {
-        if (current) setBranches(previous => ({ ...previous, [id]: { error: 'Fonte temporariamente indisponível.', sourceRevision } }));
-      });
-    }
-    return () => { current = false; };
-  }, [available, attempt, sourceRevision, mapRevision]);
+  }, [available, attempt, category, sourceRevision, revision, indexRevision]);
 
   useEffect(() => {
     if (!target || target === lastTarget.current) return;
@@ -158,14 +140,15 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
   const selectedProject = firstNodes.find(node => node.id === activeTrail[0] && node.kind === 'project');
   const project = selectedProject?.kind === 'project' ? selectedProject.project : undefined;
   const projectId = project?.id;
+  const projectGitEnabled = project?.gitEnabled;
   useEffect(() => {
-    if (!project) return;
+    if (!projectId) return;
     let current = true;
-    void loadProjectBranch(project).then(value => {
-      if (current) setProjectBranch({ id: project.id, value, sourceRevision });
+    void loadProjectBranch(projectId, Boolean(projectGitEnabled)).then(value => {
+      if (current) setProjectBranch({ id: projectId, value, sourceRevision });
     });
     return () => { current = false; };
-  }, [project, sourceRevision]);
+  }, [projectId, projectGitEnabled, sourceRevision, indexRevision]);
 
   const path: MapNode[] = [];
   let nodes = firstNodes;
@@ -332,7 +315,8 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
               }} />}
           </div>
           {mapCategories.map((item, index) => {
-            const source = branches[item.id];
+            const cached = branches[item.id];
+            const source = cached?.sourceRevision === sourceRevision ? cached : undefined;
             const count = source?.branch?.nodes.length ?? 0;
             const hints: Record<MapCategory, string> = {
               projects: count + (count === 1 ? ' autorizado' : ' autorizados'),
@@ -343,12 +327,12 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
               games: count + (count === 1 ? ' jogo' : ' jogos'),
             };
             const hint = source?.error || (count ? hints[item.id] :
-              source?.branch?.note ?? (source?.branch ? 'Sem registros' : 'Consultando…'));
+              source?.branch?.note ?? (source?.branch ? 'Sem registros' : category === item.id ? 'Consultando…' : ''));
             return <button key={item.id} type="button" className="neural-node neural-category"
               style={pointStyle(categoryPoints[index], item.color)} data-map-category={item.id} data-has-content={count > 0 || undefined}
-              title={item.label + ' · ' + hint} aria-pressed={category === item.id}
+              title={hint ? item.label + ' · ' + hint : item.label} aria-pressed={category === item.id}
               onClick={() => selectCategory(item.id === category ? undefined : item.id)}>
-              <Icon name={item.icon} /><span>{item.label}</span><small>{hint}</small>
+              <Icon name={item.icon} /><span>{item.label}</span>{hint && <small>{hint}</small>}
             </button>;
           })}
           {parent && !list && <button type="button" className="neural-node neural-parent" data-map-parent data-map-node={parent.id}
@@ -362,7 +346,8 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
           <div aria-live="polite">
             {branch?.error ? <p>{branch.error} <button type="button" className="ui-button memory-quiet-action"
               onClick={() => setAttempt(value => value + 1)}>Tentar novamente</button></p>
-              : !branch || parent?.kind === 'project' && projectBranch?.id !== projectId ? <p className="motion-loading">Consultando fontes…</p>
+              : !branch || parent?.kind === 'project' &&
+                (projectBranch?.id !== projectId || projectBranch?.sourceRevision !== sourceRevision) ? <p className="motion-loading">Consultando fontes…</p>
               : statusNote ? <p>{statusNote}</p>
               : !matches.length && <p>{labels ? 'Nenhum nó corresponde ao filtro.' : parent ? 'Não há registros neste ramo.' : emptyLabels[category]}</p>}
           </div>
@@ -382,7 +367,7 @@ export function NeuralMap({ available, revision, sourceRevision, target, searchR
         </footer>}
       </div>
       {shownDetails && <NeuralMapDetails key={shownDetails.id} node={shownDetails} onClose={closeDetails}
-        onRecord={onRecord} onProject={onProject} onNavigate={onNavigate} onManage={onManage} onGit={onGit} activeId={activeId} revision={sourceRevision} />}
+        onRecord={onRecord} onProject={onProject} onNavigate={onNavigate} onManage={onManage} onGit={onGit} activeId={activeId} revision={sourceRevision + indexRevision} />}
       <Activity mode={showSearch ? 'visible' : 'hidden'}>{searchPanel}</Activity>
     </div>
   </section>;

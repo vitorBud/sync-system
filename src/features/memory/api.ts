@@ -35,8 +35,10 @@ export function createMemoryApi(call: typeof invoke = invoke) {
     projects: () => call<Project[]>('memory_projects'),
     chooseProject: () => call<Project | null>('memory_choose_project'),
     saveProject: (projectId: string, settings: ProjectSettings) => call<Project>('memory_save_project', { projectId, settings }),
-    revokeProject: (projectId: string) => call<void>('memory_revoke_project', { projectId }),
-    projectGit: (projectId: string) => call<ProjectGit>('memory_project_git', { projectId }),
+    revokeProject: (projectId: string, deleteGitHistory = false) =>
+      call<void>('memory_revoke_project', { projectId, deleteGitHistory }),
+    projectGit: (projectId: string, includeWorktree = true) =>
+      call<ProjectGit>('memory_project_git', { projectId, includeWorktree }),
     refreshProjectGit: (projectId: string) => call<ProjectGit>('memory_refresh_project_git', { projectId }),
     openProject: (projectId: string, action: 'openFolder' | 'openEditor') => call<void>('memory_open_project', { projectId, action }),
     revealFile: (recordId: string) => call<void>('memory_reveal_file', { recordId }),

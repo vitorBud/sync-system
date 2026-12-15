@@ -84,6 +84,8 @@ pub(crate) struct Summary {
     duration_ms: i64,
     apps: Vec<Rank>,
     projects: Vec<Rank>,
+    attention_sources: u64,
+    dirty_projects: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -93,6 +95,18 @@ pub(crate) struct Recovery {
     files: Vec<HistoryRecord>,
     apps: Vec<HistoryRecord>,
     latest: Option<HistoryRecord>,
+    resume: Option<ResumeContext>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ResumeContext {
+    id: String,
+    project_id: String,
+    device_id: String,
+    observed_at_utc_ms: i64,
+    evidence: Vec<HistoryRecord>,
+    actions: Vec<&'static str>,
 }
 
 pub(super) fn register_functions(connection: &Connection) -> MemoryResult<()> {
@@ -232,6 +246,8 @@ pub(super) fn summary(
                 duration_ms: row.get(4)?,
                 apps: vec![],
                 projects: vec![],
+                attention_sources: 0,
+                dirty_projects: vec![],
             })
         },
     )?;
@@ -252,6 +268,34 @@ pub(super) fn summary(
                     duration_ms: row.get(2)?,
                 })
             })?
+            .collect::<rusqlite::Result<_>>()?;
+    }
+    result.attention_sources = connection.query_row(
+        "SELECT count(*) FROM memory_index_sources WHERE state IN ('partial','unavailable')
+         OR (kind<>'files' AND state='ready' AND updated_at_utc_ms<?1)",
+        [super::db::utc_now_ms()?.saturating_sub(7 * super::models::DAY_MS)],
+        |row| row.get(0),
+    )?;
+    if category.is_none() || category == Some("git") {
+        let mut dirty = connection.prepare_cached(
+            "SELECT p.name FROM memory_projects p WHERE p.revoked=0 AND p.git_consent_version=1
+             AND p.git_state IN ('ready','detached','unborn')
+             AND p.worktree_checked_at_utc_ms>=?1 AND json_valid(p.worktree)
+             AND (json_extract(p.worktree,'$.staged')+json_extract(p.worktree,'$.unstaged')
+                 +json_extract(p.worktree,'$.untracked')+json_extract(p.worktree,'$.conflicted'))>0
+             AND (?2 IS NULL OR p.id=?2) AND NOT EXISTS (
+                 SELECT 1 FROM privacy_exclusions x WHERE x.kind='folder'
+                 AND memory_under(p.path_key,memory_file_key('',x.value)))
+             ORDER BY p.worktree_checked_at_utc_ms DESC,p.id LIMIT 5",
+        )?;
+        result.dirty_projects = dirty
+            .query_map(
+                rusqlite::params![
+                    super::db::utc_now_ms()?.saturating_sub(10 * 60_000),
+                    filter.project_id
+                ],
+                |row| row.get(0),
+            )?
             .collect::<rusqlite::Result<_>>()?;
     }
     Ok(result)
@@ -287,12 +331,10 @@ pub(super) fn recovery(
 ) -> MemoryResult<Recovery> {
     let to = now + 1;
     let from = now.saturating_sub(30 * super::models::DAY_MS).max(0);
-    let parameters = named_params! {
-        ":from_ms": from, ":to_ms": to, ":include_overlap": 0, ":project": None::<String>, ":category": None::<String>, ":term": "",
-    };
     let recent = |where_sql: &str,
                   partition: &str,
-                  limit: usize|
+                  limit: usize,
+                  project_id: Option<&str>|
      -> MemoryResult<Vec<HistoryRecord>> {
         let sql = format!("{ROWS}, recent AS (
             SELECT *, row_number() OVER (PARTITION BY {partition} ORDER BY start_ms DESC, id) AS position
@@ -300,7 +342,13 @@ pub(super) fn recovery(
         ) SELECT {RECORD} FROM recent WHERE position=1 ORDER BY start_ms DESC, id LIMIT {limit}");
         let mut statement = connection.prepare_cached(&sql)?;
         let rows = statement
-            .query_map(parameters, record)?
+            .query_map(
+                named_params! {
+                    ":from_ms": from, ":to_ms": to, ":include_overlap": 0,
+                    ":project": project_id, ":category": None::<String>, ":term": "",
+                },
+                record,
+            )?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
     };
@@ -319,19 +367,48 @@ pub(super) fn recovery(
         &format!("{permitted_file} AND {FILE_CHANGES}"),
         "device_id, file_key",
         5,
+        None,
     )?;
-    let mut apps = recent("app_key IS NOT NULL", "device_id, app_key", 5)?;
+    let mut apps = recent("app_key IS NOT NULL", "device_id, app_key", 5, None)?;
     let latest = recent(
         &format!("project_id IS NOT NULL OR ({permitted_file})"),
         "id",
         1,
+        None,
     )?
     .pop()
     .or_else(|| (!apps.is_empty()).then(|| apps.remove(0)));
+    let resume = projects
+        .first()
+        .map(|project| {
+            let evidence = recent(
+                &format!("source='git' OR ({permitted_file})"),
+                "coalesce(file_key,id)",
+                5,
+                Some(&project.id),
+            )?;
+            let mut actions = vec!["openFolder", "showTimeline"];
+            if project.editor.is_some() {
+                actions.push("openEditor");
+            }
+            if project.git_enabled {
+                actions.push("showGit");
+            }
+            Ok::<_, MemoryError>(ResumeContext {
+                id: format!("project:{}", project.id),
+                project_id: project.id.clone(),
+                device_id: project.device_id.clone(),
+                observed_at_utc_ms: project.last_activity_at_utc_ms.unwrap_or(now),
+                evidence,
+                actions,
+            })
+        })
+        .transpose()?;
     Ok(Recovery {
         projects,
         files,
         apps,
         latest,
+        resume,
     })
 }

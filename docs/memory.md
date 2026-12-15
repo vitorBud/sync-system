@@ -177,6 +177,50 @@ No Chrome, um teste com IPC simulado passou por aceite, progresso, busca, locali
 
 Próxima ação de validação nativa: no Windows e em um Mac, autorizar uma pasta de teste, observar progresso, renomear um arquivo e revogar a fonte. Conferir inventário, hardware e Git com os dados reais de cada máquina. Ainda faltam cobertura nativa no macOS e medições com árvores muito grandes, suspensão do sistema e aplicativos fora das fontes convencionais. O inventário atual omite GPU e dados indisponíveis. A Timeline inclui sessões que atravessam o início do período e preserva o horário original do registro. Insights contabiliza apenas a duração dentro do período.
 
+## Final Edition
+
+### Git, fontes e dados locais
+
+- **Git.** A busca do Git usa instalações convencionais e PATH com entradas absolutas. A descoberta confirma a propriedade do repositório pelo próprio Git antes da consulta explícita. O projeto pode apontar para a raiz, worktree vinculado ou submódulo convencional dentro do escopo. As leituras têm limites de tempo e bytes, com paginadores, fsmonitor, diff externo, textconv, travas opcionais e protocolos remotos desativados. A verificação de HEAD e branch descarta uma leitura inconsistente quando a referência muda.
+- **Árvore de trabalho.** O Git identifica alterações preparadas e renomeações exatas no índice. O SYNC verifica arquivos rastreados usando caminho, tamanho e data de modificação, sem ler os arquivos do projeto nem executar filtros. Mudanças que preservam esses atributos podem passar despercebidas. Remoções podem também contar entre alterações preparadas ou não preparadas. O contador de não rastreados respeita as exclusões do repositório. A divergência usa a referência upstream disponível localmente. Consultas grandes ou arquivos inacessíveis podem retornar uma leitura parcial.
+- **Observações.** O painel distingue a última consulta, a última leitura do Git bem-sucedida e a referência atual. Um primeiro retrato estabelece a linha de base. Mudanças posteriores na branch, referência e contagens observadas podem aparecer na Timeline. Mensagens de commit têm consentimento próprio. Revogar preserva o histórico por padrão e oferece exclusão explícita dos registros Git daquele projeto.
+- **Índice.** Reconcilia conteúdo autorizado após ficar fechado e tenta novamente pastas indisponíveis. Um observador continua agrupando mudanças incrementais em janelas de 12 segundos. Pausar, cancelar e revogar invalidam a geração de trabalho. A busca ordena por nome, prefixo, termos de metadados e recência. O banco guarda identificadores e revisões para detectar mudanças, com categorias como PDF, documento, imagem, áudio, vídeo, código, planilha, apresentação e arquivo compactado.
+- **Inventário.** No Windows, registros de instalação do usuário e do sistema nas visões de 32 e 64 bits incluem versão e fabricante quando informados. Registros App Paths aparecem com origem própria. No Mac, pastas convencionais usam o nome, identificador e versão do bundle. Executáveis portáteis, parte dos pacotes Windows e apps fora das pastas convencionais podem ficar de fora.
+- **Hardware.** Windows consulta DXGI, RAM instalada, utilizável e disponível, núcleos físicos e lógicos e volumes fixos. macOS usa Metal para as GPUs e informa memória unificada quando confirmada, além de sistema, CPU, RAM total e o volume da pasta do usuário. A coleta é autorizada e atualizada sob demanda. Identificadores de hardware, número de série e VRAM estimada ficam fora dos contratos.
+- **Timeline, Insights e continuidade.** A Timeline diferencia agrupamentos temporais e contextos com evidência de projeto, preservando os registros individuais. Insights mostra fontes com dados parciais, indisponíveis ou antigos e alterações locais detectadas recentemente. O contexto de retomada carrega projeto, origem, horário, evidências e ações permitidas. O Neural Map consulta o ramo selecionado sob demanda.
+
+### Migração, privacidade e preparação para Connect
+
+O esquema v5 preserva histórico, IDs e permissões da v4, acrescenta diagnóstico Git, agenda de reconciliação e campos de busca e revisão. Indexações antigas continuam encontráveis e recebem a classificação nova conforme a respectiva fonte é atualizada. O SQLite usa as permissões locais do aplicativo e armazena os metadados sem criptografia em repouso.
+
+As operações usam IDs, limites e autorização em Rust. A revogação remove as entradas da fonte e invalida resultados e relações derivados. Ações de arquivo revalidam a identidade e o caminho. No Windows, a comparação do caminho usa o destino final do handle. A proteção padrão veda links e junctions e exclui nomes e diretórios sensíveis reconhecíveis. A escolha granular da pasta continua indispensável, pois os nomes dos arquivos não identificam todos os dados sensíveis.
+
+Um eventual Connect pode identificar uma entidade pelo par UUID da instalação e ID da entidade. Revisão, data de observação, evidências e fonte autorizada ajudam a resolver atualizações dentro da origem. A revogação continua local. O futuro contrato remoto precisará registrar explicitamente remoções e revogações, além de autenticação, pareamento e consentimento de compartilhamento. As consultas tipadas de pesquisa e detalhe são a base para o Assistant.
+
+### Checkpoints de aprovação
+
+| Etapa | Pontos implementados | Evidência e continuação |
+| --- | --- | --- |
+| A · Git | `project_git/`, `project_service.rs`, `MemoryProjects.tsx` | Repositórios temporários com árvore limpa, staged, unstaged, não rastreados, exclusão, renomeação e worktree destacado. Conferir Git da instalação distribuída em cada máquina. |
+| B · Índice | `personal_index/`, `schema_v5.sql`, Fontes e privacidade | Testes Windows de reabertura, revogação, busca e paginação. DXGI detectou dois adaptadores e Win32 enumerou três volumes fixos no ambiente de teste. Validar Metal e metadados de bundles no Mac. |
+| C · Contexto | `contexts.ts`, `insights.rs`, Neural Map | Agrupamento sem duplicatas e período atravessado com registros preservados. |
+| D · Privacidade | `commands.rs`, `collectors/filesystem.rs`, `db.rs` | Caminhos revalidados por ID, transações de revogação e migração de banco isolado. |
+| E · Desempenho | Trabalhadores e janela de 20 s preservada | Consultas do mapa sob demanda, atualizações rotineiras suspensas com a janela oculta e busca pela chave nativa na reconciliação. |
+| F · Contratos | Entidades, relações e retomada | Origem verificável e revisões locais. A comunicação entre máquinas depende das etapas futuras. |
+| G · Candidato | Validação de código e roteiro abaixo | 53 testes Rust, 30 JavaScript, TypeScript, Vite e verificação do diff. |
+
+Em Windows x64, a execução Rust em banco e diretórios temporários mediu 2,15 s para indexar 2.000 arquivos e 11,22 s para 10.000. Consultas pela primeira página levaram 12 e 62 ms. Antes da correção do plano SQL, a indexação de 10.000 demorava cerca de 78,5 s no mesmo ambiente. São amostras do trabalhador Rust, sem representar CPU, memória ou bateria do app instalado.
+
+A interface em Chrome com IPC simulado passou por aceite de pasta, progresso, pesquisa, localização por ID, revogação e Git. Uma cópia de desenvolvimento isolada no WebView2 usou IPC real para abrir a Memória, consultar SQLite v5, autorizar o hardware, pesquisar e detalhar a entidade local, consultar Insights e revogar a fonte. A aprovação do instalador, da atualização, do uso offline e após suspensão, e a execução no macOS Apple Silicon continuam pendentes.
+
+### Checklist da futura 0.2.0
+
+1. Em Windows e Apple Silicon, iniciar pelo checkout e repetir em um instalador de teste. Validar abertura, minimizar e bandeja, restauração, movimento reduzido, suspensão e execução offline.
+2. Autorizar pasta pequena, projeto de teste, Git, aplicativos, computador e Biblioteca. Buscar um PDF antigo e renomeá-lo. Conferir CPU, RAM, armazenamento e GPU, buscar um app e um jogo e verificar as origens.
+3. Em um projeto de teste, preparar um arquivo, editar outro e observar um novo commit. Conferir Git, relações do projeto, Timeline, comparação de Insights e **Continue de onde parou**.
+4. Revogar a pasta, repetir a busca e a ação de revelar, reabrir o app e confirmar a persistência das outras autorizações. Confirmar o comportamento da migração da última versão distribuída.
+5. Após aprovação, alinhar `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` e `src-tauri/tauri.conf.json` com a versão e a futura tag. Validar atualização a partir da versão instalada, assinatura do Windows e assinatura/notarização do macOS pelo fluxo do projeto.
+
 ## Validação local
 
 A partir da raiz do projeto, execute os comandos abaixo no macOS Apple Silicon e no Windows x64.

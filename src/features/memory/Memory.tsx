@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { Icon } from '../../components/layout/Icon';
 import { native } from '../../platform/window';
+import { useMotionSettings } from '../../design-system/motion/MotionProvider';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryExplorer } from './MemoryExplorer';
 import { MemoryPreferences } from './MemoryPreferences';
@@ -18,12 +19,28 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
   const [storage, setStorage] = useState<StorageState>({ kind: native ? 'loading' : 'web' });
   const [attempt, setAttempt] = useState(0);
   const [revision, setRevision] = useState(0);
+  const [historyPrivacyRevision, setHistoryPrivacyRevision] = useState(0);
   const [liveRevision, setLiveRevision] = useState(0);
   const [privacy, setPrivacy] = useState<'preferences' | 'consent'>();
   const privacyButton = useRef<HTMLButtonElement>(null);
   const refreshHistory = useRef<() => void>(() => {});
   const [indexRevision, setIndexRevision] = useState(0);
   const privacyRevision = useRef(0);
+  const visible = useMotionSettings().window.visible;
+  const canRead = useRef(visible);
+  const resumeUpdates = useRef<() => void>(() => {});
+  const pendingIndex = useRef(false);
+
+  useEffect(() => {
+    canRead.current = visible;
+    if (visible) {
+      resumeUpdates.current();
+      if (pendingIndex.current) {
+        pendingIndex.current = false;
+        setIndexRevision(value => value + 1);
+      }
+    }
+  }, [visible]);
 
   useEffect(() => {
     if (!native) return;
@@ -58,12 +75,14 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
     let historyChanged = false;
     let pending = false;
     let reading = false;
+    let manual = false;
     async function flush() {
       timer = undefined;
-      if (document.hidden || !active || reading) return;
+      if (document.hidden || !canRead.current || !active || reading) return;
       const reload = historyChanged;
       historyChanged = false;
       pending = false;
+      manual = false;
       reading = true;
       const requestedAt = privacyRevision.current;
       try {
@@ -74,15 +93,20 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
         }
         if (reload) setLiveRevision(value => value + 1);
       } catch { /* The next notification or a fresh visit can retry. */ }
-      finally { reading = false; schedule(); }
+      finally {
+        reading = false;
+        if (manual) void flush();
+        else schedule();
+      }
     }
     function schedule() {
-      if (!active || !pending || reading || document.hidden || timer !== undefined) return;
+      if (!active || !pending || reading || document.hidden || !canRead.current || timer !== undefined) return;
       timer = window.setTimeout(() => void flush(), 20_000);
     }
     function refresh() {
       historyChanged = true;
       pending = true;
+      manual = true;
       window.clearTimeout(timer);
       timer = undefined;
       if (!reading) void flush();
@@ -97,6 +121,7 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
       else remove();
     }).catch(() => {});
     const resume = () => { if (!document.hidden && pending) refresh(); };
+    resumeUpdates.current = resume;
     document.addEventListener('visibilitychange', resume);
     return () => {
       active = false;
@@ -104,6 +129,7 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
       unlisten?.();
       document.removeEventListener('visibilitychange', resume);
       refreshHistory.current = () => {};
+      resumeUpdates.current = () => {};
     };
   }, []);
 
@@ -124,11 +150,17 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
     let dispose: (() => void) | undefined;
     void listen<boolean>('memory:index-changed', event => {
       if (!current) return;
-      setIndexRevision(value => value + 1);
+      if (canRead.current || event.payload) setIndexRevision(value => value + 1);
+      else pendingIndex.current = true;
       if (event.payload) setRevision(value => value + 1);
     }).then(unlisten => { if (current) dispose = unlisten; else unlisten(); }).catch(() => {});
     return () => { current = false; dispose?.(); };
   }, []);
+
+  function invalidateHistory() {
+    setHistoryPrivacyRevision(value => value + 1);
+    setRevision(value => value + 1);
+  }
 
   const available = storage.kind === 'available';
   const active = available ? storage.status.activeApplication : null;
@@ -159,7 +191,7 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
       </div>
     </header>
 
-    <MemoryExplorer revision={revision} indexRevision={indexRevision} onChange={() => setRevision(value => value + 1)}
+    <MemoryExplorer revision={revision} historyPrivacyRevision={historyPrivacyRevision} indexRevision={indexRevision} onChange={invalidateHistory}
       status={available ? storage.status : undefined} liveRevision={liveRevision} onNavigate={onNavigate}
       onEnable={available && !storage.status.enabled ? () => setPrivacy('consent') : undefined}
       unavailable={!available && (storage.kind === 'web' ? 'A consulta dos dados locais está disponível no aplicativo desktop.'
@@ -172,6 +204,6 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
         privacyRevision.current++;
         setStorage({ kind: 'available', status });
       }}
-      onHistoryChange={() => setRevision(value => value + 1)} />}
+      onHistoryChange={invalidateHistory} />}
   </section>;
 }

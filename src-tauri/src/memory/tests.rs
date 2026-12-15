@@ -131,7 +131,7 @@ fn project_scope_is_separate_from_files_and_revocation_preserves_history() {
     assert_eq!(first.git_state, "repository");
     assert!(!first.git_enabled && service.watched_folders().unwrap().is_empty());
     assert!(matches!(
-        service.project_git(&first.id),
+        service.project_git(&first.id, true),
         Err(MemoryError::InvalidConsent)
     ));
     assert!(matches!(
@@ -216,7 +216,7 @@ fn project_scope_is_separate_from_files_and_revocation_preserves_history() {
     assert!(service
         .with_file_path(&event, |path| Ok(path.is_file()))
         .unwrap());
-    service.revoke_project(&first.id).unwrap();
+    service.revoke_project(&first.id, false).unwrap();
     assert!(service.with_project_path(&first.id, |_, _| Ok(())).is_err());
     assert!(service
         .search(query(), filter())
@@ -268,6 +268,7 @@ fn git_baseline_is_silent_and_commit_observations_are_unique_and_redactable() {
         state: "ready",
         branch: Some(branch.into()),
         staged_files: Some(0),
+        worktree: None,
         commits: hashes
             .iter()
             .map(|hash| GitCommit {
@@ -304,8 +305,24 @@ fn git_baseline_is_silent_and_commit_observations_are_unique_and_redactable() {
     ).unwrap()
     };
     assert_eq!(rows(), (1, 1, 2));
-    service.revoke_project(&initial).unwrap();
+    service.revoke_project(&initial, false).unwrap();
     assert_eq!(rows(), (1, 0, 2));
+    let device = service.identity().unwrap().id;
+    add_event(&connection, &device, now);
+    service
+        .with_connection(|connection| {
+            let tx = connection.transaction()?;
+            assert_eq!(
+                projects::authorize(&tx, &root, "repository", now)?.id,
+                initial
+            );
+            tx.commit()?;
+            Ok(())
+        })
+        .unwrap();
+    service.revoke_project(&initial, true).unwrap();
+    assert_eq!(rows(), (0, 0, 0));
+    assert_eq!(service.counts().unwrap().activity_events, 1);
 }
 
 #[test]
@@ -798,6 +815,50 @@ fn migrates_v1_without_enabling_any_collector_or_replacing_identity() {
         .all(|collector| !collector.authorized));
     assert_eq!(service.identity().unwrap().id, id);
     assert_eq!(service.counts().unwrap().activity_events, 1);
+}
+
+#[test]
+fn migrates_v4_preserving_index_identity_and_history() {
+    let temporary = tempfile::tempdir().unwrap();
+    let connection = Connection::open(temporary.path().join(db::FILE_NAME)).unwrap();
+    for schema in [
+        include_str!("schema_v1.sql"),
+        include_str!("schema_v2.sql"),
+        include_str!("schema_v3.sql"),
+        include_str!("schema_v4.sql"),
+    ] {
+        connection.execute_batch(schema).unwrap();
+    }
+    let device = Uuid::new_v4().to_string();
+    let source = Uuid::new_v4().to_string();
+    let entity = Uuid::new_v4().to_string();
+    connection
+        .execute("INSERT INTO devices VALUES (?1,10)", [&device])
+        .unwrap();
+    connection.execute(
+        "INSERT INTO memory_settings (singleton,local_device_id,enabled,consent_version,consented_at_utc_ms,retention_days)
+         VALUES (1,?1,1,1,20,NULL)", [&device],
+    ).unwrap();
+    connection.execute(
+        "INSERT INTO memory_index_sources (id,kind,label,consent_version,authorized_at_utc_ms,state)
+         VALUES (?1,'applications','Aplicativos',1,20,'ready')", [&source],
+    ).unwrap();
+    connection.execute(
+        "INSERT INTO memory_index_entities (id,source_id,entry_key,name,search_text,discovered_at_utc_ms,observed_at_utc_ms,generation,available)
+         VALUES (?1,?2,'fixture','Aplicação','aplicacao',25,25,0,1)", [&entity, &source],
+    ).unwrap();
+    add_event(&connection, &device, 21);
+    connection
+        .pragma_update(None, "application_id", 0x53594E43)
+        .unwrap();
+    connection.pragma_update(None, "user_version", 4).unwrap();
+    drop(connection);
+    let service = reopen(temporary.path());
+    assert_eq!(service.identity().unwrap().id, device);
+    assert_eq!(service.counts().unwrap().activity_events, 1);
+    let detail = serde_json::to_value(service.index_detail(&entity).unwrap()).unwrap();
+    assert_eq!(detail["entity"]["sourceId"], source);
+    assert_eq!(detail["entity"]["revision"], 1);
 }
 
 #[test]

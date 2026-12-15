@@ -470,9 +470,10 @@ pub(crate) async fn memory_revoke_project(
     window: WebviewWindow,
     service: State<'_, MemoryService>,
     project_id: String,
+    delete_git_history: Option<bool>,
 ) -> MemoryResult<()> {
     run(window, service, move |service| {
-        service.revoke_project(&project_id)
+        service.revoke_project(&project_id, delete_git_history.unwrap_or(false))
     })
     .await
 }
@@ -482,9 +483,10 @@ pub(crate) async fn memory_project_git(
     window: WebviewWindow,
     service: State<'_, MemoryService>,
     project_id: String,
+    include_worktree: Option<bool>,
 ) -> MemoryResult<ProjectGit> {
     run(window, service, move |service| {
-        service.project_git(&project_id)
+        service.project_git(&project_id, include_worktree.unwrap_or(true))
     })
     .await
 }
@@ -498,7 +500,7 @@ pub(crate) async fn memory_refresh_project_git(
 ) -> MemoryResult<ProjectGit> {
     use tauri::Emitter;
     run(window, service, move |service| {
-        let data = service.project_git(&project_id)?;
+        let data = service.project_git(&project_id, true)?;
         let _ = app.emit("memory:changed", true);
         Ok(data)
     })

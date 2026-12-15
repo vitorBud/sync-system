@@ -65,13 +65,23 @@ impl MemoryService {
         })?;
         if first_git {
             // Observe the reference at authorization, before leaving it to the periodic worker.
-            let _ = self.project_git(id);
+            let _ = self.project_git(id, true);
         }
         Ok(saved)
     }
 
-    pub(crate) fn revoke_project(&self, id: &str) -> MemoryResult<()> {
-        self.change_privacy(|tx| projects::revoke(tx, id))
+    pub(crate) fn revoke_project(&self, id: &str, delete_git_history: bool) -> MemoryResult<()> {
+        self.change_privacy(|tx| {
+            projects::revoke(tx, id)?;
+            if delete_git_history {
+                tx.execute(
+                    "DELETE FROM activity_events WHERE id IN
+                     (SELECT event_id FROM project_git_events WHERE project_id=?1)",
+                    [id],
+                )?;
+            }
+            Ok(())
+        })
     }
 
     pub(crate) fn with_project_path<T>(
@@ -100,7 +110,7 @@ impl MemoryService {
         })
     }
 
-    pub(crate) fn project_git(&self, id: &str) -> MemoryResult<ProjectGit> {
+    pub(crate) fn project_git(&self, id: &str, include_worktree: bool) -> MemoryResult<ProjectGit> {
         let _read = self.git_monitor.lock().map_err(|_| MemoryError::Database)?;
         let (project, epoch) = self.with_connection(|connection| {
             let project = projects::find(connection, id)?;
@@ -115,6 +125,7 @@ impl MemoryService {
             Path::new(&project.path),
             self.project_home()?,
             project.git_messages,
+            include_worktree,
         );
         let now = db::utc_now_ms()?;
         self.with_connection(|connection| {
@@ -137,6 +148,10 @@ impl MemoryService {
             staged_files: snapshot.staged_files,
             commits: snapshot.commits,
             checked_at_utc_ms: now,
+            last_success_at_utc_ms: matches!(snapshot.state, "ready" | "detached" | "unborn")
+                .then_some(now)
+                .or(project.git_ok_at_utc_ms),
+            worktree: snapshot.worktree,
         })
     }
 
@@ -171,6 +186,9 @@ impl MemoryService {
                 Path::new(&project.path),
                 self.project_home()?,
                 project.git_messages,
+                project
+                    .worktree_checked_at_utc_ms
+                    .is_none_or(|checked| now.saturating_sub(checked) >= 120_000),
             )
         } else {
             project_git::Snapshot {
@@ -178,6 +196,7 @@ impl MemoryService {
                 branch: None,
                 commits: vec![],
                 staged_files: None,
+                worktree: None,
             }
         };
         self.with_connection(|connection| {

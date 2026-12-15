@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { memoryApi, memoryErrorMessage } from './api';
-import type { IndexDetail, IndexEntity } from './indexTypes';
+import type { GraphicsAdapter, IndexDetail, IndexEntity, LocalVolume } from './indexTypes';
 import { formatDateTime } from './time';
 
 const labels: Record<string, string> = {
-  origin: 'Origem da descoberta', platform: 'Plataforma', version: 'Versão', format: 'Formato',
+  origin: 'Origem da descoberta', platform: 'Plataforma', version: 'Versão', format: 'Categoria',
+  publisher: 'Fabricante', identifier: 'Identificador',
   launcher: 'Biblioteca', status: 'Estado conhecido', architecture: 'Arquitetura', system: 'Sistema',
   systemVersion: 'Versão do sistema', processor: 'Processador', logicalCoresAvailable: 'Núcleos lógicos disponíveis',
-  installedRamBytes: 'RAM instalada', availableRamBytes: 'RAM disponível', volumeBytes: 'Capacidade do volume',
-  freeVolumeBytes: 'Espaço disponível', gpu: 'GPU',
+  installedRamBytes: 'RAM instalada', usableRamBytes: 'RAM utilizável', availableRamBytes: 'RAM disponível',
+  physicalCores: 'Núcleos físicos', volumeBytes: 'Capacidade do volume', usedVolumeBytes: 'Espaço utilizado',
+  freeVolumeBytes: 'Espaço disponível',
 };
 
 function size(value: number) {
@@ -24,7 +26,6 @@ export function MemoryIndexDetail({ entity, revision }: { entity: IndexEntity; r
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    setResult(undefined);
     setError('');
     void memoryApi.indexDetail(entity.id).then(data => { if (active) setResult(data); })
       .catch(cause => { if (active) setError(memoryErrorMessage(cause, 'Não foi possível consultar esta informação.')); });
@@ -33,6 +34,8 @@ export function MemoryIndexDetail({ entity, revision }: { entity: IndexEntity; r
   if (error) return <p role="alert" className="control-feedback">{error}</p>;
   if (!result) return <p role="status" className="motion-loading">Verificando a fonte…</p>;
   const item = result.entity;
+  const adapters = Array.isArray(item.metadata?.adapters) ? item.metadata.adapters as GraphicsAdapter[] : [];
+  const volumes = Array.isArray(item.metadata?.volumes) ? item.metadata.volumes as LocalVolume[] : [];
   return <>
     <dl className="memory-details">
       <div><dt>Fonte autorizada</dt><dd>{item.sourceLabel}</dd></div>
@@ -43,8 +46,17 @@ export function MemoryIndexDetail({ entity, revision }: { entity: IndexEntity; r
       {item.modifiedAtUtcMs !== null && <div><dt>Modificação</dt><dd>{formatDateTime(item.modifiedAtUtcMs)}</dd></div>}
       <div><dt>Descoberto em</dt><dd>{formatDateTime(item.discoveredAtUtcMs)}</dd></div>
       <div><dt>Última observação</dt><dd>{formatDateTime(item.observedAtUtcMs)}</dd></div>
-      {Object.entries(item.metadata ?? {}).filter(([key, value]) => value !== null && labels[key]).map(([key, value]) =>
+      {Object.entries(item.metadata ?? {}).filter(([key]) => labels[key]).map(([key, value]) =>
+        (typeof value === 'string' || typeof value === 'number') &&
         <div key={key}><dt>{labels[key]}</dt><dd>{typeof value === 'number' && key.endsWith('Bytes') ? size(value) : value}</dd></div>)}
+      {item.kind === 'device' && <div><dt>GPU</dt><dd>{adapters.length === 0 ? 'Informação indisponível' :
+        adapters.map((adapter, index) => <span key={adapter.name + index}>
+          {index > 0 && <br />}{adapter.name}
+          {adapter.unifiedMemory === true ? ' · Memória unificada' : adapter.dedicatedVideoBytes != null
+            ? ' · ' + size(adapter.dedicatedVideoBytes) + ' dedicados' : ''}
+        </span>)}</dd></div>}
+      {volumes.map(volume => <div key={volume.name}><dt>Volume {volume.name}</dt>
+        <dd>{size(volume.freeBytes)} livres · {size(volume.usedBytes)} usados · {size(volume.totalBytes)} no total</dd></div>)}
       {result.location && <div><dt>Localização</dt><dd>{result.location}</dd></div>}
     </dl>
     {result.location && <button type="button" className="ui-button" disabled={busy} onClick={async () => {

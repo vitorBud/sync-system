@@ -76,5 +76,13 @@ export function MemoryInsights({ day, days, filter, revision }: { day: Date; day
         <Ranking title="Aplicativos utilizados" entries={result.apps} nouns={['sessão', 'sessões']} />
         <Ranking title="Atividades por projeto" entries={result.projects} nouns={['registro', 'registros']} />
       </div>}
+    {((result.attentionSources ?? 0) > 0 || (result.dirtyProjects?.length ?? 0) > 0) &&
+      <details className="memory-context glass-surface">
+        <summary>Situação das fontes agora</summary>
+        <div className="memory-context-body">
+          {!!result.dirtyProjects?.length && <p>Alterações Git locais identificadas em {result.dirtyProjects.join(', ')}.</p>}
+          {!!result.attentionSources && <p>{result.attentionSources} fonte(s) com dados parciais, indisponíveis ou antigos. Confira Fontes e privacidade.</p>}
+        </div>
+      </details>}
   </section>;
 }

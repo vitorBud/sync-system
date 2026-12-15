@@ -78,9 +78,21 @@ fn private_component(name: &str) -> bool {
         || lower.starts_with("secrets.")
         || lower.starts_with("id_rsa")
         || lower.starts_with("id_ed25519")
-        || [".key", ".pem", ".p12", ".pfx", ".ppk", ".kdbx", ".log"]
-            .iter()
-            .any(|ext| lower.ends_with(ext))
+        || [
+            ".key",
+            ".pem",
+            ".p12",
+            ".pfx",
+            ".ppk",
+            ".kdbx",
+            ".env",
+            ".p8",
+            ".jks",
+            ".keystore",
+            ".log",
+        ]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
 }
 
 fn text_ok(text: &str, limit: usize) -> bool {
@@ -229,6 +241,10 @@ pub(crate) fn index_metadata(root: &Path, relative: &Path) -> MemoryResult<Optio
                     | "user data"
             ) || name.starts_with("password")
                 || name.starts_with("credential")
+                || matches!(
+                    name.as_str(),
+                    "tokens" | "oauth" | "vault" | "1password" | "bitwarden"
+                )
                 || name.ends_with(".kdb")
         })
     {

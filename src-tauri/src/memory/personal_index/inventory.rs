@@ -8,6 +8,8 @@ use crate::{
     memory::models::{MemoryError, MemoryResult},
 };
 
+mod hardware;
+
 pub(super) fn read(
     app: &AppHandle,
     kind: IndexKind,
@@ -44,7 +46,7 @@ pub(super) fn read(
                     Entry::inventory(
                         game.id,
                         game.name,
-                        json!({ "launcher": source, "status": state }),
+                        json!({ "launcher": source, "status": state, "origin": "Biblioteca do SYNC" }),
                     )
                 })
                 .collect())
@@ -160,7 +162,7 @@ mod registry {
     pub(super) fn system(path: &str, key: &str) -> Option<String> {
         Handle::open(MACHINE, path, 0x100)?.text(key)
     }
-    pub(super) fn installed() -> (bool, Vec<(String, String, Option<String>, &'static str)>) {
+    pub(super) fn installed() -> (bool, Vec<super::Entry>) {
         let path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
         let mut result = Vec::new();
         let mut readable = false;
@@ -179,13 +181,53 @@ mod registry {
                     continue;
                 };
                 if let Some(name) = item.text("DisplayName") {
-                    result.push((
+                    result.push(super::Entry::inventory(
                         format!("{root}:{view}:{key}"),
                         name,
-                        item.text("DisplayVersion"),
-                        label,
+                        super::json!({
+                            "version": item.text("DisplayVersion"),
+                            "publisher": item.text("Publisher"),
+                            "origin": label, "platform": "Windows", "status": "Instalado",
+                        }),
                     ));
                 }
+            }
+        }
+        let path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths";
+        let mut registrations = std::collections::HashSet::new();
+        for (root, view) in [(USER, 0), (MACHINE, 0x100), (MACHINE, 0x200)] {
+            let Some(group) = Handle::open(root, path, view) else {
+                continue;
+            };
+            readable = true;
+            for index in 0..1_000 {
+                let Some(executable) = group.child(index) else {
+                    break;
+                };
+                let Some(entry) = Handle::open(group.0, &executable, view) else {
+                    continue;
+                };
+                let Some(target) = entry.text("") else {
+                    continue;
+                };
+                let target = target.trim_matches('"').to_lowercase();
+                if !registrations.insert((executable.to_lowercase(), target)) {
+                    continue;
+                }
+                let Some(name) = executable
+                    .strip_suffix(".exe")
+                    .or_else(|| executable.strip_suffix(".EXE"))
+                else {
+                    continue;
+                };
+                result.push(super::Entry::inventory(
+                    format!("app-path:{root}:{view}:{}", executable.to_lowercase()),
+                    name.to_owned(),
+                    super::json!({
+                        "identifier": executable, "platform": "Windows",
+                        "origin":"App Paths do Windows", "status": "Registrado pelo sistema",
+                    }),
+                ));
             }
         }
         (readable, result)
@@ -198,20 +240,12 @@ fn applications(_: Option<&Path>) -> MemoryResult<Vec<Entry>> {
     if !readable {
         return Err(MemoryError::IndexSourceUnavailable);
     }
-    Ok(entries
-        .into_iter()
-        .map(|(key, name, version, origin)| {
-            Entry::inventory(
-                key,
-                name,
-                json!({"version":version,"origin":origin,"platform":"Windows"}),
-            )
-        })
-        .collect())
+    Ok(entries)
 }
 
 #[cfg(target_os = "macos")]
 fn applications(home: Option<&Path>) -> MemoryResult<Vec<Entry>> {
+    use std::collections::HashSet;
     let mut roots = vec![
         "/Applications".into(),
         "/Applications/Utilities".into(),
@@ -223,6 +257,7 @@ fn applications(home: Option<&Path>) -> MemoryResult<Vec<Entry>> {
     }
     let mut entries = Vec::new();
     let mut readable = false;
+    let mut seen = HashSet::new();
     for (scope, root) in roots.into_iter().enumerate() {
         if !std::fs::symlink_metadata(&root)
             .is_ok_and(|meta| meta.is_dir() && !meta.file_type().is_symlink())
@@ -245,10 +280,29 @@ fn applications(home: Option<&Path>) -> MemoryResult<Vec<Entry>> {
             let Some(name) = path.file_stem().and_then(|name| name.to_str()) else {
                 continue;
             };
+            let metadata = bundle_metadata(&path);
+            let display_name = metadata
+                .get("name")
+                .and_then(Value::as_str)
+                .unwrap_or(name)
+                .to_owned();
+            let mut metadata = metadata;
+            metadata.remove("name");
+            metadata.insert("origin".into(), json!("Pasta convencional de aplicativos"));
+            metadata.insert("platform".into(), json!("macOS"));
+            metadata.insert("status".into(), json!("Bundle instalado"));
+            if let (Some(identifier), Some(version)) = (
+                metadata.get("identifier").and_then(Value::as_str),
+                metadata.get("version").and_then(Value::as_str),
+            ) {
+                if !seen.insert((identifier.to_owned(), version.to_owned())) {
+                    continue;
+                }
+            }
             entries.push(Entry::inventory(
                 format!("{scope}:{name}"),
-                name.to_owned(),
-                json!({"origin":"Pasta convencional de aplicativos","platform":"macOS"}),
+                display_name,
+                Value::Object(metadata),
             ));
         }
     }
@@ -257,6 +311,58 @@ fn applications(home: Option<&Path>) -> MemoryResult<Vec<Entry>> {
     } else {
         Err(MemoryError::IndexSourceUnavailable)
     }
+}
+
+#[cfg(target_os = "macos")]
+fn bundle_metadata(path: &Path) -> Map<String, Value> {
+    use objc2::{
+        class, msg_send,
+        runtime::{AnyObject, Bool},
+    };
+    use std::ffi::{CStr, CString};
+    let mut data = Map::new();
+    let manifest = path.join("Contents/Info.plist");
+    if !std::fs::symlink_metadata(path.join("Contents"))
+        .is_ok_and(|meta| meta.is_dir() && !meta.is_symlink())
+        || !std::fs::symlink_metadata(&manifest)
+            .is_ok_and(|meta| meta.is_file() && !meta.is_symlink() && meta.len() <= 128 * 1024)
+    {
+        return data;
+    }
+    let Ok(path) = CString::new(path.to_string_lossy().as_bytes()) else {
+        return data;
+    };
+    // NSBundle reads the static information dictionary. No executable or app data is opened.
+    objc2::rc::autoreleasepool(|_| unsafe {
+        let text: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: path.as_ptr()];
+        let bundle: *mut AnyObject = msg_send![class!(NSBundle), bundleWithPath: text];
+        let dictionary: *mut AnyObject = msg_send![bundle, infoDictionary];
+        for (key, field) in [
+            (c"CFBundleName", "name"),
+            (c"CFBundleDisplayName", "name"),
+            (c"CFBundleIdentifier", "identifier"),
+            (c"CFBundleVersion", "version"),
+            (c"CFBundleShortVersionString", "version"),
+        ] {
+            let key: *mut AnyObject =
+                msg_send![class!(NSString), stringWithUTF8String: key.as_ptr()];
+            let item: *mut AnyObject = msg_send![dictionary, objectForKey: key];
+            let is_text: Bool = msg_send![item, isKindOfClass: class!(NSString)];
+            if !is_text.as_bool() {
+                continue;
+            }
+            let raw: *const std::os::raw::c_char = msg_send![item, UTF8String];
+            if !raw.is_null() {
+                if let Ok(text) = CStr::from_ptr(raw).to_str() {
+                    if !text.is_empty() && text.len() <= 300 && !text.chars().any(char::is_control)
+                    {
+                        value(&mut data, field, Some(text));
+                    }
+                }
+            }
+        }
+    });
+    data
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
@@ -279,14 +385,33 @@ fn device(home: Option<&Path>) -> (String, Map<String, Value>) {
         use std::os::windows::ffi::OsStrExt;
         use windows_sys::Win32::{
             Storage::FileSystem::GetDiskFreeSpaceExW,
-            System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
+            System::SystemInformation::{
+                GetPhysicallyInstalledSystemMemory, GlobalMemoryStatusEx, MEMORYSTATUSEX,
+            },
         };
         let nt = r"SOFTWARE\Microsoft\Windows NT\CurrentVersion";
         let mut memory: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+        let mut installed_kib = 0u64;
         memory.dwLength = std::mem::size_of_val(&memory) as u32;
         if unsafe { GlobalMemoryStatusEx(&mut memory) } != 0 {
-            value(&mut data, "installedRamBytes", Some(memory.ullTotalPhys));
+            value(&mut data, "usableRamBytes", Some(memory.ullTotalPhys));
             value(&mut data, "availableRamBytes", Some(memory.ullAvailPhys));
+        }
+        if unsafe { GetPhysicallyInstalledSystemMemory(&mut installed_kib) } != 0 {
+            value(
+                &mut data,
+                "installedRamBytes",
+                installed_kib.checked_mul(1024),
+            );
+        }
+        value(&mut data, "physicalCores", hardware::physical_cores());
+        let volumes = hardware::volumes();
+        if !volumes.is_empty() {
+            data.insert("volumes".into(), json!(volumes));
+        }
+        let adapters = hardware::adapters();
+        if !adapters.is_empty() {
+            data.insert("adapters".into(), json!(adapters));
         }
         if let Some(path) = home {
             let path: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
@@ -355,6 +480,16 @@ fn device(home: Option<&Path>) -> (String, Map<String, Value>) {
             native("/usr/sbin/sysctl", &["-n", "hw.memsize"])
                 .and_then(|size| size.parse::<u64>().ok()),
         );
+        value(
+            &mut data,
+            "physicalCores",
+            native("/usr/sbin/sysctl", &["-n", "hw.physicalcpu"])
+                .and_then(|count| count.parse::<u32>().ok()),
+        );
+        let adapters = hardware::adapters();
+        if !adapters.is_empty() {
+            data.insert("adapters".into(), json!(adapters));
+        }
         if let Some(path) = home.and_then(Path::to_str) {
             if let Some(df) = native("/bin/df", &["-kP", path]) {
                 let fields = df
@@ -371,6 +506,7 @@ fn device(home: Option<&Path>) -> (String, Map<String, Value>) {
                 };
                 value(&mut data, "volumeBytes", bytes(1));
                 value(&mut data, "freeVolumeBytes", bytes(3));
+                value(&mut data, "usedVolumeBytes", bytes(2));
             }
         }
         (

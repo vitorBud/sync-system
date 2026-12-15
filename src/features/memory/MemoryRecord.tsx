@@ -31,6 +31,7 @@ const activityLabels: Record<string, string> = {
   git_commit_identified: 'Commit identificado',
   git_branch_changed: 'Mudança de branch observada',
   git_reference_changed: 'Referência Git mudou',
+  git_worktree_changed: 'Alterações locais do Git mudaram',
   automation_executed: 'Automação executada',
   game_session: 'Sessão de jogo',
 };
