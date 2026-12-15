@@ -15,31 +15,38 @@ pub(super) struct Peer {
 
 pub(super) fn open(directory: &Path) -> io::Result<Connection> {
     fs::create_dir_all(directory)?;
-    let path = directory.join("connect.sqlite3");
-    if let Ok(meta) = path.symlink_metadata() {
-        if !meta.is_file() {
-            return Err(io::Error::other("invalid Connect storage path"));
+    #[cfg(unix)]
+    let directory = {
+        if !directory.symlink_metadata()?.is_dir() {
+            return Err(io::Error::other("invalid Connect storage directory"));
         }
-        #[cfg(windows)]
-        {
-            use std::os::windows::fs::MetadataExt;
-            if meta.file_attributes() & 0x400 != 0 {
-                return Err(io::Error::other("redirected Connect database"));
+        // SQLite checks every component with NOFOLLOW. Resolve system aliases such as /var first.
+        directory.canonicalize()?
+    };
+    let path = directory.join("connect.sqlite3");
+    let mut options = fs::OpenOptions::new();
+    options.create_new(true).write(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    match options.open(&path) {
+        Ok(_) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+            let meta = path.symlink_metadata()?;
+            if !meta.is_file() {
+                return Err(io::Error::other("invalid Connect storage path"));
+            }
+            #[cfg(windows)]
+            {
+                use std::os::windows::fs::MetadataExt;
+                if meta.file_attributes() & 0x400 != 0 {
+                    return Err(io::Error::other("redirected Connect database"));
+                }
             }
         }
-    } else {
-        let mut options = fs::OpenOptions::new();
-        options.create_new(true).write(true);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::OpenOptionsExt;
-            options.mode(0o600);
-        }
-        match options.open(&path) {
-            Ok(_) => {}
-            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
-        }
+        Err(error) => return Err(error),
     }
     let mut db = Connection::open_with_flags(
         &path,
@@ -172,4 +179,33 @@ pub(super) fn revoke(db: &Connection, fingerprint: &str) -> rusqlite::Result<()>
         [fingerprint],
     )
     .map(|_| ())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::symlink;
+
+    #[test]
+    fn opens_database_below_alias_but_rejects_redirected_storage() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().canonicalize().unwrap();
+        let storage = root.join("storage");
+        fs::create_dir(&storage).unwrap();
+        let alias = root.join("alias");
+        symlink(&storage, &alias).unwrap();
+
+        let connection = open(&alias.join("connect")).unwrap();
+        assert!(!preferences(&connection).unwrap().0);
+        assert!(open(&alias).is_err());
+
+        let redirected = root.join("redirected");
+        fs::create_dir(&redirected).unwrap();
+        symlink(
+            storage.join("connect/connect.sqlite3"),
+            redirected.join("connect.sqlite3"),
+        )
+        .unwrap();
+        assert!(open(&redirected).is_err());
+    }
 }
