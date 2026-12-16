@@ -237,15 +237,12 @@ mod tests {
             .unwrap();
         assert_eq!(count, 1);
     }
-}
 
-#[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-    use std::os::unix::fs::symlink;
-
+    #[cfg(unix)]
     #[test]
     fn opens_database_below_alias_but_rejects_redirected_storage() {
+        use std::os::unix::fs::symlink;
+
         let fixture = tempfile::tempdir().unwrap();
         let root = fixture.path().canonicalize().unwrap();
         let storage = root.join("storage");
