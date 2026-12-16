@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SensitiveInput } from '../../design-system/privacy/SensitiveValue';
 import type { Settings } from '../../core/devices';
 import { native } from '../../platform/window';
 
@@ -32,13 +33,14 @@ export function SettingsEditor({ settings, busy, save, close }: {
     }}>
       <label className="check-label"><input type="checkbox" checked={wakeEnabled} disabled={busy} onChange={e => setWakeEnabled(e.target.checked)}/>Configurar despertar do PC gamer</label>
       {wakeEnabled && <>
-        <label>MAC da placa de rede do PC gamer<input required disabled={busy} value={mac} placeholder="02:11:22:33:44:55" onChange={e => setMac(e.target.value)}/></label>
-        <label>Broadcast da rede<input required disabled={busy} value={broadcast} onChange={e => setBroadcast(e.target.value)}/></label>
+        <SensitiveInput kind="mac" label="MAC da placa de rede do PC gamer" required disabled={busy} value={mac} onChange={setMac} />
+        <SensitiveInput kind="ipv4" label="Broadcast da rede" required disabled={busy} value={broadcast} onChange={setBroadcast} />
         <small>Esses dados identificam quem receberá o despertar. Use este controle a partir de outro dispositivo ligado.</small>
       </>}
 
       {!native && <p className="control-feedback" role="status">Para salvar as configurações, abra o app desktop com <code>npm run desktop</code>.</p>}
-      <div className="device-actions"><button className="ui-button ui-button-primary" type="submit" disabled={!native || busy}>Salvar configuração</button>
+      <div className="device-actions"><button className="ui-button ui-button-primary" type="submit"
+        disabled={!native || busy || wakeEnabled && (!mac.trim() || !broadcast.trim())}>Salvar configuração</button>
         <button className="ui-button" type="button" disabled={busy} onClick={close}>Cancelar</button></div>
     </form>
   </section>;

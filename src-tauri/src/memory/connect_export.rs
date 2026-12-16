@@ -1,7 +1,7 @@
 use rusqlite::{named_params, params, OptionalExtension};
 use std::{fs::File, path::Path, time::UNIX_EPOCH};
 
-use crate::connect::shared::{Category, Choice, Choices, Grant, Item, Scope};
+use crate::connect::shared::{Category, Choice, Choices, Grant, Item, Scope, FILE_LIMIT};
 
 use super::{
     db, insights,
@@ -103,7 +103,7 @@ impl MemoryService {
             let mut items = Vec::new();
             let folders = serde_json::to_string(&grant.folders).map_err(|_| MemoryError::Database)?;
             for (category, kind, limit) in [
-                (Category::Files, "files", 1000), (Category::Applications, "applications", 320),
+                (Category::Files, "files", FILE_LIMIT), (Category::Applications, "applications", 320),
                 (Category::Device, "device", 1), (Category::Games, "games", 160),
             ] {
                 if !grant.categories.contains(&category) { continue; }
@@ -234,6 +234,51 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
     use uuid::Uuid;
+
+    #[test]
+    fn file_limit_selects_recent_metadata_and_admits_a_new_file() {
+        let storage = tempfile::tempdir().unwrap();
+        let memory = MemoryService::new();
+        memory.initialize(Ok(storage.path().to_owned())).unwrap();
+        memory.enable(true, 1).unwrap();
+        let source = Uuid::new_v4().to_string();
+        let authorized = db::utc_now_ms().unwrap();
+        memory.with_connection(|db| {
+            db.execute("INSERT INTO memory_index_sources(id,kind,label,root,root_key,consent_version,authorized_at_utc_ms,state)
+                VALUES (?1,'files','Fixtures','/fixture','/fixture',1,?2,'ready')", params![source, authorized])?;
+            let tx = db.transaction()?;
+            for i in 0..FILE_LIMIT + 1 {
+                let title = format!("teste-{i}.txt");
+                tx.execute("INSERT INTO memory_index_entities(id,source_id,entry_key,name,search_text,relative_path,
+                    path_key,extension,discovered_at_utc_ms,observed_at_utc_ms,generation,available)
+                    VALUES(?1,?2,?3,?3,?3,?3,?4,'txt',?5,?5,0,1)",
+                    params![Uuid::new_v4().to_string(), source, title, format!("/fixture/{title}"), authorized + i as i64])?;
+            }
+            tx.commit()?;
+            Ok(())
+        }).unwrap();
+        let grant = Grant {
+            categories: BTreeSet::from([Category::Files]),
+            folders: BTreeSet::from([Scope { id: source.clone(), authorized_at_utc_ms: authorized }]),
+            ..Grant::default()
+        };
+        let (before, initial) = memory.export_shared(&grant).unwrap();
+        assert_eq!(initial.len(), FILE_LIMIT);
+        assert!(initial.iter().any(|item| item.title == "teste-1.txt"));
+        assert!(!initial.iter().any(|item| item.title == "teste-0.txt"));
+        memory.with_connection(|db| {
+            db.execute("INSERT INTO memory_index_entities(id,source_id,entry_key,name,search_text,relative_path,
+                path_key,extension,discovered_at_utc_ms,observed_at_utc_ms,generation,available)
+                VALUES(?1,?2,'novo.txt','novo.txt','novo txt','novo.txt','/fixture/novo.txt','txt',?3,?3,0,1)",
+                params![Uuid::new_v4().to_string(), source, authorized + FILE_LIMIT as i64 + 1])?;
+            Ok(())
+        }).unwrap();
+        let (after, updated) = memory.export_shared(&grant).unwrap();
+        assert!(after > before);
+        assert_eq!(updated.len(), FILE_LIMIT);
+        assert_eq!(updated[0].title, "novo.txt");
+        assert!(!updated.iter().any(|item| item.title == "teste-1.txt"));
+    }
 
     #[test]
     fn export_requires_explicit_scope_and_never_serializes_the_original_path() {

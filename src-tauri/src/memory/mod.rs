@@ -13,8 +13,8 @@ mod project_service;
 mod projects;
 mod repository;
 pub(crate) use personal_index::fold as connect_fold;
-#[cfg(all(test, windows))]
-pub(crate) use personal_index::connect_test_index;
+#[cfg(all(test, any(windows, target_os = "macos")))]
+pub(crate) use personal_index::{connect_test_file_change, connect_test_index};
 pub(crate) mod service;
 #[cfg(test)]
 mod tests;

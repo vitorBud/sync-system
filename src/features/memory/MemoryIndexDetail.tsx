@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { memoryApi, memoryErrorMessage } from './api';
 import type { GraphicsAdapter, IndexDetail, IndexEntity, LocalVolume } from './indexTypes';
 import { formatDateTime } from './time';
@@ -38,9 +40,9 @@ export function MemoryIndexDetail({ entity, revision }: { entity: IndexEntity; r
   const volumes = Array.isArray(item.metadata?.volumes) ? item.metadata.volumes as LocalVolume[] : [];
   return <>
     <dl className="memory-details">
-      <div><dt>Fonte autorizada</dt><dd>{item.sourceLabel}</dd></div>
+      <div><dt>Fonte autorizada</dt><dd><PrivateText value={item.sourceLabel} /></dd></div>
       <div><dt>Disponibilidade</dt><dd>{{ available: 'Disponível', missing: 'Arquivo ausente', unavailable: 'Localização indisponível' }[result.availability]}</dd></div>
-      {item.projectName && <div><dt>Projeto</dt><dd>{item.projectName} · Pasta autorizada</dd></div>}
+      {item.projectName && <div><dt>Projeto</dt><dd><PrivateText value={item.projectName} /> · Pasta autorizada</dd></div>}
       {item.byteSize !== null && <div><dt>Tamanho</dt><dd>{size(item.byteSize)}</dd></div>}
       {item.createdAtUtcMs !== null && <div><dt>Criação</dt><dd>{formatDateTime(item.createdAtUtcMs)}</dd></div>}
       {item.modifiedAtUtcMs !== null && <div><dt>Modificação</dt><dd>{formatDateTime(item.modifiedAtUtcMs)}</dd></div>}
@@ -48,16 +50,18 @@ export function MemoryIndexDetail({ entity, revision }: { entity: IndexEntity; r
       <div><dt>Última observação</dt><dd>{formatDateTime(item.observedAtUtcMs)}</dd></div>
       {Object.entries(item.metadata ?? {}).filter(([key]) => labels[key]).map(([key, value]) =>
         (typeof value === 'string' || typeof value === 'number') &&
-        <div key={key}><dt>{labels[key]}</dt><dd>{typeof value === 'number' && key.endsWith('Bytes') ? size(value) : value}</dd></div>)}
+        <div key={key}><dt>{labels[key]}</dt><dd>{key === 'identifier'
+          ? <SensitiveValue kind="identifier" label={labels[key]} value={String(value)} />
+          : typeof value === 'number' && key.endsWith('Bytes') ? size(value) : value}</dd></div>)}
       {item.kind === 'device' && <div><dt>GPU</dt><dd>{adapters.length === 0 ? 'Informação indisponível' :
         adapters.map((adapter, index) => <span key={adapter.name + index}>
           {index > 0 && <br />}{adapter.name}
           {adapter.unifiedMemory === true ? ' · Memória unificada' : adapter.dedicatedVideoBytes != null
             ? ' · ' + size(adapter.dedicatedVideoBytes) + ' dedicados' : ''}
         </span>)}</dd></div>}
-      {volumes.map(volume => <div key={volume.name}><dt>Volume {volume.name}</dt>
+      {volumes.map(volume => <div key={volume.name}><dt>Volume <PrivateText value={volume.name} /></dt>
         <dd>{size(volume.freeBytes)} livres · {size(volume.usedBytes)} usados · {size(volume.totalBytes)} no total</dd></div>)}
-      {result.location && <div><dt>Localização</dt><dd>{result.location}</dd></div>}
+      {result.location && <div><dt>Localização</dt><dd><SensitiveValue kind="path" label="Localização do arquivo" value={result.location} /></dd></div>}
     </dl>
     {result.location && <button type="button" className="ui-button" disabled={busy} onClick={async () => {
       setFeedback('');

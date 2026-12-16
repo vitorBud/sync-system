@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import type { CollectorKind, CollectorState, MemoryStatus, WatchedFolder } from './types';
@@ -92,9 +93,9 @@ export function MemoryCollectors({ status, busy, perform, onStatus, onFeedback }
           {folders?.every(folder => folder.kind !== kind) && <p>Nenhuma pasta autorizada para esta fonte.</p>}
           {folders?.some(folder => folder.kind === kind) && <ul className="memory-exclusions">
             {folders.filter(folder => folder.kind === kind).map(folder => <li key={folder.id}>
-              <span>{folder.path}</span>
+              <SensitiveValue kind="path" label="Pasta autorizada" value={folder.path} />
               <button type="button" className="icon-button ui-button-danger" disabled={busy}
-                aria-label={'Remover autorização de ' + folder.path} onClick={() => void perform(async () => {
+                aria-label="Remover autorização da pasta" onClick={() => void perform(async () => {
                   setFolders(await memoryApi.revokeFolder(folder.id));
                   onFeedback('Pasta removida do monitoramento. Os arquivos foram preservados.');
                 })}><Icon name="close" /></button>

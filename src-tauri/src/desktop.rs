@@ -72,6 +72,17 @@ pub fn minimize_window(window: tauri::WebviewWindow) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn privacy_session_unlocked(window: tauri::WebviewWindow) -> Option<bool> {
+    if window.label() != "main" {
+        return None;
+    }
+    #[cfg(windows)]
+    return crate::windows_session::session_unlocked();
+    #[cfg(not(windows))]
+    None
+}
+
+#[tauri::command]
 pub fn toggle_maximize_window(window: tauri::WebviewWindow) -> Result<(), String> {
     if window.label() != "main" {
         return Err("Controle disponível apenas na janela principal.".into());

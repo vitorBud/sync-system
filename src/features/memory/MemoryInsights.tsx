@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/layout/Icon';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { memoryApi, memoryErrorMessage } from './api';
 import { formatDuration, historyForDay, localDay } from './time';
 import type { MemoryFilter, MemoryRank, MemorySummary } from './types';
@@ -10,7 +11,7 @@ function Ranking({ title, entries, nouns }: { title: string; entries: MemoryRank
     <h3>{title}</h3>
     {!entries.length && <p>Sem registros deste tipo no período.</p>}
     <ol>{entries.map((entry, index) => <li key={entry.name + ':' + index}>
-      <div><strong>{entry.name}</strong><small>{entry.count} {nouns[entry.count === 1 ? 0 : 1]}
+      <div><strong><PrivateText value={entry.name} /></strong><small>{entry.count} {nouns[entry.count === 1 ? 0 : 1]}
         {entry.durationMs > 0 && ' · ' + formatDuration(0, entry.durationMs)}</small></div>
       <div className="memory-insight-track" aria-hidden="true"><span style={{ width: 100 * entry.count / largest + '%' }} /></div>
     </li>)}</ol>

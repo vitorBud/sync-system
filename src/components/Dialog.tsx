@@ -1,10 +1,11 @@
 import { createContext, useContext, useId, useLayoutEffect, useRef, type ComponentPropsWithoutRef, type ReactNode } from 'react';
+import { hideSensitiveValues } from '../design-system/privacy/visibility';
 
 export type CloseDialog = (after?: () => void) => void;
 const Dismiss = createContext<CloseDialog | null>(null);
 
 export function Dialog({ title, description, busy, onCancel, children, className, animateDismiss = true }: {
-  title: string;
+  title: ReactNode;
   description?: string;
   busy?: boolean;
   onCancel: () => void;
@@ -34,6 +35,7 @@ export function Dialog({ title, description, busy, onCancel, children, className
   const dismiss: CloseDialog = (after = onCancel) => {
     const dialog = ref.current;
     if (!dialog?.open || finishClose.current) return;
+    hideSensitiveValues();
     if (!animateDismiss) { after(); return; }
     const complete = () => {
       window.clearTimeout(timer.current);

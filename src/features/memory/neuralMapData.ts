@@ -55,13 +55,13 @@ async function existingBranch(category: MapCategory, historyAvailable: boolean):
       connectApi.status(),
     ]);
     if (identity.status === 'fulfilled') nodes[0] = { ...nodes[0], identifier: identity.value?.id };
-    const peers: MapNode[] = connect.status === 'fulfilled' ? connect.value.peers.map(peer => ({
-      id: 'connect:' + peer.fingerprint, label: peer.name, kind: 'sharedDevice', icon: 'devices', relation: 'confirmed', peer,
+    const peers: MapNode[] = connect.status === 'fulfilled' ? connect.value.peers.map((peer, index) => ({
+      id: 'connect:' + peer.fingerprint, label: `Connect ${index + 1}`, kind: 'sharedDevice', icon: 'devices', relation: 'confirmed', peer,
     })) : [];
     if (remote.status === 'rejected') return { nodes: [...nodes, ...peers], note: 'Cadastros de outros computadores indisponíveis.' };
     for (const computer of remote.value.settings.computers) {
-      if (computer.id !== remote.value.localId) nodes.push({ id: 'device:' + computer.id, label: computer.name,
-        kind: 'device', icon: 'devices', relation: 'group', local: false, identifier: computer.id });
+      if (computer.id !== remote.value.localId) nodes.push({ id: 'device:' + computer.id, label: `RustDesk ${nodes.length}`,
+        kind: 'device', icon: 'devices', relation: 'group', local: false, identifier: computer.id, deviceName: computer.name });
     }
     return { nodes: [...nodes, ...peers] };
   }

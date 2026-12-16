@@ -7,12 +7,18 @@ export const peerLabels = {
 } as const;
 
 export type Peer = {
-  fingerprint: string; installation: string; name: string; lastSeenAtUtcMs: number | null;
+  fingerprint: string; name: string; lastSeenAtUtcMs: number | null;
   state: keyof typeof peerLabels;
   syncing: boolean;
+  sync: SyncDiagnostics;
 };
-export type Nearby = { fingerprint: string; name: string; address: string; compatible: boolean };
-export type Pairing = { id: string; name: string; incoming: boolean; code: string; expiresAtUtcMs: number; confirmed: boolean };
+export type SyncDiagnostics = {
+  state: 'paused' | 'queued' | 'syncing' | 'error' | 'synced' | 'waiting';
+  lastSuccessAtUtcMs: number | null; sentRecords: number; receivedRecords: number;
+  sharedFiles: number; fileLimit: number; receiveError: string | null; exportError: string | null;
+};
+export type Nearby = { fingerprint: string; name: string; compatible: boolean };
+export type Pairing = { id: string; name: string; incoming: boolean; expiresAtUtcMs: number; confirmed: boolean };
 export const transferLabels = {
   awaitingDestination: 'Aguardando seu aceite', waitingForAcceptance: 'Aguardando aceite no destino',
   streaming: 'Transferindo', complete: 'Concluído', cancelled: 'Cancelado', declined: 'Recusado',
@@ -43,7 +49,7 @@ export type ShareGrant = { categories: ShareCategory[]; folders: ShareScope[]; p
 export type ShareChoice = { scope: ShareScope; label: string };
 export type ShareChoices = { folders: ShareChoice[]; projects: ShareChoice[] };
 export type SharedHit = {
-  fingerprint: string; installation: string; name: string; syncedAtUtcMs: number;
+  fingerprint: string; name: string; syncedAtUtcMs: number;
   item: { id: string; category: ShareCategory; title: string; detail: string | null; observedAtUtcMs: number; revision: number };
 };
 export type SharedPage = { hits: SharedHit[]; nextOffset: number | null };
@@ -53,7 +59,9 @@ export const connectApi = {
   enable: (name: string, enabled: boolean) => invoke<ConnectStatus>('connect_set_enabled', { name, enabled }),
   pair: (fingerprint: string | null, address: string | null) => invoke<void>('connect_pair', { fingerprint, address }),
   decide: (pairingId: string, code: string | null) => invoke<void>('connect_decide', { pairingId, code }),
+  pairingCode: (pairingId: string) => invoke<string>('connect_pairing_code', { pairingId }),
   revoke: (fingerprint: string) => invoke<void>('connect_revoke', { fingerprint }),
+  syncNow: (fingerprint: string) => invoke<void>('connect_sync_now', { fingerprint }),
   sharing: (fingerprint: string) => invoke<[ShareGrant, ShareChoices]>('connect_sharing', { fingerprint }),
   saveSharing: (fingerprint: string, grant: ShareGrant) => invoke<void>('connect_save_sharing', { fingerprint, grant }),
   search: (query: { term: string; fingerprint: string | null; category: ShareCategory | null; offset: number }) =>

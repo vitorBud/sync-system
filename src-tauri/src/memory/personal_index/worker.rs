@@ -671,7 +671,7 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub(crate) fn run(_: AppHandle, _: MemoryService) {}
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 pub(crate) fn connect_test_index(
     root: &Path,
     home: PathBuf,
@@ -684,6 +684,13 @@ pub(crate) fn connect_test_index(
     let job = claim(&service)?.ok_or(MemoryError::IndexSourceUnavailable)?;
     scan_files(&service, &job)?;
     Ok(service)
+}
+
+#[cfg(all(test, any(windows, target_os = "macos")))]
+pub(crate) fn connect_test_file_change(service: &MemoryService, path: &Path) -> MemoryResult<bool> {
+    let job = service.index_sources()?.into_iter().find(|source| source.kind == IndexKind::Files)
+        .ok_or(MemoryError::IndexSourceUnavailable)?;
+    incremental(service, &job, &[path.to_owned()], false)
 }
 
 #[cfg(all(test, any(target_os = "windows", target_os = "macos")))]

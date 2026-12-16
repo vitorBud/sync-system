@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import type { IndexEntity, IndexKind, IndexPage, IndexQuery } from './indexTypes';
@@ -41,9 +42,9 @@ export function MemoryIndexResults({ filter, kind, revision, onOpen }: {
         <button className="memory-record glass-surface" type="button" onClick={() => onOpen(item)}>
           <span className="memory-record-icon"><Icon name={item.kind === 'files' ? 'file' : item.kind === 'games' ? 'games' : 'devices'} /></span>
           <span className="memory-record-copy">
-            <strong>{item.name}</strong>
+            <strong>{maskedText(item.name)}</strong>
             <small>{typeof item.metadata?.format === 'string' && `${item.metadata.format} · `}
-              {item.sourceLabel}{item.projectName && ` · ${item.projectName}`}</small>
+              {maskedText(item.sourceLabel)}{item.projectName && ` · ${maskedText(item.projectName)}`}</small>
             <small>{item.available ? formatDateTime(item.modifiedAtUtcMs ?? item.observedAtUtcMs) : 'Disponibilidade a verificar'}</small>
           </span>
         </button>

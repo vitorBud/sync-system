@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { hideSensitiveValues } from '../../design-system/privacy/visibility';
 import { Dialog, DialogDismiss, type CloseDialog } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
 import { SyncOrb } from '../../components/SyncOrb/SyncOrb';
@@ -20,6 +22,7 @@ type DiagramDevice = {
   name: string;
   setup?: Setup;
   peer?: Peer;
+  alias: string;
 };
 
 function DeviceButton({ device, selected, detailsId, onSelect, position }: {
@@ -34,10 +37,10 @@ function DeviceButton({ device, selected, detailsId, onSelect, position }: {
 
   return <button className="ecosystem-device glass-surface" type="button" style={style} data-local={local || undefined}
     data-anchor={position ? (position.x < 50 ? 'right' : 'left') : undefined}
-    aria-pressed={selected} aria-controls={selected ? detailsId : undefined} title={device.name} onClick={onSelect}>
+    aria-pressed={selected} aria-controls={selected ? detailsId : undefined} onClick={onSelect}>
     <SetupIcon setup={local ? device.setup : computerSetup(device.name)} />
     <span className="ecosystem-device-copy">
-      <strong>{device.name}</strong>
+      <strong>{device.alias}</strong>
       <small>{local ? 'Este computador' : device.peer ? peerLabels[device.peer.state] : 'RustDesk · Cadastrado'}</small>
     </span>
   </button>;
@@ -117,13 +120,13 @@ export function Overview({ onOpenDevices }: {
   }, [attempt]);
 
   const computers = remote?.settings.computers.filter(computer => computer.id !== remote.localId) ?? [];
-  const paired: DiagramDevice[] = (connect?.peers ?? []).map(peer => ({
-    id: 'connect:' + peer.fingerprint, name: peer.name, peer,
+  const paired: DiagramDevice[] = (connect?.peers ?? []).map((peer, index) => ({
+    id: 'connect:' + peer.fingerprint, name: peer.name, peer, alias: `Connect ${index + 1}`,
   }));
-  const diagram = [...paired, ...computers];
+  const diagram = [...paired, ...computers.map((computer, index) => ({ ...computer, alias: `RustDesk ${index + 1}` }))];
   const selected = computers.find(computer => computer.id === selectedId);
   const selectedPeer = paired.find(computer => computer.id === selectedId)?.peer;
-  const local = { id: null, name: connect?.localName || setup?.label || 'Este computador', setup };
+  const local = { id: null, name: connect?.localName || '', alias: setup?.label || 'Este computador', setup };
   const hasOverflow = diagram.length > remotePositions.length;
   const showDetails = selectedId === null || selected !== undefined || selectedPeer !== undefined;
 
@@ -165,10 +168,12 @@ export function Overview({ onOpenDevices }: {
     <div className="ecosystem-detail-device">
       <span className="ecosystem-detail-icon"><SetupIcon setup={selectedPeer || selected ? computerSetup((selectedPeer ?? selected)!.name) : setup} /></span>
       <div className="ecosystem-detail-name">
-        <h2 id={`${detailsId}-name`}>{selectedPeer?.name ?? selected?.name ?? local.name}</h2>
+        <h2 id={`${detailsId}-name`}>{diagram.find(device => device.id === selectedId)?.alias ?? local.alias}</h2>
+        {(selectedPeer?.name || selected?.name || local.name) && <SensitiveValue kind="name" label="Nome do dispositivo"
+          value={selectedPeer?.name ?? selected?.name ?? local.name} />}
         {selectedPeer && <span>{peerLabels[selectedPeer.state]}</span>}
-        {selected && <span>RustDesk <code>{selected.id}</code></span>}
-        {selectedId === null && remote?.localId && <span>Seu ID RustDesk <code>{remote.localId}</code></span>}
+        {selected && <span>RustDesk <SensitiveValue kind="rustdesk" label="ID RustDesk cadastrado" value={selected.id} /></span>}
+        {selectedId === null && remote?.localId && <span>Seu ID RustDesk <SensitiveValue kind="rustdesk" label="Seu ID RustDesk" value={remote.localId} /></span>}
         {selectedId === null && !remote?.localId && setup && <span>Dispositivo atual</span>}
       </div>
     </div>
@@ -214,10 +219,10 @@ export function Overview({ onOpenDevices }: {
       <div className="ecosystem-tools">
         <div className="ecosystem-switch segmented-control glass-surface" data-selected={mode}
           role="group" aria-label="Visualização dos dispositivos">
-          <button type="button" aria-pressed={mode === 'map'} onClick={() => setMode('map')}>
+          <button type="button" aria-pressed={mode === 'map'} onClick={() => { if (mode !== 'map') hideSensitiveValues(); setMode('map'); }}>
             <Icon name="map" /> Mapa
           </button>
-          <button type="button" aria-pressed={mode === 'list'} onClick={() => setMode('list')}>
+          <button type="button" aria-pressed={mode === 'list'} onClick={() => { if (mode !== 'list') hideSensitiveValues(); setMode('list'); }}>
             <Icon name="list" /> Lista
           </button>
         </div>

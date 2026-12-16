@@ -1,4 +1,6 @@
 import { useId, useState } from 'react';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryRecordInfo } from './MemoryRecord';
@@ -38,7 +40,7 @@ export function NeuralMapDetails({ node, onClose, onRecord, onProject, onNavigat
   return <section className="neural-details glass-surface" aria-labelledby={title} tabIndex={-1}>
     <header>
       <div><p className="neural-details-relation" data-relation={node.relation}>{relationLabels[node.relation]}</p>
-        <h3 id={title}>{node.label}</h3></div>
+        <h3 id={title}><PrivateText value={node.label} /></h3></div>
       <button type="button" className="icon-button" aria-label="Fechar detalhes" title="Fechar detalhes" onClick={onClose}>
         <Icon name="close" />
       </button>
@@ -85,18 +87,21 @@ export function NeuralMapDetails({ node, onClose, onRecord, onProject, onNavigat
     </dl>}
     {node.kind === 'device' && <>
       <p>{node.local ? 'Instalação atual do SYNC' : 'Computador cadastrado · Conexão não verificada'}</p>
+      {node.deviceName && <p><SensitiveValue kind="name" label="Nome do computador" value={node.deviceName} /></p>}
       {node.identifier && <dl className="memory-details"><div><dt>{node.local ? 'Identidade local' : 'ID RustDesk'}</dt>
-        <dd><code>{node.identifier}</code></dd></div></dl>}
+        <dd><SensitiveValue kind={node.local ? 'identifier' : 'rustdesk'} label={node.local ? 'Identidade local' : 'ID RustDesk'}
+          value={node.identifier} /></dd></div></dl>}
       <button className="ui-button" type="button" onClick={() => onNavigate('devices')}>Abrir Dispositivos</button>
     </>}
     {node.kind === 'sharedDevice' && <>
+      <p><SensitiveValue kind="name" label="Nome do dispositivo pareado" value={node.peer.name} /></p>
       <p>{peerLabels[node.peer.state]}</p>
       <SharedResults fingerprint={node.peer.fingerprint} compact />
       <button className="ui-button" type="button" onClick={() => onNavigate('devices')}>Gerenciar dispositivo</button>
     </>}
     {node.kind === 'game' && <>
       <p>{gameSources[node.game.source]}{node.game.favorite && ' · Favorito'}</p>
-      {node.game.detail && <p>{node.game.detail}</p>}
+      {node.game.detail && <p><PrivateText value={node.game.detail} /></p>}
       <button className="ui-button" type="button" onClick={() => onNavigate('games')}>Abrir Biblioteca</button>
     </>}
     {feedback && <p className="control-feedback" role={feedback.failed ? 'alert' : 'status'}>{feedback.text}</p>}

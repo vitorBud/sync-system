@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { activityContexts, contextCounts } from './contexts';
 import { MemoryRecord } from './MemoryRecord';
 import { formatDateTime } from './time';
@@ -33,7 +34,7 @@ export function MemoryContexts({ records, complete, activeId, targetId, onOpen, 
         className="memory-context glass-surface">
         <summary>
           <div className="memory-context-title">
-            <strong>{context.title}</strong>
+            <strong>{maskedText(context.title)}</strong>
             <span className="memory-evidence" data-confidence={context.confidence}>
               {context.grouping === 'time' ? 'Agrupamento temporal' : level[context.confidence]}
             </span>

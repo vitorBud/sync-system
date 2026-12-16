@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { activityLabel } from './MemoryRecord';
@@ -44,9 +45,9 @@ export function MemoryRecovery({ revision, privacyRevision, onContext, onProject
       <span className="memory-resume-icon"><Icon name="branch" /></span>
       <span className="memory-resume-copy">
         <small>Retomar projeto</small>
-        <strong title={item.name}>{item.name}</strong>
+        <strong>{maskedText(item.name)}</strong>
         {item.id === resume?.projectId && <small>
-          {[item.branch, 'Este computador', formatDateTime(resume.observedAtUtcMs)].filter(Boolean).join(' · ')}
+          {[item.branch && maskedText(item.branch), 'Este computador', formatDateTime(resume.observedAtUtcMs)].filter(Boolean).join(' · ')}
         </small>}
       </span>
       <span className="memory-resume-arrow"><Icon name="chevron" /></span>
@@ -59,7 +60,7 @@ export function MemoryRecovery({ revision, privacyRevision, onContext, onProject
       <span className="memory-resume-icon"><Icon name="file" /></span>
       <span className="memory-resume-copy">
         <small>Arquivo recente</small>
-        <strong title={title}>{title}</strong>
+        <strong>{maskedText(title)}</strong>
       </span>
       <span className="memory-resume-arrow"><Icon name="chevron" /></span>
     </button>;
@@ -73,7 +74,7 @@ export function MemoryRecovery({ revision, privacyRevision, onContext, onProject
       <span className="memory-resume-icon"><Icon name="timeline" /></span>
       <span className="memory-resume-copy">
         <small>{mostRecent ? 'Última atividade' : activity}</small>
-        <strong title={title}>{title}</strong>
+        <strong>{maskedText(title)}</strong>
       </span>
       <span className="memory-resume-arrow"><Icon name="chevron" /></span>
     </button>;

@@ -1,4 +1,5 @@
 import { Activity, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { Icon } from '../../components/layout/Icon';
 import { useMotionSettings } from '../../design-system/motion/MotionProvider';
 import { memoryErrorMessage } from './api';
@@ -89,6 +90,11 @@ export function NeuralMap({ available, revision, indexRevision, sourceRevision, 
   const restoreFocus = useRef(false);
   const returnTo = useRef<HTMLElement>(undefined);
   const focusedNode = useRef<string>(undefined);
+  const nodeButtons = useRef(new Map<string, HTMLButtonElement>());
+  function trackNode(id: string, button: HTMLButtonElement | null) {
+    if (button) nodeButtons.current.set(id, button);
+    else nodeButtons.current.delete(id);
+  }
   const { mode, window } = useMotionSettings();
   const external = externalSelection?.sourceRevision === sourceRevision ? externalSelection.target : undefined;
   const category = external ? ('record' in external ? categoryForRecord(external.record)
@@ -234,8 +240,7 @@ export function NeuralMap({ available, revision, indexRevision, sourceRevision, 
       origin.scrollIntoView({ block: 'nearest' });
       return;
     }
-    const original = [...(element?.querySelectorAll<HTMLElement>('[data-map-node]') ?? [])]
-      .find(button => button.dataset.mapNode === focusedNode.current);
+    const original = focusedNode.current ? nodeButtons.current.get(focusedNode.current) : undefined;
     const destination = (shownDetails && element?.querySelector<HTMLElement>('.neural-details')) || original ||
       (showSearch && element?.querySelector<HTMLElement>('.memory-search-panel')) ||
       element?.querySelector<HTMLElement>('[data-map-parent]') || element?.querySelector<HTMLElement>('[data-map-category][aria-pressed="true"]') ||
@@ -263,10 +268,10 @@ export function NeuralMap({ available, revision, indexRevision, sourceRevision, 
 
   function childButton(node: MapNode, point?: Point) {
     return <button key={node.id} type="button" className="neural-node neural-child"
-      style={point ? pointStyle(point, categoryColor) : undefined} title={node.label + ' · ' + relationLabels[node.relation]}
-      aria-pressed={shownDetails?.id === node.id} data-relation={node.relation} data-map-node={node.id}
+      style={point ? pointStyle(point, categoryColor) : undefined}
+      aria-pressed={shownDetails?.id === node.id} data-relation={node.relation} ref={button => trackNode(node.id, button)}
       onClick={() => selectNode(node)}>
-      <Icon name={node.icon} /><span>{node.label}</span>
+      <Icon name={node.icon} /><span>{maskedText(node.label)}</span>
     </button>;
   }
 
@@ -291,7 +296,7 @@ export function NeuralMap({ available, revision, indexRevision, sourceRevision, 
           onClick={() => selectCategory(category)}>{currentCategory?.label}</button>
         {path.map((node, index) => <span key={node.id}>
           <Icon name="chevron" /><button type="button" className="ui-button memory-quiet-action"
-            aria-current={index === path.length - 1 ? 'location' : undefined} onClick={() => backTo(index)}>{node.label}</button>
+            aria-current={index === path.length - 1 ? 'location' : undefined} onClick={() => backTo(index)}>{maskedText(node.label)}</button>
         </span>)}
       </nav>
       {nodes.length > 4 && !external && <label className="neural-node-filter"><Icon name="search" />
@@ -339,9 +344,9 @@ export function NeuralMap({ available, revision, indexRevision, sourceRevision, 
               <Icon name={item.icon} /><span>{item.label}</span>{hint && <small>{hint}</small>}
             </button>;
           })}
-          {parent && !list && <button type="button" className="neural-node neural-parent" data-map-parent data-map-node={parent.id}
-            style={pointStyle(parentPoint, categoryColor)} title={parent.label} onClick={openParent}>
-            <Icon name={parent.icon} /><span>{parent.label}</span>
+          {parent && !list && <button type="button" className="neural-node neural-parent" data-map-parent ref={button => trackNode(parent.id, button)}
+            style={pointStyle(parentPoint, categoryColor)} onClick={openParent}>
+            <Icon name={parent.icon} /><span>{maskedText(parent.label)}</span>
           </button>}
           {list ? <div className="neural-list-results">{visible.map(node => childButton(node))}</div>
             : visible.map((node, index) => childButton(node, childPoints[index]))}

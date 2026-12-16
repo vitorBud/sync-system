@@ -1,4 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon, type IconName } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
@@ -72,7 +75,7 @@ export function MemoryRecord({ record, onOpen, active, term, showDate, inlineDet
   return <button type="button" className="memory-record glass-surface" aria-haspopup={inlineDetails ? undefined : 'dialog'} onClick={() => onOpen(record)}>
     <span className="memory-record-icon"><Icon name={category(record).icon} /></span>
     <span className="memory-record-copy">
-      <strong><Highlight title={record.title || activityLabel(record)} term={term} /></strong>
+      <strong><Highlight title={maskedText(record.title || activityLabel(record))} term={term} /></strong>
       {record.title && <small>{activityLabel(record)}</small>}
       <small><time dateTime={new Date(record.startedAtUtcMs).toISOString()}>{showDate
         ? formatDateTime(record.startedAtUtcMs) : formatTime(record.startedAtUtcMs)}</time>
@@ -86,7 +89,7 @@ export function MemoryRecord({ record, onOpen, active, term, showDate, inlineDet
 export function MemoryDetails({ record, onClose, active, onMap }: {
   record: HistoryRecord; onClose: () => void; active?: boolean; onMap?: (record: HistoryRecord) => void;
 }) {
-  return <Dialog title={record.title || activityLabel(record)} onCancel={onClose}>
+  return <Dialog title={<PrivateText value={record.title || activityLabel(record)} />} onCancel={onClose}>
     {close => <MemoryRecordInfo record={record} active={active} actions={<>
       {onMap && <button type="button" className="ui-button" onClick={() => close(() => onMap(record))}>Ver no mapa</button>}
       <DialogDismiss className="ui-button">Fechar</DialogDismiss>
@@ -118,16 +121,18 @@ export function MemoryRecordInfo({ record, active, actions }: { record: HistoryR
       </div>}
       {record.endedAtUtcMs !== null && <div><dt>{record.source === 'foreground' ? 'Duração estimada' : 'Duração'}</dt><dd>{formatDuration(record.startedAtUtcMs, record.endedAtUtcMs)}</dd></div>}
       <div><dt>Dispositivo</dt><dd>{device(record)}</dd></div>
-      {record.projectName && <div><dt>Projeto</dt><dd>{record.projectName}</dd></div>}
-      {record.source === 'git' && <div><dt>Branch observada</dt><dd>{record.gitBranch ?? 'HEAD destacado'}</dd></div>}
-      {record.recordType === 'git_branch_changed' && <div><dt>Branch anterior</dt><dd>{record.previousGitBranch ?? 'HEAD destacado'}</dd></div>}
+      {record.projectName && <div><dt>Projeto</dt><dd><PrivateText value={record.projectName} /></dd></div>}
+      {record.source === 'git' && <div><dt>Branch observada</dt><dd><PrivateText value={record.gitBranch ?? 'HEAD destacado'} /></dd></div>}
+      {record.recordType === 'git_branch_changed' && <div><dt>Branch anterior</dt><dd><PrivateText value={record.previousGitBranch ?? 'HEAD destacado'} /></dd></div>}
       {record.commitHash && <div><dt>Hash do commit</dt><dd><code>{record.commitHash}</code></dd></div>}
       {record.committedAtUtcMs != null && <div><dt>Data do commit</dt><dd>{formatDateTime(record.committedAtUtcMs)}</dd></div>}
       {record.source && <div><dt>Origem</dt><dd>{record.source === 'foreground' ? 'Primeiro plano' : files
         ? 'Pasta autorizada' : labelFromIdentifier(record.source)}</dd></div>}
       {extension && <div><dt>Extensão</dt><dd>{extension}</dd></div>}
       {files && <div><dt>Localização</dt><dd>{location === undefined ? 'Verificando…' : location === null
-        ? 'Localização indisponível ou sem autorização.' : <>{location.path}{!location.exists && <p>Arquivo ausente neste caminho.</p>}</>}</dd></div>}
+        ? 'Localização indisponível ou sem autorização.' : <>
+          <SensitiveValue kind="path" label="Localização do arquivo" value={location.path} />
+          {!location.exists && <p>Arquivo ausente neste caminho.</p>}</>}</dd></div>}
     </dl>
     {reveal.error && <p className="control-feedback" role="alert">{reveal.error}</p>}
     <div className="sync-dialog-actions">

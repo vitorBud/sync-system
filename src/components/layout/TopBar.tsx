@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { hideSensitiveValues } from '../../design-system/privacy/visibility';
 import { closeWindow, dragWindow, macTitlebar, minimizeWindow, native, readMaximized, toggleMaximizeWindow } from '../../platform/window';
 import { Icon } from './Icon';
 
@@ -65,7 +66,7 @@ export function TopBar({ title, showSearch, query, onQueryChange, onSearch, onEr
 
       {native && <div className="window-actions" role="group" aria-label="Controles da janela">
         {!macTitlebar && <button className="icon-button" type="button" aria-label="Minimizar" title="Minimizar"
-          onClick={() => run(minimizeWindow, 'Não foi possível minimizar a janela.')}><Icon name="minimize" /></button>}
+          onClick={() => { hideSensitiveValues(); run(minimizeWindow, 'Não foi possível minimizar a janela.'); }}><Icon name="minimize" /></button>}
         <button className="icon-button" type="button" aria-label={maximizeLabel} title={maximizeLabel}
           onClick={() => run(toggleMaximizeWindow, 'Não foi possível alterar o tamanho da janela.')}>
           <Icon name={maximized ? 'restore' : 'maximize'} />

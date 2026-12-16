@@ -4,6 +4,8 @@ mod desktop;
 mod integrations;
 mod memory;
 mod remote_computers;
+#[cfg(windows)]
+mod windows_session;
 mod window_geometry;
 
 pub fn run() {
@@ -99,10 +101,12 @@ pub fn run() {
         connect::commands::connect_set_enabled,
         connect::commands::connect_pair,
         connect::commands::connect_decide,
+        connect::commands::connect_pairing_code,
         connect::commands::connect_revoke,
         connect::commands::connect_sharing,
         connect::commands::connect_save_sharing,
         connect::commands::connect_search_shared,
+        connect::commands::connect_sync_now,
         connect::commands::connect_clear_received,
         connect::commands::connect_send_files,
         connect::commands::connect_transfer_respond,
@@ -111,6 +115,7 @@ pub fn run() {
         connect::commands::connect_request_file,
         connect::commands::connect_approve_file_request,
         desktop::minimize_window,
+        desktop::privacy_session_unlocked,
         desktop::toggle_maximize_window,
         desktop::quit_app,
     ]);

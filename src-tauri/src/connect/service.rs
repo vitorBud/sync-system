@@ -32,6 +32,7 @@ const DISCOVERY_AGE: Duration = Duration::from_secs(18);
 const ONLINE_AGE: Duration = Duration::from_secs(34);
 const MAX_PENDING: usize = 3;
 const MAX_NEARBY: usize = 64;
+const PAGES_PER_PROBE: usize = 8;
 type Signal = Arc<dyn Fn() + Send + Sync>;
 
 fn error() -> io::Error {
@@ -69,6 +70,7 @@ fn lock<T>(mutex: &Mutex<T>) -> io::Result<MutexGuard<'_, T>> {
 pub(super) struct Nearby {
     fingerprint: String,
     name: String,
+    #[serde(skip)]
     address: SocketAddrV4,
     compatible: bool,
     #[serde(skip)]
@@ -79,11 +81,21 @@ pub(super) struct Nearby {
 #[serde(rename_all = "camelCase")]
 struct PeerView {
     fingerprint: String,
-    installation: String,
     name: String,
     last_seen_at_utc_ms: Option<i64>,
     state: &'static str,
     syncing: bool,
+    sync: SyncView,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SyncView {
+    #[serde(flatten)]
+    counts: shared::SyncCounts,
+    state: &'static str,
+    receive_error: Option<&'static str>,
+    export_error: Option<&'static str>,
 }
 
 #[derive(Clone, Serialize)]
@@ -92,12 +104,12 @@ struct PairView {
     id: String,
     name: String,
     incoming: bool,
-    code: String,
     expires_at_utc_ms: i64,
     confirmed: bool,
 }
 struct Pending {
     view: PairView,
+    code: String,
     fingerprint: String,
     deadline: Instant,
     answer: Option<mpsc::SyncSender<bool>>,
@@ -159,6 +171,9 @@ struct State {
     attempts: HashMap<Ipv4Addr, (Instant, u8)>,
     issue: Option<&'static str>,
     published: HashMap<String, (i64, u64)>,
+    replay: HashSet<String>,
+    receive_errors: HashMap<String, &'static str>,
+    export_errors: HashMap<String, &'static str>,
     shared_revision: u32,
     file_requests: HashMap<String, FileRequest>,
 }
@@ -249,6 +264,9 @@ impl Connect {
                 attempts: HashMap::new(),
                 issue: None,
                 published: HashMap::new(),
+                replay: HashSet::new(),
+                receive_errors: HashMap::new(),
+                export_errors: HashMap::new(),
                 shared_revision: 0,
                 file_requests: HashMap::new(),
             }),
@@ -384,6 +402,9 @@ impl Connect {
         state.inflight.clear();
         state.attempts.clear();
         state.published.clear();
+        state.replay.clear();
+        state.receive_errors.clear();
+        state.export_errors.clear();
         state.issue = None;
         drop(state);
         self.changed();
@@ -421,9 +442,26 @@ impl Connect {
                 } else {
                     "paired"
                 };
-                PeerView {
+                let counts = shared::sync_counts(&state.db, &peer.fingerprint)?;
+                let receive_error = state.receive_errors.get(&peer.fingerprint).copied();
+                let export_error = state.export_errors.get(&peer.fingerprint).copied();
+                let sync_state = if runtime.is_none() {
+                    "paused"
+                } else if state.inflight.contains(&peer.fingerprint)
+                    || reach.is_some_and(|item| item.syncing_until.is_some())
+                {
+                    "syncing"
+                } else if state.replay.contains(&peer.fingerprint) {
+                    "queued"
+                } else if receive_error.is_some() || export_error.is_some() {
+                    "error"
+                } else if counts.last_success_at_utc_ms.is_some() {
+                    "synced"
+                } else {
+                    "waiting"
+                };
+                Ok(PeerView {
                     fingerprint: peer.fingerprint.clone(),
-                    installation: peer.installation.clone(),
                     name: peer.name.clone(),
                     last_seen_at_utc_ms: peer.last_seen,
                     state: status,
@@ -433,9 +471,16 @@ impl Connect {
                                 .syncing_until
                                 .is_some_and(|until| until > Instant::now())
                         }) || self.0.transfers.streaming(&peer.fingerprint)),
-                }
+                    sync: SyncView {
+                        counts,
+                        state: sync_state,
+                        receive_error,
+                        export_error,
+                    },
+                })
             })
-            .collect();
+            .collect::<rusqlite::Result<_>>()
+            .map_err(io::Error::other)?;
         let mut nearby: Vec<_> = state
             .nearby
             .values()
@@ -543,6 +588,19 @@ impl Connect {
         Ok(())
     }
 
+    pub(super) fn pairing_code(&self, id: &str) -> io::Result<String> {
+        if !protocol::valid_id(id) {
+            return Err(denied());
+        }
+        let state = self.state()?;
+        let pending = state
+            .pending
+            .get(id)
+            .filter(|item| item.deadline > Instant::now() && item.answer.is_some())
+            .ok_or(io::ErrorKind::TimedOut)?;
+        Ok(pending.code.clone())
+    }
+
     pub(super) fn decide(&self, id: &str, code: Option<&str>) -> io::Result<()> {
         if !protocol::valid_id(id) {
             return Err(denied());
@@ -554,7 +612,7 @@ impl Connect {
             .get_mut(id)
             .filter(|item| item.deadline > Instant::now())
             .ok_or(io::ErrorKind::TimedOut)?;
-        let correct = code.is_none_or(|code| code == pending.view.code);
+        let correct = code.is_none_or(|code| code == pending.code);
         let answer = pending.answer.take().ok_or(io::ErrorKind::AlreadyExists)?;
         answer
             .try_send(accept && correct)
@@ -581,6 +639,9 @@ impl Connect {
         state.reach.remove(fingerprint);
         state.inflight.remove(fingerprint);
         state.published.remove(fingerprint);
+        state.replay.remove(fingerprint);
+        state.receive_errors.remove(fingerprint);
+        state.export_errors.remove(fingerprint);
         state
             .file_requests
             .retain(|_, request| request.fingerprint != fingerprint);
@@ -652,6 +713,28 @@ impl Connect {
 
     pub(super) fn search(&self, query: Search) -> io::Result<SearchPage> {
         shared::search(&self.state()?.db, query).map_err(io::Error::other)
+    }
+
+    pub(super) fn sync_now(&self, fingerprint: &str) -> io::Result<()> {
+        if !protocol::valid_fingerprint(fingerprint) {
+            return Err(denied());
+        }
+        let mut state = self.state()?;
+        if state.running.is_none()
+            || store::find(&state.db, fingerprint)
+                .map_err(io::Error::other)?
+                .is_none()
+        {
+            return Err(denied());
+        }
+        state.published.remove(fingerprint);
+        state.replay.insert(fingerprint.to_owned());
+        if let Some(reach) = state.reach.get_mut(fingerprint) {
+            reach.next = Instant::now();
+        }
+        drop(state);
+        self.changed();
+        Ok(())
     }
 
     pub(super) fn clear_received(&self, fingerprint: &str) -> io::Result<()> {
@@ -1063,19 +1146,29 @@ impl Connect {
                 shared::read_grant(&state.db, fingerprint).map_err(io::Error::other)?;
             (grant, epoch, state.published.get(fingerprint).copied())
         };
-        let (revision, items) = if grant.categories.is_empty() {
+        let has_selection = !grant.categories.is_empty();
+        let (revision, items) = if !has_selection {
             (0, (published != Some((epoch, 0))).then(Vec::new))
         } else {
-            let Some(memory) = &self.0.memory else {
-                return Ok(None);
-            };
-            let Ok(revision) = memory.export_revision() else {
+            let Some((memory, revision)) = self.0.memory.as_ref().and_then(|memory| {
+                memory
+                    .export_revision()
+                    .ok()
+                    .map(|revision| (memory, revision))
+            }) else {
+                self.state()?
+                    .export_errors
+                    .insert(fingerprint.to_owned(), "O índice local está indisponível.");
                 return Ok(None);
             };
             if published == Some((epoch, revision)) {
                 (revision, None)
             } else {
                 let Ok((revision, items)) = memory.export_shared(&grant) else {
+                    self.state()?.export_errors.insert(
+                        fingerprint.to_owned(),
+                        "Falha ao preparar os metadados autorizados.",
+                    );
                     return Ok(None);
                 };
                 (revision, Some(items))
@@ -1086,7 +1179,7 @@ impl Connect {
         if shared::read_grant(&state.db, fingerprint).map_err(io::Error::other)? != (grant, epoch) {
             return Err(denied());
         }
-        if revision != 0
+        if has_selection
             && self
                 .0
                 .memory
@@ -1094,10 +1187,20 @@ impl Connect {
                 .and_then(|service| service.export_revision().ok())
                 != Some(revision)
         {
+            state.export_errors.insert(
+                fingerprint.to_owned(),
+                "O índice local mudou durante a leitura. A exportação será tentada novamente.",
+            );
             return Ok(None);
         }
-        let page =
-            shared::journal(&mut state.db, fingerprint, items, cursor).map_err(io::Error::other)?;
+        let Ok(page) = shared::journal(&mut state.db, fingerprint, items, cursor) else {
+            state.export_errors.insert(
+                fingerprint.to_owned(),
+                "A página não pôde ser preparada com o ponto de sincronização solicitado.",
+            );
+            return Ok(None);
+        };
+        state.export_errors.remove(fingerprint);
         state
             .published
             .insert(fingerprint.to_owned(), (page.cursor.epoch, revision));
@@ -1174,11 +1277,11 @@ impl Connect {
                     fingerprint: channel.fingerprint.clone(),
                     deadline,
                     answer: Some(send),
+                    code,
                     view: PairView {
                         id: decision_id.clone(),
                         name: remote.name.clone(),
                         incoming,
-                        code,
                         expires_at_utc_ms: now_ms() + PAIR_WAIT.as_millis() as i64,
                         confirmed: false,
                     },
@@ -1403,59 +1506,90 @@ impl Connect {
         }
     }
 
-    fn probe(&self, live: &Arc<Live>, peer: Peer, address: SocketAddrV4) {
+    fn probe(&self, live: &Arc<Live>, peer: Peer, address: SocketAddrV4, mut replay: bool) {
+        let mut wait_for_export = false;
         let result = (|| {
-            let mut channel = live.tls.dial(address.into(), Some(&peer.fingerprint))?;
-            let _watch = live.watch(&channel)?;
-            let cursor = {
-                let state = self.state()?;
-                if !Self::current(&state, live)
-                    || store::find(&state.db, &peer.fingerprint)
-                        .map_err(io::Error::other)?
-                        .is_none()
-                {
-                    return Err(denied());
+            for _ in 0..PAGES_PER_PROBE {
+                let mut channel = live.tls.dial(address.into(), Some(&peer.fingerprint))?;
+                let _watch = live.watch(&channel)?;
+                let stored = {
+                    let state = self.state()?;
+                    if !Self::current(&state, live)
+                        || store::find(&state.db, &peer.fingerprint)
+                            .map_err(io::Error::other)?
+                            .is_none()
+                    {
+                        return Err(denied());
+                    }
+                    shared::read_cursor(&state.db, &peer.fingerprint).map_err(io::Error::other)?
+                };
+                let cursor = if replay { Cursor::default() } else { stored };
+                let id = Uuid::new_v4().to_string();
+                channel.send(&Frame::new(
+                    id.clone(),
+                    Request {
+                        from: live.hello.clone(),
+                        operation: Operation::Pull { cursor },
+                    },
+                ))?;
+                let reply: Frame<Reply> = channel.receive(None)?;
+                if !reply.matches(&id) {
+                    return Err(io::ErrorKind::InvalidData.into());
                 }
-                shared::read_cursor(&state.db, &peer.fingerprint).map_err(io::Error::other)?
-            };
-            let id = Uuid::new_v4().to_string();
-            channel.send(&Frame::new(
-                id.clone(),
-                Request {
-                    from: live.hello.clone(),
-                    operation: Operation::Pull { cursor },
-                },
-            ))?;
-            let reply: Frame<Reply> = channel.receive(None)?;
-            if !reply.matches(&id) {
-                return Err(error());
-            }
-            let (from, page) = match reply.body {
-                Reply::Presence { from } => (from, None),
-                Reply::Shared { from, page } => (from, Some(page)),
-                Reply::Rejected => return Err(io::ErrorKind::ConnectionRefused.into()),
-                _ => return Err(io::ErrorKind::InvalidData.into()),
-            };
-            if !from.valid() {
-                return Err(error());
-            }
-            let mut state = self.state()?;
-            self.trusted(&state, live, &channel, &from)?;
-            Self::observed(&mut state, &peer.fingerprint, &from, *address.ip(), true)?;
-            if let Some(page) = page {
-                let more = page.more;
-                if shared::apply(&mut state.db, &peer.fingerprint, cursor, page, now_ms())
-                    .map_err(io::Error::other)?
-                {
+                let (from, page) = match reply.body {
+                    Reply::Presence { from } => (from, None),
+                    Reply::Shared { from, page } => (from, Some(page)),
+                    Reply::Rejected => return Err(io::ErrorKind::ConnectionRefused.into()),
+                    _ => return Err(io::ErrorKind::InvalidData.into()),
+                };
+                if !from.valid() {
+                    return Err(io::ErrorKind::InvalidData.into());
+                }
+                let mut state = self.state()?;
+                self.trusted(&state, live, &channel, &from)?;
+                Self::observed(&mut state, &peer.fingerprint, &from, *address.ip(), true)?;
+                let Some(page) = page else {
+                    wait_for_export = true;
+                    state.receive_errors.insert(
+                        peer.fingerprint.clone(),
+                        "A origem respondeu, mas não enviou metadados. Confira o diagnóstico nela.",
+                    );
+                    if replay {
+                        state.replay.insert(peer.fingerprint.clone());
+                    }
+                    if let Some(reach) = state.reach.get_mut(&peer.fingerprint) {
+                        reach.next = Instant::now() + Duration::from_secs(3);
+                        reach.syncing_until = None;
+                    }
+                    break;
+                };
+                let continue_pull = page.more || page.has_changes();
+                let applied = shared::apply(
+                    &mut state.db,
+                    &peer.fingerprint,
+                    stored,
+                    cursor,
+                    page,
+                    now_ms(),
+                )
+                .map_err(|problem| {
+                    if matches!(problem, rusqlite::Error::InvalidQuery) {
+                        io::Error::from(io::ErrorKind::InvalidData)
+                    } else {
+                        io::Error::other(problem)
+                    }
+                })?;
+                replay = false;
+                state.receive_errors.remove(&peer.fingerprint);
+                if applied {
                     state.shared_revision = state.shared_revision.wrapping_add(1);
-                    if let Some(reach) = state.reach.get_mut(&peer.fingerprint) {
-                        reach.syncing_until = Some(Instant::now() + Duration::from_millis(1200));
-                    }
                 }
-                if more {
-                    if let Some(reach) = state.reach.get_mut(&peer.fingerprint) {
-                        reach.next = Instant::now();
-                    }
+                if !continue_pull {
+                    break;
+                }
+                if let Some(reach) = state.reach.get_mut(&peer.fingerprint) {
+                    reach.next = Instant::now();
+                    reach.syncing_until = Some(Instant::now() + Duration::from_millis(1200));
                 }
             }
             Ok(())
@@ -1463,6 +1597,11 @@ impl Connect {
         if let Ok(mut state) = self.state() {
             if Self::current(&state, live) {
                 state.inflight.remove(&peer.fingerprint);
+                if !wait_for_export && state.replay.contains(&peer.fingerprint) {
+                    if let Some(reach) = state.reach.get_mut(&peer.fingerprint) {
+                        reach.next = Instant::now();
+                    }
+                }
                 if let Err(problem) = result {
                     let pairing_until = state
                         .reach
@@ -1477,6 +1616,25 @@ impl Connect {
                         .flatten()
                         .is_some()
                     {
+                        let description = if trust_revoked {
+                            "O dispositivo de origem revogou o acesso."
+                        } else {
+                            match problem.kind() {
+                                io::ErrorKind::PermissionDenied => {
+                                    "Não foi possível confirmar a identidade do dispositivo."
+                                }
+                                io::ErrorKind::InvalidData => {
+                                    "A página recebida ou seu ponto de sincronização é inválido."
+                                }
+                                io::ErrorKind::Other => {
+                                    "Não foi possível consultar ou gravar o índice compartilhado."
+                                }
+                                _ => "Não foi possível concluir a conexão com o dispositivo.",
+                            }
+                        };
+                        state
+                            .receive_errors
+                            .insert(peer.fingerprint.clone(), description);
                         if trust_revoked
                             && !state
                                 .reach
@@ -1677,23 +1835,36 @@ impl Connect {
             let Some(address) =
                 address.filter(|address| protocol::local(*address.ip(), live.loopback))
             else {
+                changed |= state
+                    .receive_errors
+                    .insert(
+                        peer.fingerprint.clone(),
+                        "O dispositivo está sem endereço válido na rede local.",
+                    )
+                    .is_none();
+                state.replay.remove(&peer.fingerprint);
                 continue;
             };
             let Some(permit) = live.claim() else {
                 break;
             };
             let key = peer.fingerprint.clone();
+            let replay = state.replay.remove(&key);
             state.inflight.insert(key.clone());
+            changed = true;
             let (agent, active) = (self.clone(), live.clone());
             if thread::Builder::new()
                 .name("sync-connect-presence".into())
                 .spawn(move || {
                     let _permit = permit;
-                    agent.probe(&active, peer, address);
+                    agent.probe(&active, peer, address, replay);
                 })
                 .is_err()
             {
                 state.inflight.remove(&key);
+                state
+                    .receive_errors
+                    .insert(key, "Não foi possível iniciar a sincronização.");
             }
         }
         drop(state);
@@ -1792,7 +1963,15 @@ mod tests {
     }
 
     fn isolated_peer(directory: &std::path::Path, name: &str) -> Connect {
-        let connect = Connect::open(directory.to_owned(), Arc::new(|| {}), None).unwrap();
+        isolated_peer_with_index(directory, name, None)
+    }
+
+    fn isolated_peer_with_index(
+        directory: &std::path::Path,
+        name: &str,
+        memory: Option<MemoryService>,
+    ) -> Connect {
+        let connect = Connect::open(directory.to_owned(), Arc::new(|| {}), memory).unwrap();
         let material =
             ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new())
                 .unwrap();
@@ -1814,6 +1993,120 @@ mod tests {
             assert!(Instant::now() < end, "Connect condition timed out");
             thread::sleep(Duration::from_millis(25));
         }
+    }
+
+    #[test]
+    fn both_platform_roles_find_initial_and_new_nested_files_through_the_shared_index() {
+        use crate::memory::{connect_test_file_change, connect_test_index};
+        let fixture = |name: &str, report: &str| {
+            let storage = tempfile::tempdir().unwrap();
+            let home = storage.path().join("profile");
+            let scope = home.join("Desktop");
+            let nested = scope.join("Sync fixture");
+            std::fs::create_dir_all(&nested).unwrap();
+            let nested = nested.canonicalize().unwrap();
+            std::fs::write(nested.join(report), b"test metadata only").unwrap();
+            for i in 0..58 {
+                std::fs::write(nested.join(format!("filler-{i}.txt")), b"fixture").unwrap();
+            }
+            let memory = connect_test_index(&scope, home, storage.path().join("memory")).unwrap();
+            let agent = isolated_peer_with_index(
+                &storage.path().join("connect"),
+                name,
+                Some(memory.clone()),
+            );
+            let address = agent.status().unwrap().address.unwrap();
+            let fingerprint = agent
+                .state()
+                .unwrap()
+                .running
+                .as_ref()
+                .unwrap()
+                .tls
+                .fingerprint
+                .clone();
+            (storage, nested, memory, agent, address, fingerprint)
+        };
+        let (_windows, win_folder, win_memory, win, _, win_key) =
+            fixture("Windows", "teste-windows.txt");
+        let (mac_storage, mac_folder, mac_memory, mac, mac_address, mac_key) =
+            fixture("macOS", "teste-mac.txt");
+        win.ask_pair(None, Some(mac_address)).unwrap();
+        let left = wait_for(|| win.status().unwrap().pairings.into_iter().next());
+        let right = wait_for(|| mac.status().unwrap().pairings.into_iter().next());
+        let code = win.pairing_code(&left.id).unwrap();
+        win.decide(&left.id, Some(&code)).unwrap();
+        mac.decide(&right.id, Some(&code)).unwrap();
+        wait_for(|| {
+            (win.status().unwrap().peers.len() == 1 && mac.status().unwrap().peers.len() == 1)
+                .then_some(())
+        });
+
+        for (origin, target) in [(&win, &mac_key), (&mac, &win_key)] {
+            let (_, choices) = origin.sharing(target).unwrap();
+            let grant = Grant {
+                categories: [shared::Category::Files].into_iter().collect(),
+                folders: [choices.folders[0].scope.clone()].into_iter().collect(),
+                ..Grant::default()
+            };
+            origin.save_sharing(target, &grant).unwrap();
+            origin.sync_now(target).unwrap();
+        }
+
+        let query = |term: &str, key: Option<&str>| Search {
+            term: term.into(),
+            fingerprint: key.map(str::to_owned),
+            category: Some(shared::Category::Files),
+            offset: 0,
+        };
+        let contains = |destination: &Connect, term: &str, key: Option<&str>| {
+            !serde_json::to_value(destination.search(query(term, key)).unwrap()).unwrap()["hits"]
+                .as_array()
+                .unwrap()
+                .is_empty()
+        };
+        wait_for(|| {
+            (contains(&mac, "teste-windows.txt", None)
+                && contains(&win, "teste-mac.txt", Some(&mac_key)))
+            .then_some(())
+        });
+        assert!(!contains(&mac, "teste-mac.txt", Some(&win_key)));
+        wait_for(|| {
+            let win = serde_json::to_value(win.status().unwrap()).unwrap();
+            let mac = serde_json::to_value(mac.status().unwrap()).unwrap();
+            (&win["peers"][0]["sync"]["sentRecords"] == 59
+                && &mac["peers"][0]["sync"]["sentRecords"] == 59)
+                .then_some(())
+        });
+
+        let win_new = win_folder.join("novo-windows.txt");
+        let mac_new = mac_folder.join("novo-mac.txt");
+        for (file, memory) in [(&win_new, &win_memory), (&mac_new, &mac_memory)] {
+            std::fs::write(file, b"indexed after pairing").unwrap();
+            assert!(connect_test_file_change(memory, file).unwrap());
+        }
+        for (destination, fingerprint) in [(&mac, &win_key), (&win, &mac_key)] {
+            let mut state = destination.state().unwrap();
+            state.reach.get_mut(fingerprint).unwrap().next = Instant::now();
+        }
+        wait_for(|| {
+            (contains(&mac, "novo-windows.txt", Some(&win_key))
+                && contains(&win, "novo-mac.txt", None))
+            .then_some(())
+        });
+        let reopened = store::open(&mac_storage.path().join("connect")).unwrap();
+        assert!(!serde_json::to_value(
+            shared::search(&reopened, query("novo-windows.txt", Some(&win_key))).unwrap()
+        )
+        .unwrap()["hits"]
+            .as_array()
+            .unwrap()
+            .is_empty());
+
+        mac.clear_received(&win_key).unwrap();
+        assert!(!contains(&mac, "novo-windows.txt", Some(&win_key)));
+        mac.sync_now(&win_key).unwrap();
+        wait_for(|| contains(&mac, "novo-windows.txt", Some(&win_key)).then_some(()));
     }
 
     #[cfg(windows)]
@@ -1861,7 +2154,15 @@ mod tests {
             a.ask_pair(None, Some(address.clone())).unwrap();
             let left = wait_for(|| a.status().unwrap().pairings.into_iter().next());
             let right = wait_for(|| b.status().unwrap().pairings.into_iter().next());
-            assert_eq!(left.code, right.code);
+            assert_eq!(
+                a.pairing_code(&left.id).unwrap(),
+                b.pairing_code(&right.id).unwrap()
+            );
+            assert!(
+                serde_json::to_value(a.status().unwrap()).unwrap()["pairings"][0]
+                    .get("code")
+                    .is_none()
+            );
             assert!(!left.incoming && right.incoming);
             (left, right)
         };
@@ -1876,9 +2177,12 @@ mod tests {
         });
         assert!(a.status().unwrap().peers.is_empty() && b.status().unwrap().peers.is_empty());
         let (left, right) = request_pairing();
-        a.decide(&left.id, Some(&left.code)).unwrap();
+        a.decide(&left.id, Some(&a.pairing_code(&left.id).unwrap()))
+            .unwrap();
+        assert!(a.pairing_code(&left.id).is_err());
         assert!(a.status().unwrap().peers.is_empty());
-        b.decide(&right.id, Some(&right.code)).unwrap();
+        b.decide(&right.id, Some(&b.pairing_code(&right.id).unwrap()))
+            .unwrap();
         wait_for(|| {
             let state = a.status().unwrap();
             (state
@@ -2132,7 +2436,10 @@ mod tests {
             );
             let a_request = wait_for(|| a.status().unwrap().pairings.into_iter().next());
             let b_request = wait_for(|| b.status().unwrap().pairings.into_iter().next());
-            assert_eq!(a_request.code, b_request.code);
+            assert_eq!(
+                a.pairing_code(&a_request.id).unwrap(),
+                b.pairing_code(&b_request.id).unwrap()
+            );
             (a_request, b_request)
         };
         let (_, incoming) = request();
@@ -2148,9 +2455,11 @@ mod tests {
         assert!(a.status().unwrap().peers.is_empty() && b.status().unwrap().peers.is_empty());
 
         let (outgoing, incoming) = request();
-        b.decide(&incoming.id, Some(&incoming.code)).unwrap();
+        b.decide(&incoming.id, Some(&b.pairing_code(&incoming.id).unwrap()))
+            .unwrap();
         assert!(a.status().unwrap().peers.is_empty() && b.status().unwrap().peers.is_empty());
-        a.decide(&outgoing.id, Some(&outgoing.code)).unwrap();
+        a.decide(&outgoing.id, Some(&a.pairing_code(&outgoing.id).unwrap()))
+            .unwrap();
         wait_for(|| {
             let left = a.status().unwrap();
             let right = b.status().unwrap();
@@ -2204,7 +2513,7 @@ mod tests {
                 },
             );
         }
-        a.probe(&local, peer.clone(), remote.address);
+        a.probe(&local, peer.clone(), remote.address, false);
         {
             let mut state = a.state().unwrap();
             assert_eq!(
@@ -2216,7 +2525,7 @@ mod tests {
             reach.pairing_until = Some(Instant::now() - Duration::from_millis(1));
             reach.next = Instant::now() + PAIR_SETTLING;
         }
-        a.probe(&local, peer.clone(), remote.address);
+        a.probe(&local, peer.clone(), remote.address, false);
         let state = a.state().unwrap();
         assert!(state.reach[&peer.fingerprint].trust_revoked);
         assert_eq!(

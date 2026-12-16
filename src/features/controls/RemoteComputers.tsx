@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
+import { SensitiveInput, SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { useEffect, useId, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { native } from '../../platform/window';
@@ -124,7 +125,7 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, startEditId,
       <div className="device-rustdesk">
         <h2>RustDesk</h2>
         {!native && <p>Abra o Sync System para desktop para configurar uma conexão.</p>}
-        {state?.localId && <p>Seu ID <code>{state.localId}</code></p>}
+        {state?.localId && <p>Seu ID <SensitiveValue kind="rustdesk" label="Seu ID RustDesk" value={state.localId} /></p>}
         {state?.clientInstalled && !state.localId && <p>Veja seu ID na tela inicial do RustDesk.</p>}
         {state && !state.clientInstalled && <p>Instale o RustDesk em cada computador que você quer conectar.</p>}
         {busy === 'refresh' && !state && <p role="status">Verificando RustDesk…</p>}
@@ -159,19 +160,16 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, startEditId,
       {draft && state && <form className="module-panel glass-surface device-settings remote-computer-settings" onSubmit={save}>
         <h2>{draft.originalId === null ? 'Novo computador' : 'Editar computador'}</h2>
         <div className="remote-computer-inputs">
-          <label>Nome do outro computador
-            <input type="text" autoComplete="off" autoFocus required placeholder="Ex.: Meu notebook" maxLength={60}
-              disabled={Boolean(busy)} value={draft.computer.name}
-              onChange={event => setDraft({ ...draft, computer: { ...draft.computer, name: event.target.value } })} />
-          </label>
-          <label>ID do RustDesk do outro computador
-            <input type="text" inputMode="numeric" autoComplete="off" required
-              placeholder="Ex.: 123 456 789" maxLength={24} disabled={Boolean(busy)} value={draft.computer.id}
-              onChange={event => setDraft({ ...draft, computer: { ...draft.computer, id: event.target.value } })} />
-          </label>
+          <SensitiveInput kind="name" label="Nome do outro computador" required maxLength={60}
+            disabled={Boolean(busy)} value={draft.computer.name}
+            onChange={name => setDraft({ ...draft, computer: { ...draft.computer, name } })} />
+          <SensitiveInput kind="rustdesk" label="ID RustDesk do outro computador" inputMode="numeric" required
+            maxLength={24} disabled={Boolean(busy)} value={draft.computer.id}
+            onChange={id => setDraft({ ...draft, computer: { ...draft.computer, id } })} />
         </div>
         <div className="device-actions">
-          <button type="submit" className="ui-button ui-button-primary" disabled={Boolean(busy)}>
+          <button type="submit" className="ui-button ui-button-primary"
+            disabled={Boolean(busy) || !draft.computer.name.trim() || !draft.computer.id.trim()}>
             {busy === 'save' ? 'Salvando…' : 'Salvar computador'}
           </button>
           <button className="ui-button" type="button" disabled={Boolean(busy)} onClick={() => { setDraft(null); setFeedback(null); }}>
@@ -182,20 +180,25 @@ export function RemoteComputers({ onOpenGuide, startAdding = false, startEditId,
         </div>
       </form>}
       {computers.length > 0 && <ul className="remote-computer-list">
-        {computers.map(computer => {
+        {computers.map((computer, index) => {
           const active = activeId === computer.id;
+          const alias = `Computador ${index + 1}`;
           return <li key={computer.id} className="remote-device-card glass-surface">
             <button type="button" className="remote-device-toggle" aria-expanded={active}
               onClick={() => setActiveId(active ? undefined : computer.id)}>
               <span className="device-emblem"><SetupIcon setup={computerSetup(computer.name)} /></span>
-              <span><strong>{computer.name}</strong><small>Cadastrado · ID <code>{computer.id}</code></small></span>
+              <span><strong>{alias}</strong><small>Cadastrado no RustDesk</small></span>
               <Icon name="chevron" />
             </button>
             {active && <div className="device-actions remote-device-actions">
-              <button type="button" className="ui-button ui-button-primary" aria-label={'Conectar a ' + computer.name}
+              <p className="sensitive-device-details">
+                <SensitiveValue kind="name" label="Nome do computador cadastrado" value={computer.name} />
+                <span>ID RustDesk <SensitiveValue kind="rustdesk" label="ID RustDesk cadastrado" value={computer.id} /></span>
+              </p>
+              <button type="button" className="ui-button ui-button-primary" aria-label={'Conectar a ' + alias}
                 disabled={Boolean(busy || draft || !state?.clientInstalled || state.localId === computer.id)}
                 onClick={() => connect(computer)}>{busy === computer.id ? 'Abrindo…' : 'Conectar'}</button>
-              <button className="ui-button" type="button" aria-label={'Editar ' + computer.name}
+              <button className="ui-button" type="button" aria-label={'Editar ' + alias}
                 disabled={Boolean(busy || draft)} onClick={() => edit(computer)}>Editar</button>
             </div>}
           </li>;

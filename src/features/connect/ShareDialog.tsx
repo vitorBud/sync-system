@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { connectApi, connectError, shareLabels, type Peer, type ShareCategory, type ShareChoices, type ShareGrant, type ShareScope } from './api';
 
@@ -52,8 +54,9 @@ export function ShareDialog({ peer, dismiss }: { peer: Peer; dismiss: () => void
     finally { setBusy(false); }
   }
 
-  return <Dialog title={`Compartilhar com ${peer.name}`} onCancel={dismiss} busy={busy}>
+  return <Dialog title="Permissões de compartilhamento" onCancel={dismiss} busy={busy}>
     {close => <>
+      <p>Dispositivo <SensitiveValue kind="name" label="Nome do dispositivo pareado" value={peer.name} /></p>
       {!grant && !error && <p className="motion-loading" role="status">Consultando fontes autorizadas…</p>}
       {grant && choices && !clear && <>
         <p>Escolha o que este dispositivo poderá copiar. Arquivos compartilham nome e tipo. Git compartilha branch e hash.</p>
@@ -71,7 +74,7 @@ export function ShareDialog({ peer, dismiss }: { peer: Peer; dismiss: () => void
             {!choices[kind].length && <p>Autorize uma fonte correspondente na Memória.</p>}
             {choices[kind].map(item => <label className="check-label" key={item.scope.id}>
               <input type="checkbox" checked={grant[kind].some(scope => sameScope(scope, item.scope))}
-                onChange={() => toggleScope(kind, item.scope)} />{item.label}
+                onChange={() => toggleScope(kind, item.scope)} />{maskedText(item.label)}
             </label>)}
           </fieldset>)}
         <button className="ui-button" type="button" disabled={busy} onClick={() => setClear(true)}>Apagar cópias recebidas</button>

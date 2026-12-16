@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use super::protocol::{valid_fingerprint, valid_id};
 
 pub(crate) const ITEM_LIMIT: usize = 1600;
+pub(crate) const FILE_LIMIT: usize = 1000;
 const PAGE: usize = 48;
 const JOURNAL_LIMIT: i64 = 4096;
 
@@ -153,6 +154,12 @@ pub(super) struct Page {
     changes: Vec<Change>,
 }
 
+impl Page {
+    pub(super) fn has_changes(&self) -> bool {
+        !self.changes.is_empty()
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum Change {
@@ -238,18 +245,29 @@ pub(super) fn journal(
         [peer],
         |r| Ok((r.get(0)?, r.get(1)?)),
     )?;
-    if let Some(items) = items {
+    if from.epoch > epoch {
+        return Err(invalid());
+    }
+    let restarting = from.epoch != epoch && sequence > 0;
+    if items.is_some() || restarting {
         let existing: BTreeMap<String, String> = {
             let mut statement =
                 tx.prepare_cached("SELECT item_key,payload FROM connect_export WHERE peer=?1")?;
             let rows = statement.query_map([peer], |row| Ok((row.get(0)?, row.get(1)?)))?;
             rows.collect::<rusqlite::Result<_>>()?
         };
-        let desired = items
-            .into_iter()
-            .filter(Item::valid)
-            .map(|item| (item.key(), item))
-            .collect::<BTreeMap<_, _>>();
+        let desired = if let Some(items) = items {
+            items
+                .into_iter()
+                .filter(Item::valid)
+                .map(|item| (item.key(), item))
+                .collect::<BTreeMap<_, _>>()
+        } else {
+            existing
+                .iter()
+                .map(|(key, payload)| Ok((key.clone(), unpack::<Item>(payload)?)))
+                .collect::<rusqlite::Result<_>>()?
+        };
         let mut changes = Vec::new();
         for (key, payload) in &existing {
             if !desired.contains_key(key) {
@@ -265,7 +283,10 @@ pub(super) fn journal(
                 changes.push(Change::Put { item: item.clone() });
             }
         }
-        if sequence.saturating_add(changes.len() as i64) > JOURNAL_LIMIT {
+        let updated_sequence = sequence.saturating_add(changes.len() as i64);
+        // Rebuilding must offer the current selection, without superseded or deleted records.
+        if updated_sequence > JOURNAL_LIMIT || restarting && updated_sequence > desired.len() as i64
+        {
             epoch = epoch.checked_add(1).ok_or_else(invalid)?;
             sequence = 0;
             tx.execute("DELETE FROM connect_changes WHERE peer=?1", [peer])?;
@@ -310,6 +331,28 @@ pub(super) fn journal(
     if start > sequence {
         return Err(invalid());
     }
+    if from.epoch == epoch && start > 0 {
+        let (acknowledged, records) = tx
+            .query_row(
+                "SELECT sequence,records FROM connect_acknowledged WHERE peer=?1 AND epoch=?2",
+                params![peer, epoch],
+                |row| Ok((row.get::<_, i64>(0)?, row.get::<_, u32>(1)?)),
+            )
+            .optional()?
+            .unwrap_or_default();
+        if start > acknowledged {
+            let puts: u32 = tx.query_row(
+                "SELECT count(*) FROM connect_changes WHERE peer=?1 AND sequence>?2 AND sequence<=?3
+                 AND json_extract(payload,'$.kind')='put'",
+                params![peer, acknowledged, start], |row| row.get(0),
+            )?;
+            tx.execute(
+                "INSERT INTO connect_acknowledged(peer,epoch,sequence,records) VALUES (?1,?2,?3,?4)
+                 ON CONFLICT(peer) DO UPDATE SET epoch=excluded.epoch,sequence=excluded.sequence,records=excluded.records",
+                params![peer, epoch, start, records.saturating_add(puts)],
+            )?;
+        }
+    }
     let changes = {
         let mut statement = tx.prepare_cached("SELECT payload FROM connect_changes WHERE peer=?1 AND sequence>?2 ORDER BY sequence LIMIT ?3")?;
         let rows = statement.query_map(params![peer, start, PAGE], |r| r.get::<_, String>(0))?;
@@ -345,20 +388,25 @@ pub(super) fn read_cursor(db: &Connection, peer: &str) -> rusqlite::Result<Curso
 }
 
 pub(super) fn clear_received(db: &Connection, peer: &str) -> rusqlite::Result<()> {
-    db.execute("DELETE FROM connect_inbox WHERE peer=?1", [peer])
-        .map(|_| ())
+    let tx = db.unchecked_transaction()?;
+    tx.execute("DELETE FROM connect_inbox WHERE peer=?1", [peer])?;
+    tx.execute("DELETE FROM connect_inbox_stage WHERE peer=?1", [peer])?;
+    tx.commit()
 }
 
 pub(super) fn apply(
     db: &mut Connection,
     peer: &str,
+    current: Cursor,
     requested: Cursor,
     page: Page,
     now: i64,
 ) -> rusqlite::Result<bool> {
     let tx = db.transaction()?;
-    if read_cursor(&tx, peer)? != requested
+    if read_cursor(&tx, peer)? != current
+        || requested != current && requested != Cursor::default()
         || !page.cursor.valid()
+        || page.cursor.epoch == 0
         || page.cursor.epoch < requested.epoch
         || page.changes.len() > PAGE
         || page.changes.iter().any(|change| !change.valid())
@@ -370,9 +418,29 @@ pub(super) fn apply(
     if expected != page.cursor.sequence || page.more && page.changes.is_empty() {
         return Err(invalid());
     }
-    if rotated {
+    let replace = rotated || current != requested;
+    if replace {
         tx.execute("DELETE FROM connect_inbox WHERE peer=?1", [peer])?;
+        tx.execute("DELETE FROM connect_inbox_stage WHERE peer=?1", [peer])?;
     }
+    let rebuilding = replace
+        || tx.query_row(
+            "SELECT COALESCE((SELECT rebuilding FROM connect_received WHERE peer=?1),0)",
+            [peer],
+            |row| row.get::<_, bool>(0),
+        )?;
+    let target = if rebuilding {
+        "connect_inbox_stage"
+    } else {
+        "connect_inbox"
+    };
+    let mut put = tx.prepare_cached(&format!(
+        "INSERT INTO {target}(peer,item_key,category,search_text,observed,payload) VALUES (?1,?2,?3,?4,?5,?6)
+         ON CONFLICT(peer,item_key) DO UPDATE SET search_text=excluded.search_text,observed=excluded.observed,payload=excluded.payload"
+    ))?;
+    let mut remove = tx.prepare_cached(&format!(
+        "DELETE FROM {target} WHERE peer=?1 AND item_key=?2"
+    ))?;
     for change in &page.changes {
         match change {
             Change::Put { item } => {
@@ -382,31 +450,70 @@ pub(super) fn apply(
                     item.detail.as_deref().unwrap_or(""),
                     item.category.key()
                 ));
-                tx.execute("INSERT INTO connect_inbox(peer,item_key,category,search_text,observed,payload) VALUES (?1,?2,?3,?4,?5,?6)
-                    ON CONFLICT(peer,item_key) DO UPDATE SET search_text=excluded.search_text,observed=excluded.observed,payload=excluded.payload",
-                    params![peer,item.key(),item.category.key(),term,item.observed_at_utc_ms,pack(item)?])?;
+                put.execute(params![
+                    peer,
+                    item.key(),
+                    item.category.key(),
+                    term,
+                    item.observed_at_utc_ms,
+                    pack(item)?
+                ])?;
             }
             Change::Remove { category, id } => {
-                tx.execute(
-                    "DELETE FROM connect_inbox WHERE peer=?1 AND item_key=?2",
-                    params![peer, format!("{}:{id}", category.key())],
-                )?;
+                remove.execute(params![peer, format!("{}:{id}", category.key())])?;
             }
         }
     }
+    drop(put);
+    drop(remove);
     let size: usize = tx.query_row(
-        "SELECT count(*) FROM connect_inbox WHERE peer=?1",
+        &format!("SELECT count(*) FROM {target} WHERE peer=?1"),
         [peer],
         |r| r.get(0),
     )?;
     if size > ITEM_LIMIT {
         return Err(invalid());
     }
-    tx.execute("INSERT INTO connect_received(peer,epoch,sequence,synced_at) VALUES (?1,?2,?3,?4)
-        ON CONFLICT(peer) DO UPDATE SET epoch=excluded.epoch,sequence=excluded.sequence,synced_at=excluded.synced_at",
-        params![peer,page.cursor.epoch,page.cursor.sequence,now])?;
+    if rebuilding && !page.more {
+        tx.execute("INSERT INTO connect_inbox(peer,item_key,category,search_text,observed,payload)
+            SELECT peer,item_key,category,search_text,observed,payload FROM connect_inbox_stage WHERE peer=?1", [peer])?;
+        tx.execute("DELETE FROM connect_inbox_stage WHERE peer=?1", [peer])?;
+    }
+    tx.execute("INSERT INTO connect_received(peer,epoch,sequence,synced_at,completed_at,rebuilding) VALUES (?1,?2,?3,?4,?5,?6)
+        ON CONFLICT(peer) DO UPDATE SET epoch=excluded.epoch,sequence=excluded.sequence,synced_at=excluded.synced_at,
+            completed_at=COALESCE(excluded.completed_at,connect_received.completed_at),rebuilding=excluded.rebuilding",
+        params![peer,page.cursor.epoch,page.cursor.sequence,now,(!page.more).then_some(now),rebuilding && page.more])?;
     tx.commit()?;
-    Ok(rotated || !page.changes.is_empty())
+    Ok(replace || rebuilding && !page.more || !rebuilding && page.has_changes())
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct SyncCounts {
+    pub(super) last_success_at_utc_ms: Option<i64>,
+    sent_records: u32,
+    received_records: u32,
+    shared_files: u32,
+    file_limit: usize,
+}
+
+pub(super) fn sync_counts(db: &Connection, peer: &str) -> rusqlite::Result<SyncCounts> {
+    db.prepare_cached(
+        "SELECT (SELECT completed_at FROM connect_received WHERE peer=?1),
+                COALESCE((SELECT a.records FROM connect_acknowledged a JOIN connect_policy p
+                          ON p.peer=a.peer AND p.epoch=a.epoch WHERE a.peer=?1),0),
+                (SELECT count(*) FROM connect_inbox WHERE peer=?1),
+                (SELECT count(*) FROM connect_export WHERE peer=?1 AND item_key GLOB 'files:*')",
+    )?
+    .query_row([peer], |row| {
+        Ok(SyncCounts {
+            last_success_at_utc_ms: row.get(0)?,
+            sent_records: row.get(1)?,
+            received_records: row.get(2)?,
+            shared_files: row.get(3)?,
+            file_limit: FILE_LIMIT,
+        })
+    })
 }
 
 #[derive(Deserialize)]
@@ -421,7 +528,6 @@ pub(crate) struct Search {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Hit {
     pub(crate) fingerprint: String,
-    installation: String,
     name: String,
     synced_at_utc_ms: i64,
     item: Item,
@@ -434,7 +540,7 @@ pub(crate) struct SearchPage {
 }
 pub(super) fn search(db: &Connection, query: Search) -> rusqlite::Result<SearchPage> {
     if query.offset > 5000
-        || query.term.len() > 180
+        || query.term.chars().count() > 120
         || query.term.chars().any(char::is_control)
         || query
             .fingerprint
@@ -457,7 +563,7 @@ pub(super) fn search(db: &Connection, query: Search) -> rusqlite::Result<SearchP
         },
     )?;
     let mut statement = db.prepare(
-        "SELECT p.fingerprint,p.installation,p.name,r.synced_at,i.payload
+        "SELECT p.fingerprint,p.name,r.synced_at,i.payload
          FROM connect_inbox i JOIN connect_received r ON r.peer=i.peer JOIN connect_peers p ON p.fingerprint=i.peer
          WHERE (?1 IS NULL OR i.peer=?1) AND (?2 IS NULL OR i.category=?2) AND connect_matches(i.search_text,?3)
          ORDER BY (instr(i.search_text,?3)=1) DESC,i.observed DESC,i.peer,i.item_key LIMIT 17 OFFSET ?4",
@@ -472,10 +578,9 @@ pub(super) fn search(db: &Connection, query: Search) -> rusqlite::Result<SearchP
         |r| {
             Ok(Hit {
                 fingerprint: r.get(0)?,
-                installation: r.get(1)?,
-                name: r.get(2)?,
-                synced_at_utc_ms: r.get(3)?,
-                item: unpack(&r.get::<_, String>(4)?)?,
+                name: r.get(1)?,
+                synced_at_utc_ms: r.get(2)?,
+                item: unpack(&r.get::<_, String>(3)?)?,
             })
         },
     )?;
@@ -548,12 +653,23 @@ mod tests {
         let first = journal(&mut outgoing, &key, Some(items.clone()), cursor).unwrap();
         assert!(first.more);
         assert_eq!(first.changes.len(), 48);
-        apply(&mut inbox, &key, cursor, first.clone(), 100).unwrap();
-        assert!(apply(&mut inbox, &key, cursor, first, 100).is_err());
+        apply(&mut inbox, &key, cursor, cursor, first.clone(), 100).unwrap();
+        assert!(apply(&mut inbox, &key, cursor, cursor, first, 100).is_err());
+        assert_eq!(
+            sync_counts(&inbox, &key).unwrap().last_success_at_utc_ms,
+            None
+        );
+        assert_eq!(sync_counts(&inbox, &key).unwrap().received_records, 0);
+        drop(inbox);
+        let mut inbox = store::open(receiver.path()).unwrap();
         let cursor = read_cursor(&inbox, &key).unwrap();
         let second = journal(&mut outgoing, &key, None, cursor).unwrap();
         assert!(!second.more);
-        apply(&mut inbox, &key, cursor, second, 100).unwrap();
+        apply(&mut inbox, &key, cursor, cursor, second, 100).unwrap();
+        assert_eq!(
+            sync_counts(&inbox, &key).unwrap().last_success_at_utc_ms,
+            Some(100)
+        );
         let cursor = read_cursor(&inbox, &key).unwrap();
         let hit = search(
             &inbox,
@@ -572,7 +688,8 @@ mod tests {
         items.pop();
         let delta = journal(&mut outgoing, &key, Some(items), cursor).unwrap();
         assert_eq!(delta.changes.len(), 2);
-        apply(&mut inbox, &key, cursor, delta.clone(), 110).unwrap();
+        apply(&mut inbox, &key, cursor, cursor, delta.clone(), 110).unwrap();
+        assert_eq!(sync_counts(&outgoing, &key).unwrap().sent_records, 60);
         let updated: String = inbox
             .query_row(
                 "SELECT payload FROM connect_inbox WHERE item_key=?1",
@@ -581,12 +698,37 @@ mod tests {
             )
             .unwrap();
         assert_eq!(unpack::<Item>(&updated).unwrap().revision, 2);
+        let current = read_cursor(&inbox, &key).unwrap();
+        let first = journal(&mut outgoing, &key, None, Cursor::default()).unwrap();
+        assert!(first.cursor.epoch > current.epoch);
+        assert_eq!(first.changes.len(), PAGE);
+        apply(&mut inbox, &key, current, Cursor::default(), first, 115).unwrap();
+        let cursor = read_cursor(&inbox, &key).unwrap();
+        let second = journal(&mut outgoing, &key, None, cursor).unwrap();
+        apply(&mut inbox, &key, cursor, cursor, second, 115).unwrap();
+        assert_eq!(sync_counts(&inbox, &key).unwrap().received_records, 59);
+        assert_eq!(
+            sync_counts(&inbox, &key).unwrap().last_success_at_utc_ms,
+            Some(115)
+        );
+        assert!(search(
+            &inbox,
+            Search {
+                term: "Relatório 59.pdf".into(),
+                fingerprint: None,
+                category: Some(Category::Files),
+                offset: 0
+            }
+        )
+        .unwrap()
+        .hits
+        .is_empty());
         save_grant(&mut outgoing, &key, &Grant::default()).unwrap();
         let cursor = read_cursor(&inbox, &key).unwrap();
         let revoked = journal(&mut outgoing, &key, Some(vec![]), cursor).unwrap();
-        apply(&mut inbox, &key, cursor, revoked, 120).unwrap();
+        apply(&mut inbox, &key, cursor, cursor, revoked, 120).unwrap();
         let cursor = read_cursor(&inbox, &key).unwrap();
-        assert!(apply(&mut inbox, &key, cursor, delta, 130).is_err());
+        assert!(apply(&mut inbox, &key, cursor, cursor, delta, 130).is_err());
         assert_eq!(
             inbox
                 .query_row("SELECT count(*) FROM connect_inbox", [], |row| row

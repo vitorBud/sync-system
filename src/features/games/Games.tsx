@@ -1,3 +1,6 @@
+import { SensitiveInput, SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { GameArtwork } from './GameArtwork';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../../components/layout/Icon';
@@ -39,6 +42,7 @@ export function Games({ search, onOpenGuide }: { search?: { query: string }; onO
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
   const [gameDraft, setGameDraft] = useState<typeof emptyGame | null>(null);
+  const motionKeys = useMemo(() => new Map(catalog?.games.map((game, index) => [game.id, index])), [catalog?.games]);
   const [lastGameId, setLastGameId] = useState(readLastGame);
   const [folderInput, setFolderInput] = useState('');
 
@@ -150,8 +154,8 @@ export function Games({ search, onOpenGuide }: { search?: { query: string }; onO
       </div>
     </header>
 
-    {error && <p className="control-feedback" role="alert">{error}</p>}
-    {feedback && <p className="control-feedback" role="status">{feedback}</p>}
+    {error && <p className="control-feedback" role="alert">{maskedText(error)}</p>}
+    {feedback && <p className="control-feedback" role="status">{maskedText(feedback)}</p>}
 
     {gameDraft && <section className="module-panel glass-surface" aria-labelledby="add-game-title">
       <h2 id="add-game-title">Adicionar jogo</h2>
@@ -162,15 +166,12 @@ export function Games({ search, onOpenGuide }: { search?: { query: string }; onO
         <label>Nome do jogo
           <input autoFocus required value={gameDraft.name} disabled={busy} onChange={e => setGameDraft({ ...gameDraft, name: e.target.value })} />
         </label>
-        <label>Arquivo do jogo
-          <input required value={gameDraft.path} disabled={busy} placeholder="Caminho do arquivo ou atalho"
-            onChange={e => setGameDraft({ ...gameDraft, path: e.target.value })} />
-        </label>
+        <SensitiveInput kind="path" label="Arquivo do jogo" required value={gameDraft.path} disabled={busy}
+          placeholder="Caminho do arquivo ou atalho" onChange={path => setGameDraft({ ...gameDraft, path })} />
         <details>
           <summary>Opções de inicialização</summary>
-          <label>Argumentos
-            <input value={gameDraft.args} disabled={busy} onChange={e => setGameDraft({ ...gameDraft, args: e.target.value })} />
-          </label>
+          <SensitiveInput kind="secret" label="Argumentos" value={gameDraft.args} disabled={busy}
+            onChange={args => setGameDraft({ ...gameDraft, args })} />
         </details>
         <div className="device-actions">
           <button className="ui-button ui-button-primary" type="submit" disabled={busy || !gameDraft.name.trim() || !gameDraft.path.trim()}>Salvar jogo</button>
@@ -191,11 +192,11 @@ export function Games({ search, onOpenGuide }: { search?: { query: string }; onO
         <GameArtwork key={lastGame.id} game={lastGame} compact />
         <div className="resume-info">
           <span>Jogar de novo</span>
-          <h2 id="resume-title">{lastGame.name}</h2>
+          <h2 id="resume-title"><PrivateText value={lastGame.name} /></h2>
           <p>{sourceLabels[lastGame.source]}</p>
         </div>
         <button type="button" className="ui-button ui-button-primary" disabled={busy}
-          aria-label={'Jogar de novo: ' + lastGame.name} onClick={() => void play(lastGame)}>Jogar</button>
+          aria-label={'Jogar de novo: ' + maskedText(lastGame.name)} onClick={() => void play(lastGame)}>Jogar</button>
       </section>
     )}
 
@@ -218,22 +219,22 @@ export function Games({ search, onOpenGuide }: { search?: { query: string }; onO
 
       <div className="games-list" ref={gamesList}>
         {filtered.map(game => (
-          <article key={game.id} data-motion-key={game.id} className="glass-surface game-tile">
+          <article key={game.id} data-motion-key={motionKeys.get(game.id)} className="glass-surface game-tile">
             <div className="game-tile-cover">
               <GameArtwork game={game} />
               <button type="button" className={'fav-btn' + (game.favorite ? ' active' : '')}
-                aria-label={'Favorito: ' + game.name} aria-pressed={game.favorite}
+                aria-label={'Favorito: ' + maskedText(game.name)} aria-pressed={game.favorite}
                 title={game.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
                 disabled={busy} onClick={() => void favorite(game)}>{game.favorite ? '★' : '☆'}</button>
             </div>
             <div className="game-tile-body">
-              <h2 title={game.name}>{game.name}</h2>
+              <h2><PrivateText value={game.name} /></h2>
               <span className="source-tag">{sourceLabels[game.source]}</span>
               <div className="game-row-actions">
-                <button type="button" className="ui-button ui-button-primary" aria-label={'Jogar ' + game.name}
+                <button type="button" className="ui-button ui-button-primary" aria-label={'Jogar ' + maskedText(game.name)}
                   disabled={busy} onClick={() => void play(game)}>Jogar</button>
                 {managingFolders && game.source === 'manual' && (
-                  <button type="button" className="icon-button ui-button-danger" aria-label={'Remover atalho: ' + game.name} disabled={busy}
+                  <button type="button" className="icon-button ui-button-danger" aria-label={'Remover atalho: ' + maskedText(game.name)} disabled={busy}
                     onClick={() => void runAction(async () => {
                       await removeCustomGame(game.id);
                       setCatalog(await readGamesCatalog());
@@ -267,12 +268,10 @@ export function Games({ search, onOpenGuide }: { search?: { query: string }; onO
           setFeedback('Pasta adicionada à biblioteca.');
         });
       }}>
-        <label>Pasta de jogos
-          <div className="inline-input">
-            <input value={folderInput} disabled={busy} onChange={e => setFolderInput(e.target.value)} />
-            {windowsDesktop && <button className="ui-button" type="button" disabled={busy} onClick={() => void browseFolder()}>Procurar…</button>}
-          </div>
-        </label>
+        <div className="inline-input">
+          <SensitiveInput kind="path" label="Pasta de jogos" value={folderInput} disabled={busy} onChange={setFolderInput} />
+          {windowsDesktop && <button className="ui-button" type="button" disabled={busy} onClick={() => void browseFolder()}>Procurar…</button>}
+        </div>
         <div className="device-actions">
           <button className="ui-button ui-button-primary" type="submit" disabled={busy || !folderInput.trim()}>Adicionar pasta</button>
           <button className="ui-button" type="button" disabled={busy || gameDraft !== null}
@@ -281,8 +280,8 @@ export function Games({ search, onOpenGuide }: { search?: { query: string }; onO
       </form>
       {!!catalog?.scanFolders.length && <div className="folder-list">
         {catalog.scanFolders.map(folder => <div key={folder} className="folder-chip">
-          <span title={folder}>{folder}</span>
-          <button className="ui-button" type="button" disabled={busy} aria-label={'Remover pasta: ' + folder}
+          <SensitiveValue kind="path" label="Pasta de jogos" value={folder} />
+          <button className="ui-button" type="button" disabled={busy} aria-label="Remover pasta"
             onClick={() => void runAction(async () => {
               await removeScanFolder(folder);
               setCatalog(await readGamesCatalog());

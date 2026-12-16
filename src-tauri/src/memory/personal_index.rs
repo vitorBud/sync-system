@@ -15,8 +15,8 @@ use super::{
 
 mod inventory;
 mod worker;
-#[cfg(all(test, windows))]
-pub(crate) use worker::connect_test_index;
+#[cfg(all(test, any(windows, target_os = "macos")))]
+pub(crate) use worker::{connect_test_file_change, connect_test_index};
 pub(super) use worker::run;
 
 const CONSENT: u16 = 1;

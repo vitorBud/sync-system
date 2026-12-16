@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { listen } from '@tauri-apps/api/event';
 import { memoryApi, memoryErrorMessage } from './api';
 import type { IndexAction, IndexKind, IndexSource } from './indexTypes';
@@ -91,7 +92,7 @@ export function MemoryIndexSources({ enabled, paused }: { enabled: boolean; paus
           </div>
         </div>}
         {matching.map(item => <div key={item.id} className="memory-index-source">
-          <p><strong>{item.root || item.label}</strong></p>
+          <p><strong>{item.root ? <SensitiveValue kind="path" label="Pasta indexada" value={item.root} /> : item.label}</strong></p>
           <p role="status">{states[item.state]}
             {item.state === 'running' && ` · ${item.scanned} processados`}
             {(item.state === 'ready' || item.state === 'partial') && ` · ${item.scanned} encontrados`}

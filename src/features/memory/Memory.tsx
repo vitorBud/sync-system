@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { listen } from '@tauri-apps/api/event';
 import { Icon } from '../../components/layout/Icon';
 import { native } from '../../platform/window';
@@ -179,7 +180,7 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
           {stateLabel}
         </p>
         {active && <p className="memory-live-app">
-          Em utilização · {active.name} · {formatDuration(active.startedAtUtcMs, active.lastActivityAtUtcMs)}
+          Em utilização · <PrivateText value={active.name} /> · {formatDuration(active.startedAtUtcMs, active.lastActivityAtUtcMs)}
         </p>}
       </div>
       <div className="module-tools">

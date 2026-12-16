@@ -768,7 +768,7 @@ pub fn launch_game_by_id(
         }
         LaunchKind::Executable { path, args } => {
             if !path.is_file() {
-                return Err(format!("Executável não encontrado: {}", path.display()));
+                return Err("Executável não encontrado.".into());
             }
             let mut cmd = std::process::Command::new(&path);
             if !args.is_empty() {

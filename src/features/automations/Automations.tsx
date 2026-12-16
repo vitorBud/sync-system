@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../../components/layout/Icon';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { native, windowsDesktop } from '../../platform/window';
 import { readGamesCatalog, type GameEntry } from '../games/api';
 import {
@@ -22,7 +24,7 @@ function describeStep(s: AutomationStep, games: GameEntry[]): string {
     case 'wake_gamer_pc': return 'Acordar PC gamer';
     case 'launch_game': {
       const found = games.find(g => g.id === s.game_id);
-      return `Abrir ${found ? found.name : s.game_id}`;
+      return found ? `Abrir ${found.name}` : 'Abrir jogo indisponível';
     }
     case 'delay': return `Esperar ${s.seconds}s`;
     case 'shutdown_local_pc': return 'Desligar este PC';
@@ -161,8 +163,8 @@ export function Automations() {
         onClick={() => setEditing(emptyRule())}><Icon name="add" /> Nova regra</button>
     </header>
 
-    {error && <p className="control-feedback" role="alert">{error}</p>}
-    {feedback && <p className="control-feedback" role="status">{feedback}</p>}
+    {error && <p className="control-feedback" role="alert">{maskedText(error)}</p>}
+    {feedback && <p className="control-feedback" role="status">{maskedText(feedback)}</p>}
     {!native && <p className="module-note">Abra o aplicativo desktop para configurar automações.</p>}
     {native && !windowsDesktop && <p className="module-note">Horário diário, detecção de jogos em execução, início com o sistema e desligamento local estão disponíveis no Windows.</p>}
     {!config && busy && <p className="module-note motion-loading" role="status">Carregando automações…</p>}
@@ -268,9 +270,10 @@ export function Automations() {
             <button className="ui-button" type="button" disabled={busy} onClick={addStepToEditing}>+ Ação</button>
           </div>
           {newStepType === 'launch_game' && (
-            <select value={newStepGameId} onChange={e => setNewStepGameId(e.target.value)}>
+            <select value={games.length ? String(games.findIndex(game => game.id === newStepGameId)) : ''}
+              onChange={e => setNewStepGameId(games[Number(e.target.value)]?.id ?? '')}>
               {games.length === 0 ? <option value="">Nenhum jogo carregado</option>
-                : games.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+                : games.map((game, index) => <option key={game.id} value={index}>{maskedText(game.name)}</option>)}
             </select>
           )}
           {newStepType === 'delay' && (
@@ -292,16 +295,16 @@ export function Automations() {
 
     {config?.rules.map(rule => <section key={rule.id} className="module-panel glass-surface automation-rule">
       <div className="device-heading">
-        <h2>{rule.name}</h2>
-        <button className="switch" role="switch" aria-checked={rule.enabled} aria-label={`Ativar ${rule.name}`} disabled={!native || busy}
+        <h2><PrivateText value={rule.name} /></h2>
+        <button className="switch" role="switch" aria-checked={rule.enabled} aria-label={`Ativar ${maskedText(rule.name)}`} disabled={!native || busy}
           onClick={() => void persist({ ...config, rules: config.rules.map(r => (r.id === rule.id ? { ...r, enabled: !r.enabled } : r)) })}>
           <span />
         </button>
       </div>
       {!windowsDesktop && windowsTrigger(rule.trigger.type) && <p className="module-note">Gatilho automático disponível no Windows.</p>}
-      <ol className="automation-flow" aria-label={'Sequência de ' + rule.name}>
-        <li><small>Gatilho</small><span>{describeTrigger(rule.trigger)}</span></li>
-        {rule.steps.map((step, index) => <li key={index}><small>Ação {index + 1}</small><span>{describeStep(step, games)}</span></li>)}
+      <ol className="automation-flow" aria-label={'Sequência de ' + maskedText(rule.name)}>
+        <li><small>Gatilho</small><span><PrivateText value={describeTrigger(rule.trigger)} /></span></li>
+        {rule.steps.map((step, index) => <li key={index}><small>Ação {index + 1}</small><span><PrivateText value={describeStep(step, games)} /></span></li>)}
         <li><small>Finalização</small></li>
       </ol>
       <div className="device-actions">
@@ -318,8 +321,8 @@ export function Automations() {
       <div className="logs-list">
         {logs.slice(0, 6).map((entry, idx) => (
           <div key={`${entry.timestamp}-${idx}`} className="log-row" data-success={entry.success}>
-            <strong>{entry.ruleName}</strong> · <span>{entry.success ? 'Concluída' : 'Falhou'} · {entry.triggerLabel}</span>
-            <small>{new Date(entry.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} — {entry.summary}</small>
+            <strong><PrivateText value={entry.ruleName} /></strong> · <span>{entry.success ? 'Concluída' : 'Falhou'} · <PrivateText value={entry.triggerLabel} /></span>
+            <small>{new Date(entry.timestamp).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} · {maskedText(entry.summary)}</small>
           </div>
         ))}
       </div>

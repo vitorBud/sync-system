@@ -82,6 +82,15 @@ pub(crate) async fn connect_pair(
 }
 
 #[tauri::command]
+pub(crate) async fn connect_pairing_code(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    pairing_id: String,
+) -> Result<String> {
+    call(window, state, move |connect| connect.pairing_code(&pairing_id)).await
+}
+
+#[tauri::command]
 pub(crate) async fn connect_decide(
     window: WebviewWindow,
     state: State<'_, Managed>,
@@ -123,6 +132,15 @@ pub(crate) async fn connect_save_sharing(
         connect.save_sharing(&fingerprint, &grant)
     })
     .await
+}
+
+#[tauri::command]
+pub(crate) async fn connect_sync_now(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    fingerprint: String,
+) -> Result<()> {
+    call(window, state, move |connect| connect.sync_now(&fingerprint)).await
 }
 
 #[tauri::command]

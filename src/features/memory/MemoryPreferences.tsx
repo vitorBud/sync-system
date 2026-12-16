@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { SensitiveInput, SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
@@ -211,7 +212,7 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
         <details>
           <summary className="module-summary">Identidade e consentimento</summary>
           <dl className="memory-details">
-            <div><dt>Identidade local</dt><dd><code>{storage.identity.id}</code></dd></div>
+            <div><dt>Identidade local</dt><dd><SensitiveValue kind="identifier" label="Identidade da instalação" value={storage.identity.id} /></dd></div>
             <div><dt>Instalação criada em</dt><dd>{formatDateTime(storage.identity.createdAtUtcMs)}</dd></div>
             {storage.preferences.consentedAtUtcMs !== null && <div><dt>Último aceite</dt>
               <dd>{formatDateTime(storage.preferences.consentedAtUtcMs)} · versão {storage.preferences.consentVersion}</dd></div>}
@@ -251,16 +252,15 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
               <option value="folder">Pasta</option>
             </select>
           </label>
-          <label>{kind === 'app' ? 'Nome ou identificador' : 'Caminho absoluto'}
-            <input className="memory-field" value={value} disabled={busy} maxLength={kind === 'app' ? 255 : 4096}
-              onChange={event => setValue(event.target.value)} required />
-          </label>
+          <SensitiveInput key={kind} kind={kind === 'app' ? 'identifier' : 'path'} label={kind === 'app' ? 'Nome ou identificador' : 'Caminho absoluto'}
+            value={value} disabled={busy} maxLength={kind === 'app' ? 255 : 4096} onChange={setValue} required />
           <button className="ui-button" type="submit" disabled={busy || !value.trim()}>Adicionar</button>
         </form>
         {storage.exclusions.length > 0 ? <ul className="memory-exclusions">
           {storage.exclusions.map(item => <li key={item.kind + ':' + item.value}>
-            <span><small>{item.kind === 'folder' ? 'Pasta' : 'Aplicativo'}</small>{item.value}</span>
-            <button className="icon-button ui-button-danger" type="button" aria-label={'Remover exclusão de ' + item.value}
+            <span><small>{item.kind === 'folder' ? 'Pasta' : 'Aplicativo'}</small>
+              <SensitiveValue kind={item.kind === 'folder' ? 'path' : 'identifier'} label="Exclusão da Memória" value={item.value} /></span>
+            <button className="icon-button ui-button-danger" type="button" aria-label="Remover exclusão"
               disabled={busy} onClick={() => void perform(async () => {
                 const removed = await memoryApi.removeExclusion(item);
                 update(current => ({ ...current, exclusions: current.exclusions.filter(

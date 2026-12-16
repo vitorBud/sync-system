@@ -1,4 +1,7 @@
 import { formatDateTime } from '../memory/time';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { connectApi, transferLabels, type Transfer } from './api';
 
 function formatSize(bytes: number) {
@@ -16,10 +19,10 @@ export function TransferList({ active, history, busy, perform }: {
     {active.length > 0 && <>
       <h3>Transferências</h3>
       <ul className="connect-list">{active.map(transfer => <li key={transfer.id}>
-        <div className="device-heading"><strong>{transfer.name}</strong><span>{formatSize(transfer.size)}</span></div>
-        <small>{transfer.incoming ? 'De' : 'Para'} {transfer.peerName} · {transferLabels[transfer.state]}</small>
+        <div className="device-heading"><strong><PrivateText value={transfer.name} /></strong><span>{formatSize(transfer.size)}</span></div>
+        <small>{transfer.incoming ? 'De' : 'Para'} <SensitiveValue kind="name" label="Dispositivo da transferência" value={transfer.peerName} /> · {transferLabels[transfer.state]}</small>
         {transfer.state === 'streaming' && <>
-          <progress aria-label={`Progresso de ${transfer.name}`} value={transfer.bytes} max={Math.max(1, transfer.size)} />
+          <progress aria-label={`Progresso de ${maskedText(transfer.name)}`} value={transfer.bytes} max={Math.max(1, transfer.size)} />
           <small>{formatSize(transfer.bytes)} de {formatSize(transfer.size)} · {formatSize(transfer.bytesPerSecond)}/s</small>
         </>}
         <div className="device-actions">
@@ -36,8 +39,8 @@ export function TransferList({ active, history, busy, perform }: {
     {!!history.length && <details>
       <summary>Histórico de transferências</summary>
       <ul className="connect-list">{history.map(transfer => <li key={transfer.id}>
-        <div className="device-heading"><strong>{transfer.name}</strong><span>{transferLabels[transfer.state]}</span></div>
-        <small>{transfer.incoming ? 'De' : 'Para'} {transfer.peerName} · {formatSize(transfer.size)} · {formatDateTime(transfer.atUtcMs)}</small>
+        <div className="device-heading"><strong><PrivateText value={transfer.name} /></strong><span>{transferLabels[transfer.state]}</span></div>
+        <small>{transfer.incoming ? 'De' : 'Para'} <SensitiveValue kind="name" label="Dispositivo da transferência" value={transfer.peerName} /> · {formatSize(transfer.size)} · {formatDateTime(transfer.atUtcMs)}</small>
         {transfer.saved && <div className="device-actions"><button type="button" className="ui-button" disabled={busy}
           onClick={() => void perform(() => connectApi.openReceived(transfer.id))}>Abrir pasta</button></div>}
       </li>)}</ul>

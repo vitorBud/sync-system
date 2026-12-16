@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { formatDateTime } from '../memory/time';
 import { connectApi, connectError, peerLabels, shareLabels, type ShareCategory, type SharedHit, type SharedPage } from './api';
 import { useConnect } from './useConnect';
@@ -20,25 +23,28 @@ export function SharedResults({ term = '', fingerprint = null, category = null, 
     }).catch(cause => { if (active) setError(connectError(cause)); });
     return () => { active = false; };
   }, [term, fingerprint, category, offset, revision]);
-  if (!fingerprint && (!page?.hits.length && !error && offset === 0)) return null;
+  if (!fingerprint && !term && (!page?.hits.length && !error && offset === 0)) return null;
   return <section className="memory-results" aria-label="Memória compartilhada">
     {!compact && <h3>Memória compartilhada</h3>}
     {error && <p role="alert">{error}</p>}
-    {fingerprint && !error && !page && <p role="status" className="motion-loading">Consultando as cópias locais…</p>}
-    {page?.hits.length === 0 && fingerprint && <p>Nenhum registro compartilhado para esta consulta.</p>}
+    {!error && !page && <p role="status" className="motion-loading">Consultando os registros recebidos…</p>}
+    {page?.hits.length === 0 && <p>Nenhum registro recebido corresponde a esta busca.</p>}
     <ul className="memory-record-list">
       {page?.hits.map(hit => {
-        const device = status?.peers.find(peer => peer.fingerprint === hit.fingerprint);
+        const index = status?.peers.findIndex(peer => peer.fingerprint === hit.fingerprint) ?? -1;
+        const device = status?.peers[index];
         const online = device?.state === 'online';
         return <li key={hit.fingerprint + ':' + hit.item.category + ':' + hit.item.id}>
           <details className="memory-context glass-surface">
             <summary>
-              <strong>{hit.item.title}</strong>
-              <span>{shareLabels[hit.item.category]} · {hit.name}</span>
+              <strong>{maskedText(hit.item.title)}</strong>
+              <span>{shareLabels[hit.item.category]}{device && ` · Connect ${index + 1}`}</span>
               <span>{device ? peerLabels[device.state] : 'Origem indisponível'}{!online && ' · Última cópia conhecida'}</span>
             </summary>
             <div className="memory-context-body">
-              {hit.item.detail && <p>{hit.item.detail}</p>}
+              <p>Origem <SensitiveValue kind="name" label="Dispositivo de origem" value={hit.name} /></p>
+              {maskedText(hit.item.title) !== hit.item.title && <p><PrivateText value={hit.item.title} /></p>}
+              {hit.item.detail && <p><PrivateText value={hit.item.detail} /></p>}
               <p>Observado {formatDateTime(hit.item.observedAtUtcMs)} · Sincronizado {formatDateTime(hit.syncedAtUtcMs)}</p>
               {hit.item.category === 'files' && (online ? <RequestFile hit={hit} /> : <p>Conecte o dispositivo de origem para solicitar o arquivo.</p>)}
             </div>
@@ -63,7 +69,7 @@ function RequestFile({ hit }: { hit: SharedHit }) {
       setResult('');
       try {
         const queued = await connectApi.requestFile(hit.fingerprint, hit.item.id, hit.item.revision);
-        setResult(queued ? `Solicitação enviada a ${hit.name}. Confira o aceite em Dispositivos.`
+        setResult(queued ? 'Solicitação enviada. Confira o aceite em Dispositivos.'
           : 'O arquivo ou o compartilhamento pode ter mudado, ou já existe uma solicitação pendente.');
       } catch (error) { setResult(connectError(error)); }
       finally { setBusy(false); }

@@ -26,6 +26,8 @@ const paths = {
   connect: 'M13 5h6v6 M19 5l-8 8 M10 6H5v13h13v-5',
   edit: 'm5 16 10-10 3 3-10 10H5z M13.5 7.5l3 3',
   remove: 'M5 7h14 M9 7V4h6v3 M7 7l1 13h8l1-13 M10 10v6 M14 10v6',
+  eye: 'M2 12s3.6-6 10-6 10 6 10 6-3.6 6-10 6-10-6-10-6z M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z',
+  eyeOff: 'm3 3 18 18 M10 6.2c.6-.1 1.3-.2 2-.2 6.4 0 10 6 10 6a17 17 0 0 1-3.2 3.6 M6 8A18 18 0 0 0 2 12s3.6 6 10 6c1.2 0 2.3-.2 3.4-.6 M10 10a3 3 0 0 0 4 4',
 } as const;
 
 export type IconName = keyof typeof paths;

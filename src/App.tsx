@@ -1,4 +1,6 @@
 import { Activity, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { hideSensitiveValues, usePrivacyLifecycle } from './design-system/privacy/visibility';
+import { flushSync } from 'react-dom';
 import { NavigationDock } from './components/layout/NavigationDock';
 import { SpatialBackground } from './components/layout/SpatialBackground';
 import { TopBar } from './components/layout/TopBar';
@@ -21,6 +23,7 @@ export function App() {
   });
   const { view } = route;
   const motion = useMotionSettings();
+  usePrivacyLifecycle();
   const [deviceEntry, setDeviceEntry] = useState<DeviceEntry>();
   const [guideTopic, setGuideTopic] = useState<GuideTopic>('remote');
   const [searchQuery, setSearchQuery] = useState('');
@@ -46,6 +49,7 @@ export function App() {
     setDeviceEntry(undefined);
     setSearchQuery('');
     if (view === tab) return;
+    flushSync(hideSensitiveValues);
     if (content.current) {
       scroll.current[view] = content.current.scrollTop;
       focusContent.current = content.current.contains(document.activeElement);

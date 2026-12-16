@@ -30,7 +30,7 @@ export type MapNode = Entry & (
   | { kind: 'context'; context: ActivityContext; children: MapNode[] }
   | { kind: 'record'; record: HistoryRecord }
   | { kind: 'commit'; commit: GitCommit }
-  | { kind: 'device'; local: boolean; identifier?: string }
+  | { kind: 'device'; local: boolean; identifier?: string; deviceName?: string }
   | { kind: 'sharedDevice'; peer: Peer }
   | { kind: 'game'; game: GameEntry }
   | { kind: 'indexed'; entity: IndexEntity }

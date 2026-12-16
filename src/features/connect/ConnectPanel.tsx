@@ -1,12 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
+import { SensitiveInput, SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { native } from '../../platform/window';
 import { formatDateTime } from '../memory/time';
 import { readLocalSetup } from '../overview/LocalSetup';
-import { connectApi, connectError, peerLabels, type FileRequest, type Peer } from './api';
+import { connectApi, connectError, peerLabels, type FileRequest, type Pairing, type Peer } from './api';
 import { useConnect } from './useConnect';
 import { ShareDialog } from './ShareDialog';
 import { TransferList } from './TransferList';
+import { SyncDiagnostics } from './SyncDiagnostics';
+
+function PairingRequest({ pairing, busy, perform, report }: {
+  pairing: Pairing; busy: boolean; perform: (operation: () => Promise<unknown>) => Promise<void>; report: () => void;
+}) {
+  const [compared, setCompared] = useState(false);
+  return <li className="connect-pairing">
+    <p>{pairing.incoming ? 'Pedido de' : 'Pedido enviado a'} <SensitiveValue kind="name" label="Dispositivo do pareamento" value={pairing.name} /></p>
+    {pairing.confirmed ? <p role="status">Código confirmado aqui. Aguardando o outro computador.</p> : <>
+      <p>Clique no olho e compare o código nos dois computadores antes de confirmar.</p>
+      <p><SensitiveValue kind="pairing" label="Código de verificação" className="connect-pairing-code"
+        load={() => connectApi.pairingCode(pairing.id)} format={value => value.slice(0, 4) + ' ' + value.slice(4)}
+        onReveal={() => setCompared(true)} onReadError={report} /></p>
+      <div className="device-actions">
+        <button className="ui-button" type="button" disabled={busy} onClick={() =>
+          void perform(() => connectApi.decide(pairing.id, null))}>Recusar</button>
+        <button className="ui-button ui-button-primary" type="button" disabled={busy || !compared} onClick={() =>
+          void perform(async () => connectApi.decide(pairing.id, await connectApi.pairingCode(pairing.id)))}>Os códigos conferem</button>
+      </div>
+    </>}
+  </li>;
+}
 
 export function ConnectPanel({ focus }: { focus: boolean }) {
   const { status, error, refresh } = useConnect();
@@ -42,13 +66,13 @@ export function ConnectPanel({ focus }: { focus: boolean }) {
     </div>
     {error && <p className="control-feedback" role="alert">{error} <button className="ui-button" type="button" onClick={refresh}>Tentar novamente</button></p>}
     {!status && !error && <p className="motion-loading" role="status">Consultando o Connect…</p>}
-    {status?.issue && <p className="control-feedback" role="status">{status.issue}</p>}
+    {status?.issue && <p className="control-feedback" role="status"><PrivateText value={status.issue} /></p>}
     {status && !status.active && <form className="device-settings" onSubmit={event => {
       event.preventDefault();
       void perform(() => connectApi.enable(name.trim(), true));
     }}>
       <p>Ao ativar, o nome escolhido ficará visível para instalações do SYNC na mesma rede.</p>
-      <label>Nome deste computador <input required maxLength={72} value={name} onChange={event => setName(event.target.value)} /></label>
+      <SensitiveInput kind="name" label="Nome deste computador" required maxLength={72} value={name} onChange={setName} />
       <div className="device-actions">
         <button className="ui-button ui-button-primary" disabled={busy || !name.trim()}>{busy ? 'Ativando…' : 'Ativar Connect'}</button>
         {status.enabled && <button className="ui-button" type="button" disabled={busy}
@@ -56,7 +80,8 @@ export function ConnectPanel({ focus }: { focus: boolean }) {
       </div>
     </form>}
     {status?.active && <>
-      <p>Este computador · <strong>{status.localName}</strong>{status.address && <> · <code>{status.address}</code></>}</p>
+      <p>Este computador · <SensitiveValue kind="name" label="Nome no Connect" value={status.localName} />
+        {status.address && <> · <SensitiveValue kind="endpoint" label="Endereço e porta locais" value={status.address} /></>}</p>
       {!status.discoveryAvailable && <p>A descoberta está indisponível. Você pode digitar um endereço local.</p>}
       <details>
         <summary className="module-summary">Parear por endereço</summary>
@@ -65,31 +90,21 @@ export function ConnectPanel({ focus }: { focus: boolean }) {
           if (pairingBusy) return;
           void perform(() => connectApi.pair(null, manual.trim()));
         }}>
-          <label>Endereço e porta <input required maxLength={25} placeholder="192.168.1.20:45000" value={manual}
-            onChange={event => setManual(event.target.value)} /></label>
-          <button type="submit" className="ui-button" disabled={pairingBusy}>Solicitar pareamento</button>
+          <SensitiveInput kind="endpoint" label="Endereço e porta" required maxLength={25}
+            placeholder="Endereço local e porta" value={manual} onChange={setManual} />
+          <button type="submit" className="ui-button" disabled={pairingBusy || !manual.trim()}>Solicitar pareamento</button>
         </form>
       </details>
       {status.pairingConnecting && <p className="motion-loading" role="status">Conectando para obter o código de pareamento…</p>}
       {status.pairings.length > 0 && <>
         <h3>Solicitações de pareamento</h3>
-        <ul className="connect-list">{status.pairings.map(pairing => <li key={pairing.id} className="connect-pairing">
-          <p>{pairing.incoming ? 'Pedido de' : 'Pedido enviado a'} <strong>{pairing.name}</strong></p>
-          <p>Compare este código nos dois computadores.</p>
-          <p><code className="connect-pairing-code" aria-label="Código de verificação">{pairing.code.slice(0, 4)} {pairing.code.slice(4)}</code></p>
-          {pairing.confirmed ? <p role="status">Código confirmado aqui. Aguardando o outro computador.</p> :
-            <div className="device-actions">
-              <button className="ui-button" type="button" disabled={busy} onClick={() =>
-                void perform(() => connectApi.decide(pairing.id, null))}>Recusar</button>
-              <button className="ui-button ui-button-primary" type="button" disabled={busy} onClick={() =>
-                void perform(() => connectApi.decide(pairing.id, pairing.code))}>Os códigos conferem</button>
-            </div>}
-        </li>)}</ul>
+        <ul className="connect-list">{status.pairings.map(pairing => <PairingRequest key={pairing.id} pairing={pairing}
+          busy={busy} perform={perform} report={() => { setFeedback('O código está indisponível. Atualize ou inicie outro pareamento.'); refresh(); }} />)}</ul>
       </>}
       {status.nearby.length > 0 && <>
         <h3>Dispositivos próximos</h3>
         <ul className="connect-list">{status.nearby.map(device => <li key={device.fingerprint}>
-          <div className="device-heading"><strong>{device.name}</strong>
+          <div className="device-heading"><strong><SensitiveValue kind="name" label="Nome do dispositivo próximo" value={device.name} /></strong>
             {device.compatible ? <button type="button" className="ui-button" disabled={pairingBusy}
               onClick={() => void perform(() => connectApi.pair(device.fingerprint, null))}>Parear</button>
               : <span>Versão incompatível</span>}
@@ -102,7 +117,7 @@ export function ConnectPanel({ focus }: { focus: boolean }) {
     {!!status?.peers.length && <>
       <h3>Dispositivos pareados</h3>
       <ul className="connect-list">{status.peers.map(peer => <li key={peer.fingerprint}>
-        <div className="device-heading"><strong>{peer.name}</strong><span>{peerLabels[peer.state]}</span></div>
+        <div className="device-heading"><strong><SensitiveValue kind="name" label="Nome do dispositivo pareado" value={peer.name} /></strong><span>{peerLabels[peer.state]}</span></div>
         {peer.lastSeenAtUtcMs !== null && <small>Última comunicação {formatDateTime(peer.lastSeenAtUtcMs)}</small>}
         <div className="device-actions">{peer.state === 'online' && <button className="ui-button" type="button" disabled={busy}
           onClick={() => void perform(async () => {
@@ -113,12 +128,14 @@ export function ConnectPanel({ focus }: { focus: boolean }) {
           onClick={() => setSharing(peer)}>Permissões de compartilhamento</button>
           <button className="ui-button" type="button"
           onClick={() => setRemove(peer)}>Remover pareamento</button></div>
+        {peer.sync && <SyncDiagnostics sync={peer.sync} busy={busy}
+          onSync={() => void perform(() => connectApi.syncNow(peer.fingerprint))} />}
       </li>)}</ul>
     </>}
     {!!status?.fileRequests.length && <>
       <h3>Solicitações de arquivos do Memory</h3>
       <ul className="connect-list">{status.fileRequests.map(request => <li key={request.id}>
-        <div className="device-heading"><strong>{request.title}</strong><span>{request.peerName}</span></div>
+        <div className="device-heading"><strong><PrivateText value={request.title} /></strong><SensitiveValue kind="name" label="Dispositivo solicitante" value={request.peerName} /></div>
         <button type="button" className="ui-button" disabled={busy} onClick={() => setFileRequest(request)}>Revisar solicitação</button>
       </li>)}</ul>
     </>}
@@ -126,7 +143,7 @@ export function ConnectPanel({ focus }: { focus: boolean }) {
     {feedback && <p className="control-feedback" role="status">{feedback}</p>}
     {fileRequest && <Dialog title="Autorizar envio de arquivo" onCancel={() => setFileRequest(undefined)} busy={busy}>
       {close => <>
-        <p><strong>{fileRequest.peerName}</strong> pediu <strong>{fileRequest.title}</strong> pelo Memory.</p>
+        <p><SensitiveValue kind="name" label="Dispositivo solicitante" value={fileRequest.peerName} /> pediu <strong><PrivateText value={fileRequest.title} /></strong> pelo Memory.</p>
         <div className="sync-dialog-actions">
           {[false, true].map(approve => <button key={String(approve)} type="button" className={`ui-button${approve ? ' ui-button-primary' : ''}`}
             disabled={busy} onClick={() => void perform(async () => {
@@ -139,7 +156,7 @@ export function ConnectPanel({ focus }: { focus: boolean }) {
     {sharing && <ShareDialog key={sharing.fingerprint} peer={sharing} dismiss={() => setSharing(undefined)} />}
     {remove && <Dialog title="Remover pareamento" onCancel={() => setRemove(undefined)} busy={busy}>
       {close => <>
-        <p>Remover {remove.name} encerra o acesso deste dispositivo ao Connect local.</p>
+        <p>Remover <SensitiveValue kind="name" label="Dispositivo do pareamento" value={remove.name} /> encerra o acesso dele ao Connect local.</p>
         <div className="sync-dialog-actions">
           <DialogDismiss className="ui-button">Cancelar</DialogDismiss>
           <button className="ui-button ui-button-danger" type="button" disabled={busy} onClick={() =>

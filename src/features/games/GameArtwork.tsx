@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { readEpicGameCover, type GameEntry } from './api';
 
 export function GameArtwork({ game, compact = false }: { game: GameEntry; compact?: boolean }) {
@@ -31,7 +32,7 @@ export function GameArtwork({ game, compact = false }: { game: GameEntry; compac
   }, [cover, load]);
 
   const url = cover?.kind === 'image' ? cover.url : cover?.kind === 'epic' ? epicUrl : null;
-  const initials = game.name.trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => Array.from(word)[0]).join('');
+  const initials = maskedText(game.name).trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => Array.from(word)[0]).join('');
 
   return (
     <div ref={frame} className={'game-artwork' + (compact ? ' game-artwork-compact' : '')} data-source={game.source} aria-hidden="true">

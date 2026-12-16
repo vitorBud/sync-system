@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { memoryApi, memoryErrorMessage } from './api';
 import { formatDateTime } from './time';
@@ -44,7 +46,7 @@ export function MemoryProjects({ projects, initialGit, onClose, onChange, onView
   }
 
   const title = panel.kind === 'list' ? 'Projetos autorizados' : panel.kind === 'edit' ?
-    'Editar projeto' : panel.kind === 'git' ? 'Git · ' + panel.project.name : 'Revogar autorização';
+    'Editar projeto' : panel.kind === 'git' ? 'Consulta Git' : 'Revogar autorização';
   return <Dialog title={title} busy={busy} onCancel={onClose} className="memory-project-dialog">
     {close => <>
       {panel.kind === 'list' && <>
@@ -53,9 +55,9 @@ export function MemoryProjects({ projects, initialGit, onClose, onChange, onView
         </p>
         {projects.length > 0 ? <ul className="memory-project-list">
           {projects.map(project => <li key={project.id} className="memory-compact-panel glass-surface">
-            <h3>{project.name}</h3>
-            <small className="memory-project-path">{project.path}</small>
-            <p>{gitStatus(project.gitState)}{project.branch && ' · ' + project.branch}</p>
+            <h3><PrivateText value={project.name} /></h3>
+            <small className="memory-project-path"><SensitiveValue kind="path" label="Pasta do projeto" value={project.path} /></small>
+            <p>{gitStatus(project.gitState)}{project.branch && <> · <PrivateText value={project.branch} /></>}</p>
             {project.lastActivityAtUtcMs && <p>Última atividade {formatDateTime(project.lastActivityAtUtcMs)}</p>}
             <div className="memory-action-row">
               <button type="button" className="ui-button" disabled={busy} onClick={() => void perform(async () => {
@@ -97,7 +99,7 @@ export function MemoryProjects({ projects, initialGit, onClose, onChange, onView
         onBack={() => show({ kind: 'list' })}
         onHistory={() => close(() => onView(panel.project, 'git'))} />}
       {panel.kind === 'revoke' && <>
-        <p className="sync-dialog-description">Revogar o projeto {panel.project.name} interrompe a coleta Git e remove os atalhos deste projeto.</p>
+        <p className="sync-dialog-description">Revogar o projeto <PrivateText value={panel.project.name} /> interrompe a coleta Git e remove os atalhos dele.</p>
         <label className="check-label"><input type="checkbox" checked={deleteGitHistory} disabled={busy}
           onChange={event => setDeleteGitHistory(event.target.checked)} />
           Apagar também os registros Git deste projeto da Memória
@@ -132,7 +134,7 @@ function ProjectForm({ project, busy, onSave, onBack, onRevoke }: {
     onSave({ name, gitEnabled: git, gitAccepted: git, gitMessages: git && messages, gitConsentVersion: 1, editor });
   }
   return <form className="device-settings memory-project-form" onSubmit={save}>
-    <p className="memory-project-path">{project.path}</p>
+    <p className="memory-project-path"><SensitiveValue kind="path" label="Pasta do projeto" value={project.path} /></p>
     <p>{gitStatus(project.gitState)}</p>
     <label>Nome do projeto
       <input required maxLength={80} value={name} disabled={busy} onChange={event => setName(event.target.value)} />
@@ -183,7 +185,7 @@ function ProjectGitDetail({ project, onBack, onHistory }: { project: Project; on
         <div><dt>Última consulta</dt><dd>{formatDateTime(data.checkedAtUtcMs)}</dd></div>
         {data.lastSuccessAtUtcMs != null && <div><dt>Última leitura bem-sucedida</dt>
           <dd>{formatDateTime(data.lastSuccessAtUtcMs)}</dd></div>}
-        {data.branch && <div><dt>Branch</dt><dd>{data.branch}</dd></div>}
+        {data.branch && <div><dt>Branch</dt><dd><PrivateText value={data.branch} /></dd></div>}
         {data.commits[0] && <div><dt>Último commit da referência</dt><dd><code>{data.commits[0].hash.slice(0, 12)}</code>
           {' · '}{formatDateTime(data.commits[0].committedAtUtcMs)}</dd></div>}
       </dl>
@@ -206,7 +208,7 @@ function ProjectGitDetail({ project, onBack, onHistory }: { project: Project; on
         <ol className="memory-commit-list">
           {data.commits.map(commit => <li key={commit.hash}>
             <code>{commit.hash.slice(0, 12)}</code> <time>{formatDateTime(commit.committedAtUtcMs)}</time>
-            {commit.subject && <p>{commit.subject}</p>}
+            {commit.subject && <p><PrivateText value={commit.subject} /></p>}
           </li>)}
         </ol>
       </>}

@@ -1,4 +1,8 @@
 import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { hideSensitiveValues } from '../../design-system/privacy/visibility';
+import { maskedText } from '../../design-system/privacy/textPatterns';
+import { flushSync } from 'react-dom';
 import { Icon, type IconName } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryHistory } from './MemoryHistory';
@@ -51,7 +55,9 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
   const [origin, setOrigin] = useState('');
   const { status: connect } = useConnect();
   const hasPeers = Boolean(connect?.peers.length);
-  const source = origin === 'local' || connect?.peers.some(peer => peer.fingerprint === origin) ? origin : '';
+  const peerIndex = connect?.peers.findIndex(peer => peer.fingerprint === origin) ?? -1;
+  const originPeer = connect?.peers[peerIndex];
+  const source = origin === 'local' || originPeer ? origin : '';
   const showLocal = source === '' || source === 'local';
   const [chronology, setChronology] = useState<'timeline' | 'list'>(savedChronology);
   const [momentView, setMomentView] = useState(true);
@@ -144,6 +150,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
     if (focus) nav.current?.querySelector<HTMLButtonElement>(`[data-memory-view="${next}"]`)?.focus({ preventScroll: true });
     const viewport = nav.current?.closest('.app-content');
     if (next === view) { if (reset) viewport?.scrollTo(0, 0); return; }
+    flushSync(hideSensitiveValues);
     scroll.current[view] = viewport?.scrollTop ?? 0;
     if (reset) scroll.current[next] = 0;
     setView(next);
@@ -157,7 +164,10 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!ready) return;
-    if (!searchOpen) setIndexCategory(undefined);
+    if (!searchOpen) {
+      setIndexCategory(undefined);
+      setOrigin('');
+    }
     updateQuery('explore', previous => {
       const query = view === 'overview' && searchOpen ? previous : emptyQuery(30);
       return { ...query, filter: { ...query.filter, term: text.trim() } };
@@ -174,6 +184,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
   }
 
   function closeResults() {
+    flushSync(hideSensitiveValues);
     focusResults.current = false;
     setSearchOpen(false);
     search.current?.focus();
@@ -248,24 +259,27 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
               <option value="games">Jogos</option></>}
           </select>
         </label>
-        {key === 'explore' && hasPeers && <label>Origem
-          <select value={source} onChange={event => {
-            setOrigin(event.target.value);
+        {key === 'explore' && hasPeers && <div>
+          <label>Origem <select value={originPeer ? String(peerIndex) : source} onChange={event => {
+            const choice = event.target.value;
+            setOrigin(choice === 'local' ? choice : choice === '' ? '' : connect?.peers[Number(choice)]?.fingerprint ?? '');
             setResults('records');
             updateQuery(key, query => ({ ...query, filter: { ...query.filter, projectId: null } }));
           }}>
             <option value="">Todos os dispositivos autorizados</option>
             <option value="local">Este computador</option>
-            {connect?.peers.map(peer => <option value={peer.fingerprint} key={peer.fingerprint}>{peer.name}</option>)}
-          </select>
-        </label>}
+            {connect?.peers.map((peer, index) => <option value={index} key={peer.fingerprint}>Connect {index + 1}</option>)}
+          </select></label>
+          {originPeer && <SensitiveValue kind="name" label="Nome da origem dos resultados" value={originPeer.name} />}
+        </div>}
         {!(key === 'explore' && source && source !== 'local') && <label>Projeto
-          <select value={currentQuery.filter.projectId ?? ''} onChange={event => {
-            const projectId = event.target.value || null;
+          <select value={projects.some(project => project.id === currentQuery.filter.projectId)
+            ? String(projects.findIndex(project => project.id === currentQuery.filter.projectId)) : ''} onChange={event => {
+            const projectId = event.target.value === '' ? null : projects[Number(event.target.value)]?.id ?? null;
             updateQuery(key, query => ({ ...query, filter: { ...query.filter, projectId } }));
           }}>
             <option value="">Todos</option>
-            {projects.map(project => <option value={project.id} key={project.id}>{project.name}</option>)}
+            {projects.map((project, index) => <option value={index} key={project.id}>{maskedText(project.name)}</option>)}
           </select>
         </label>}
         <label>Período
@@ -327,14 +341,17 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
       {queryControls('explore')}
       {projectsFeedback}
     </details>
+    {hasPeers && (source === 'local' || originPeer || exploreFilter.projectId) && <p className="module-note">
+      {originPeer ? `Origem selecionada · Connect ${peerIndex + 1}` : 'Origem selecionada · Este computador'}
+    </p>}
     {showLocal && results === 'records' && (matchingProjects.length > 0 || indexCategory === 'project') && <section className="memory-results">
       <h3>Projetos autorizados</h3>
       {matchingProjects.length === 0 && <p>Nenhum projeto corresponde à pesquisa.</p>}
       <ul className="memory-record-list">{matchingProjects.map(project => <li key={project.id}>
         <button className="memory-record glass-surface" type="button" onClick={() => showProjectOnMap(project)}>
           <span className="memory-record-icon"><Icon name="branch" /></span>
-          <span className="memory-record-copy"><strong>{project.name}</strong>
-            <small>{project.branch ? `Git · ${project.branch}` : 'Projeto local'}</small></span>
+          <span className="memory-record-copy"><strong>{maskedText(project.name)}</strong>
+            <small>{project.branch ? `Git · ${maskedText(project.branch)}` : 'Projeto local'}</small></span>
         </button>
       </li>)}</ul>
     </section>}

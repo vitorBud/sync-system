@@ -79,10 +79,14 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
             .map_err(io::Error::other)?;
         tx.pragma_update(None, "application_id", APP_ID)
             .map_err(io::Error::other)?;
-        tx.pragma_update(None, "user_version", 1)
-            .map_err(io::Error::other)?;
-    } else if app != APP_ID || version != 1 {
+    } else if app != APP_ID || !(1..=2).contains(&version) {
         return Err(io::Error::other("unsupported Connect database"));
+    }
+    if version < 2 {
+        tx.execute_batch(include_str!("schema_v2.sql"))
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "user_version", 2)
+            .map_err(io::Error::other)?;
     }
     tx.commit().map_err(io::Error::other)?;
     db.pragma_update(None, "secure_delete", true)
@@ -152,6 +156,10 @@ pub(super) fn remember(db: &mut Connection, value: &Peer) -> rusqlite::Result<()
         [&value.fingerprint],
     )?;
     tx.execute(
+        "DELETE FROM connect_inbox_stage WHERE peer=?1",
+        [&value.fingerprint],
+    )?;
+    tx.execute(
         "DELETE FROM connect_received WHERE peer=?1",
         [&value.fingerprint],
     )?;
@@ -179,6 +187,56 @@ pub(super) fn revoke(db: &Connection, fingerprint: &str) -> rusqlite::Result<()>
         [fingerprint],
     )
     .map(|_| ())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn upgrades_v1_without_replacing_pairing_or_received_checkpoint() {
+        let directory = tempfile::tempdir().unwrap();
+        let db = Connection::open(directory.path().join("connect.sqlite3")).unwrap();
+        db.execute_batch(include_str!("schema.sql")).unwrap();
+        db.pragma_update(None, "application_id", APP_ID).unwrap();
+        db.pragma_update(None, "user_version", 1).unwrap();
+        let key = "a".repeat(64);
+        db.execute(
+            "INSERT INTO connect_peers(fingerprint,installation,name,address) VALUES (?1,?2,'Peer','127.0.0.1:45000')",
+            params![key, uuid::Uuid::new_v4().to_string()],
+        ).unwrap();
+        db.execute("INSERT INTO connect_received VALUES (?1,2,51,100)", [&key])
+            .unwrap();
+        db.execute(
+            "INSERT INTO connect_inbox VALUES (?1,'test-item','files','teste txt',100,'{}')",
+            [&key],
+        )
+        .unwrap();
+        drop(db);
+
+        let migrated = open(directory.path()).unwrap();
+        let version: i32 = migrated
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .unwrap();
+        assert_eq!(version, 2);
+        assert!(find(&migrated, &key).unwrap().is_some());
+        let cursor = super::super::shared::read_cursor(&migrated, &key).unwrap();
+        assert_eq!((cursor.epoch, cursor.sequence), (2, 51));
+        assert_eq!(
+            super::super::shared::sync_counts(&migrated, &key)
+                .unwrap()
+                .last_success_at_utc_ms,
+            None
+        );
+        let count: u32 = migrated
+            .query_row(
+                "SELECT count(*) FROM connect_inbox WHERE peer=?1",
+                [&key],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 1);
+    }
 }
 
 #[cfg(all(test, unix))]

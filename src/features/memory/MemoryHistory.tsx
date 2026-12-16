@@ -1,5 +1,7 @@
 import { Activity, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryDetails, MemoryRecord, recordCategoryLabel } from './MemoryRecord';
@@ -111,7 +113,7 @@ export function MemoryHistory({ day, days, filter, view, collectionAvailable, li
       onClick={() => setMomentId(moment.id)}>
       <span className="memory-record-icon"><Icon name={moment.projectId ? 'branch' : 'timeline'} /></span>
       <span className="memory-record-copy">
-        <strong>{moment.title}</strong>
+        <strong>{maskedText(moment.title)}</strong>
         <small>{moment.grouping === 'time' ? 'Agrupamento temporal' : moment.confidence === 'confirmed' ? 'Contexto confirmado' : moment.confidence === 'suggested'
           ? 'Agrupamento sugerido' : 'Registro original'}</small>
         <small>{formatTime(moment.from)} · {moment.entries.length} {moment.entries.length === 1 ? 'registro' : 'registros'}</small>
@@ -164,7 +166,7 @@ export function MemoryHistory({ day, days, filter, view, collectionAvailable, li
         onClick={() => void loadMore()}>{busy ? 'Carregando…' : 'Carregar mais registros'}</button>}
       {view === 'contexts' && page.nextCursor && <p>Mais registros podem completar os contextos deste período.</p>}
     </div>}
-    {selectedMoment && <Dialog title={selectedMoment.title} onCancel={() => setMomentId(undefined)}>
+    {selectedMoment && <Dialog title={<PrivateText value={selectedMoment.title} />} onCancel={() => setMomentId(undefined)}>
       {close => <>
         <p className="sync-dialog-description">{selectedMoment.grouping === 'time' ? 'Sessões próximas da mesma instalação.'
           : selectedMoment.confidence === 'confirmed' ? 'Contexto confirmado por evidências'
