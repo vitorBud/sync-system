@@ -62,6 +62,23 @@
 .module-summary, .device-settings summary { cursor: pointer; font-weight: var(--font-semibold); }
 .module-summary small { margin-left: 8px; color: var(--color-lavender); }
 
+.connect-panel { display: grid; gap: var(--space-3); overflow-wrap: anywhere; }
+.connect-panel > *, .connect-list > li { min-width: 0; }
+.connect-list {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.connect-list > li {
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-control);
+  padding: var(--space-3);
+}
+.connect-list > .connect-pairing { border-color: var(--glass-edge-active); }
+.connect-pairing-code { font-size: 1.25rem; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
+
 .device-settings, .remote-computer-inputs, .steps-builder {
   display: grid;
   gap: 10px;

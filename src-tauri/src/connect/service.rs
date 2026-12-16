@@ -27,6 +27,7 @@ use super::{
 };
 
 const PAIR_WAIT: Duration = Duration::from_secs(75);
+const PAIR_SETTLING: Duration = Duration::from_secs(8);
 const DISCOVERY_AGE: Duration = Duration::from_secs(18);
 const ONLINE_AGE: Duration = Duration::from_secs(34);
 const MAX_PENDING: usize = 3;
@@ -38,6 +39,20 @@ fn error() -> io::Error {
 }
 fn denied() -> io::Error {
     io::Error::new(io::ErrorKind::PermissionDenied, "Connect permission denied")
+}
+
+fn pairing_issue(problem: &io::Error) -> &'static str {
+    match problem.kind() {
+        io::ErrorKind::ConnectionRefused if problem.raw_os_error().is_none() => {
+            "O outro computador recusou o pareamento."
+        }
+        io::ErrorKind::WouldBlock if problem.raw_os_error().is_none() => "Aguarde um minuto antes de tentar novamente.",
+        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock => "O tempo de pareamento terminou. Solicite de novo e compare o código nos dois computadores.",
+        io::ErrorKind::ConnectionRefused | io::ErrorKind::NotConnected | io::ErrorKind::HostUnreachable | io::ErrorKind::NetworkUnreachable => {
+            "Não foi possível alcançar o outro computador. Confirme que o Connect está ativo e confira o endereço local."
+        }
+        _ => "A sessão de pareamento foi encerrada. Inicie a próxima tentativa em um só computador.",
+    }
 }
 fn now_ms() -> i64 {
     SystemTime::now()
@@ -116,6 +131,7 @@ pub(crate) struct Status {
     nearby: Vec<Nearby>,
     peers: Vec<PeerView>,
     pairings: Vec<PairView>,
+    pairing_connecting: bool,
     issue: Option<&'static str>,
     shared_revision: u32,
     transfers: Vec<TransferView>,
@@ -130,12 +146,14 @@ struct Reachability {
     identity_changed: bool,
     trust_revoked: bool,
     syncing_until: Option<Instant>,
+    pairing_until: Option<Instant>,
 }
 struct State {
     db: Connection,
     running: Option<Arc<Live>>,
     nearby: HashMap<String, Nearby>,
     pending: HashMap<String, Pending>,
+    outgoing_pair: Option<SocketAddrV4>,
     inflight: HashSet<String>,
     reach: HashMap<String, Reachability>,
     attempts: HashMap<Ipv4Addr, (Instant, u8)>,
@@ -225,6 +243,7 @@ impl Connect {
                 running: None,
                 nearby: HashMap::new(),
                 pending: HashMap::new(),
+                outgoing_pair: None,
                 inflight: HashSet::new(),
                 reach: HashMap::new(),
                 attempts: HashMap::new(),
@@ -263,6 +282,20 @@ impl Connect {
         test: bool,
         restore: bool,
     ) -> io::Result<()> {
+        self.enable_with(installation, name, test, restore, || {
+            let material = keys::load_or_create(&self.0.directory, installation)?;
+            Tls::new(&material)
+        })
+    }
+
+    fn enable_with(
+        &self,
+        installation: &str,
+        name: &str,
+        test: bool,
+        restore: bool,
+        identity: impl FnOnce() -> io::Result<Tls>,
+    ) -> io::Result<()> {
         if !protocol::valid_id(installation) || !protocol::valid_name(name) {
             return Err(denied());
         }
@@ -278,8 +311,7 @@ impl Connect {
             }
             return Err(io::Error::other("disable Connect before changing its name"));
         }
-        let material = keys::load_or_create(&self.0.directory, installation)?;
-        let tls = Tls::new(&material)?;
+        let tls = identity()?;
         let ip = if test {
             Ipv4Addr::LOCALHOST
         } else {
@@ -346,6 +378,7 @@ impl Connect {
         self.0.transfers.cancel(None, None);
         state.nearby.clear();
         state.pending.clear();
+        state.outgoing_pair = None;
         state.file_requests.clear();
         state.reach.clear();
         state.inflight.clear();
@@ -436,6 +469,7 @@ impl Connect {
                 .filter(|pending| pending.deadline > Instant::now())
                 .map(|item| item.view.clone())
                 .collect(),
+            pairing_connecting: state.outgoing_pair.is_some() && state.pending.is_empty(),
             issue: state.issue,
             shared_revision: state.shared_revision,
             transfers: self.0.transfers.views(),
@@ -456,6 +490,9 @@ impl Connect {
     ) -> io::Result<()> {
         let mut state = self.state()?;
         let live = state.running.clone().ok_or_else(denied)?;
+        if state.outgoing_pair.is_some() || !state.pending.is_empty() {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
         let (expected, address) = match (fingerprint, address) {
             (Some(key), None) => {
                 let candidate = state
@@ -478,23 +515,31 @@ impl Connect {
         }
         let permit = live.claim().ok_or_else(error)?;
         state.issue = None;
-        drop(state);
+        state.outgoing_pair = Some(address);
         let agent = self.clone();
-        thread::Builder::new()
+        let spawning = thread::Builder::new()
             .name("sync-connect-pair".into())
             .spawn(move || {
                 let _permit = permit;
                 let result = agent.outgoing_pair(&live, address, expected.as_deref());
-                if result.is_err() {
-                    if let Ok(mut state) = agent.state() {
-                        if Self::current(&state, &live) {
-                            state.issue =
-                                Some("O pareamento foi recusado, expirou ou a conexão falhou.");
+                if let Ok(mut state) = agent.state() {
+                    if Self::current(&state, &live) {
+                        state.outgoing_pair = None;
+                        if let Err(problem) = result {
+                            if state.issue.is_none() && state.pending.is_empty() {
+                                state.issue = Some(pairing_issue(&problem));
+                            }
                         }
                     }
                 }
                 agent.changed();
-            })?;
+            });
+        if let Err(problem) = spawning {
+            state.outgoing_pair = None;
+            return Err(problem);
+        }
+        drop(state);
+        self.changed();
         Ok(())
     }
 
@@ -508,9 +553,9 @@ impl Connect {
             .pending
             .get_mut(id)
             .filter(|item| item.deadline > Instant::now())
-            .ok_or_else(denied)?;
+            .ok_or(io::ErrorKind::TimedOut)?;
         let correct = code.is_none_or(|code| code == pending.view.code);
-        let answer = pending.answer.take().ok_or_else(denied)?;
+        let answer = pending.answer.take().ok_or(io::ErrorKind::AlreadyExists)?;
         answer
             .try_send(accept && correct)
             .map_err(io::Error::other)?;
@@ -1080,7 +1125,7 @@ impl Connect {
         }
         let entry = state.attempts.entry(address).or_insert((Instant::now(), 0));
         if entry.1 >= 4 {
-            return Err(denied());
+            return Err(io::ErrorKind::WouldBlock.into());
         }
         entry.1 += 1;
         Ok(())
@@ -1106,10 +1151,15 @@ impl Connect {
         // user-facing decision IDs local and unguessable.
         let decision_id = Uuid::new_v4().to_string();
         let (send, receive) = mpsc::sync_channel(1);
+        let deadline = Instant::now() + PAIR_WAIT;
+        let address = SocketAddrV4::new(ip, remote.port);
         {
             let mut state = self.state()?;
             if !Self::current(&state, live)
                 || state.pending.len() >= MAX_PENDING
+                || (incoming
+                    && state.outgoing_pair == Some(address)
+                    && live.tls.fingerprint < channel.fingerprint)
                 || state
                     .pending
                     .values()
@@ -1117,11 +1167,12 @@ impl Connect {
             {
                 return Err(denied());
             }
+            state.issue = None;
             state.pending.insert(
                 decision_id.clone(),
                 Pending {
                     fingerprint: channel.fingerprint.clone(),
-                    deadline: Instant::now() + PAIR_WAIT,
+                    deadline,
                     answer: Some(send),
                     view: PairView {
                         id: decision_id.clone(),
@@ -1135,19 +1186,17 @@ impl Connect {
             );
         }
         self.changed();
-        let deadline = Instant::now() + PAIR_WAIT;
-        let accepted = receive.recv_timeout(PAIR_WAIT).unwrap_or(false);
         let result = (|| {
-            channel.send(&Frame::new(id.to_owned(), Reply::Decision { accepted }))?;
-            if !accepted {
-                return Err(denied());
+            if incoming {
+                channel.send(&Frame::new(
+                    id.to_owned(),
+                    Reply::PairReady {
+                        from: live.hello.clone(),
+                    },
+                ))?;
             }
-            let remaining = deadline
-                .checked_duration_since(Instant::now())
-                .ok_or_else(denied)?;
-            let reply: Frame<Reply> = channel.receive(Some(remaining))?;
-            if !reply.matches(id) || !matches!(reply.body, Reply::Decision { accepted: true }) {
-                return Err(denied());
+            if !exchange_pair_decisions(channel, id, &receive, deadline)? {
+                return Ok(());
             }
             let mut state = self.state()?;
             if !Self::current(&state, live) || !state.pending.contains_key(&decision_id) {
@@ -1167,7 +1216,7 @@ impl Connect {
                     fingerprint: channel.fingerprint.clone(),
                     installation: remote.installation,
                     name: remote.name,
-                    address: SocketAddrV4::new(ip, remote.port).to_string(),
+                    address: address.to_string(),
                     last_seen: Some(now_ms()),
                 },
             )
@@ -1176,19 +1225,24 @@ impl Connect {
             state.reach.insert(
                 channel.fingerprint.clone(),
                 Reachability {
-                    next: Instant::now(),
-                    seen: Some(Instant::now()),
+                    next: Instant::now() + Duration::from_secs(1),
+                    seen: None,
                     failures: 0,
                     identity_changed: false,
                     trust_revoked: false,
                     syncing_until: None,
+                    pairing_until: Some(Instant::now() + PAIR_SETTLING),
                 },
             );
             state.issue = None;
             Ok(())
         })();
         if let Ok(mut state) = self.state() {
-            state.pending.remove(&decision_id);
+            if state.pending.remove(&decision_id).is_some() && Self::current(&state, live) {
+                if let Err(problem) = &result {
+                    state.issue = Some(pairing_issue(problem));
+                }
+            }
         }
         self.changed();
         result
@@ -1289,6 +1343,7 @@ impl Connect {
                 identity_changed: false,
                 trust_revoked: false,
                 syncing_until,
+                pairing_until: None,
             },
         );
         Ok(())
@@ -1305,15 +1360,6 @@ impl Connect {
         match body.operation {
             Operation::Pair => {
                 self.permit_pair(live, ip)?;
-                if body.from.installation == live.hello.installation {
-                    return Err(denied());
-                }
-                channel.send(&Frame::new(
-                    id.clone(),
-                    Reply::PairReady {
-                        from: live.hello.clone(),
-                    },
-                ))?;
                 self.confirm_pair(live, &mut channel, &id, body.from, ip, true)
             }
             Operation::Transfer { name, size } => {
@@ -1418,8 +1464,14 @@ impl Connect {
             if Self::current(&state, live) {
                 state.inflight.remove(&peer.fingerprint);
                 if let Err(problem) = result {
+                    let pairing_until = state
+                        .reach
+                        .get(&peer.fingerprint)
+                        .and_then(|reach| reach.pairing_until);
+                    let settling = pairing_until.is_some_and(|until| until > Instant::now());
                     let trust_revoked = problem.kind() == io::ErrorKind::ConnectionRefused
-                        && problem.raw_os_error().is_none();
+                        && problem.raw_os_error().is_none()
+                        && !settling;
                     if store::find(&state.db, &peer.fingerprint)
                         .ok()
                         .flatten()
@@ -1453,12 +1505,17 @@ impl Connect {
                             peer.fingerprint,
                             Reachability {
                                 next: Instant::now()
-                                    + Duration::from_secs((3u64 << failures.min(5)).min(60)),
+                                    + Duration::from_secs(if settling {
+                                        1
+                                    } else {
+                                        (3u64 << failures.min(5)).min(60)
+                                    }),
                                 seen: None,
                                 failures,
                                 identity_changed: problem.kind() == io::ErrorKind::PermissionDenied,
                                 trust_revoked,
                                 syncing_until: None,
+                                pairing_until,
                             },
                         );
                     }
@@ -1601,6 +1658,10 @@ impl Connect {
         {
             if state.inflight.contains(&peer.fingerprint)
                 || state
+                    .pending
+                    .values()
+                    .any(|pending| pending.fingerprint == peer.fingerprint)
+                || state
                     .reach
                     .get(&peer.fingerprint)
                     .is_some_and(|reach| reach.next > Instant::now())
@@ -1642,6 +1703,53 @@ impl Connect {
     }
 }
 
+fn exchange_pair_decisions(
+    channel: &mut Channel,
+    id: &str,
+    local: &mpsc::Receiver<bool>,
+    deadline: Instant,
+) -> io::Result<bool> {
+    fn peer_decision(channel: &mut Channel, id: &str, wait: Duration) -> io::Result<()> {
+        let reply: Frame<Reply> = channel.receive(Some(wait))?;
+        if !reply.matches(id) {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        match reply.body {
+            Reply::Decision { accepted: true } => Ok(()),
+            Reply::Decision { accepted: false } => Err(io::ErrorKind::ConnectionRefused.into()),
+            _ => Err(io::ErrorKind::InvalidData.into()),
+        }
+    }
+
+    let mut remote_confirmed = false;
+    loop {
+        let wait = deadline
+            .checked_duration_since(Instant::now())
+            .filter(|left| !left.is_zero())
+            .ok_or(io::ErrorKind::TimedOut)?;
+        match local.try_recv() {
+            Ok(accepted) => {
+                channel.send(&Frame::new(id.to_owned(), Reply::Decision { accepted }))?;
+                if accepted && !remote_confirmed {
+                    peer_decision(channel, id, wait)?;
+                }
+                return Ok(accepted);
+            }
+            Err(mpsc::TryRecvError::Disconnected) => {
+                return Err(io::ErrorKind::ConnectionAborted.into())
+            }
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+        if channel.message_ready(wait.min(Duration::from_millis(125)))? {
+            if remote_confirmed {
+                return Err(io::ErrorKind::InvalidData.into());
+            }
+            peer_decision(channel, id, wait.min(Duration::from_secs(5)))?;
+            remote_confirmed = true;
+        }
+    }
+}
+
 fn discovery_socket() -> io::Result<UdpSocket> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, protocol::DISCOVERY_PORT))?;
     socket.join_multicast_v4(&protocol::GROUP, &Ipv4Addr::UNSPECIFIED)?;
@@ -1662,14 +1770,16 @@ fn local_address() -> Option<Ipv4Addr> {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests {
     use super::*;
 
+    #[cfg(windows)]
     fn peer(directory: &PathBuf, id: &str, name: &str) -> Connect {
         fixture_peer(directory, id, name, None)
     }
 
+    #[cfg(windows)]
     fn fixture_peer(
         directory: &PathBuf,
         id: &str,
@@ -1678,6 +1788,19 @@ mod tests {
     ) -> Connect {
         let connect = Connect::open(directory.clone(), Arc::new(|| {}), memory).unwrap();
         connect.enable_on(id, name, true, false).unwrap();
+        connect
+    }
+
+    fn isolated_peer(directory: &std::path::Path, name: &str) -> Connect {
+        let connect = Connect::open(directory.to_owned(), Arc::new(|| {}), None).unwrap();
+        let material =
+            ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new())
+                .unwrap();
+        connect
+            .enable_with(&Uuid::new_v4().to_string(), name, true, false, || {
+                Tls::new(material.as_ref())
+            })
+            .unwrap();
         connect
     }
 
@@ -1693,6 +1816,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     fn loopback_pairing_requires_both_codes_and_authenticates_persisted_trust() {
         let a_dir = tempfile::tempdir().unwrap();
@@ -1741,12 +1865,14 @@ mod tests {
             assert!(!left.incoming && right.incoming);
             (left, right)
         };
-        let (left, right) = request_pairing();
+        let (left, _) = request_pairing();
         assert!(a.decide(&left.id, Some("invalid")).is_err());
-        b.decide(&right.id, Some(&right.code)).unwrap();
         wait_for(|| {
-            (a.status().unwrap().pairings.is_empty() && b.status().unwrap().pairings.is_empty())
-                .then_some(())
+            let left = a.status().unwrap();
+            (left.pairings.is_empty()
+                && !left.pairing_connecting
+                && b.status().unwrap().pairings.is_empty())
+            .then_some(())
         });
         assert!(a.status().unwrap().peers.is_empty() && b.status().unwrap().peers.is_empty());
         let (left, right) = request_pairing();
@@ -1937,11 +2063,7 @@ mod tests {
     #[test]
     fn malformed_or_remote_endpoints_do_not_authorize_a_peer() {
         let dir = tempfile::tempdir().unwrap();
-        let app = peer(
-            &dir.path().to_owned(),
-            &Uuid::new_v4().to_string(),
-            "Fixture",
-        );
+        let app = isolated_peer(dir.path(), "Fixture");
         assert!(app.ask_pair(None, Some("1.1.1.1:443".into())).is_err());
         assert!(app.ask_pair(None, Some("127.0.0.1:0".into())).is_err());
         let live = app.state().unwrap().running.clone().unwrap();
@@ -1957,11 +2079,7 @@ mod tests {
     #[test]
     fn discovery_validates_datagrams_without_granting_trust() {
         let dir = tempfile::tempdir().unwrap();
-        let app = peer(
-            &dir.path().to_owned(),
-            &Uuid::new_v4().to_string(),
-            "Fixture",
-        );
+        let app = isolated_peer(dir.path(), "Fixture");
         let live = app.state().unwrap().running.clone().unwrap();
         let receiver = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         receiver
@@ -1997,5 +2115,116 @@ mod tests {
         assert!(!status.nearby[0].compatible && status.peers.is_empty());
         assert!(app.ask_pair(Some(key), None).is_err());
         app.stop(true).unwrap();
+    }
+
+    #[test]
+    fn pairing_recovers_after_a_refusal_and_waits_for_both_confirmations() {
+        let a_dir = tempfile::tempdir().unwrap();
+        let b_dir = tempfile::tempdir().unwrap();
+        let a = isolated_peer(a_dir.path(), "PC");
+        let b = isolated_peer(b_dir.path(), "Mac");
+        let address = b.status().unwrap().address.unwrap();
+        let request = || {
+            a.ask_pair(None, Some(address.clone())).unwrap();
+            assert_eq!(
+                a.ask_pair(None, Some(address.clone())).unwrap_err().kind(),
+                io::ErrorKind::AlreadyExists
+            );
+            let a_request = wait_for(|| a.status().unwrap().pairings.into_iter().next());
+            let b_request = wait_for(|| b.status().unwrap().pairings.into_iter().next());
+            assert_eq!(a_request.code, b_request.code);
+            (a_request, b_request)
+        };
+        let (_, incoming) = request();
+        b.decide(&incoming.id, None).unwrap();
+        wait_for(|| {
+            let left = a.status().unwrap();
+            (left.issue == Some("O outro computador recusou o pareamento.")
+                && left.pairings.is_empty()
+                && !left.pairing_connecting
+                && b.status().unwrap().pairings.is_empty())
+            .then_some(())
+        });
+        assert!(a.status().unwrap().peers.is_empty() && b.status().unwrap().peers.is_empty());
+
+        let (outgoing, incoming) = request();
+        b.decide(&incoming.id, Some(&incoming.code)).unwrap();
+        assert!(a.status().unwrap().peers.is_empty() && b.status().unwrap().peers.is_empty());
+        a.decide(&outgoing.id, Some(&outgoing.code)).unwrap();
+        wait_for(|| {
+            let left = a.status().unwrap();
+            let right = b.status().unwrap();
+            (left
+                .peers
+                .first()
+                .is_some_and(|peer| peer.state == "online")
+                && right
+                    .peers
+                    .first()
+                    .is_some_and(|peer| peer.state == "online")
+                && left.issue.is_none()
+                && right.issue.is_none())
+            .then_some(())
+        });
+        a.stop(true).unwrap();
+        b.stop(true).unwrap();
+    }
+
+    #[test]
+    fn temporary_rejection_during_pairing_preserves_the_grant() {
+        let a_dir = tempfile::tempdir().unwrap();
+        let b_dir = tempfile::tempdir().unwrap();
+        let a = isolated_peer(a_dir.path(), "PC");
+        let b = isolated_peer(b_dir.path(), "Mac");
+        let local = a.state().unwrap().running.clone().unwrap();
+        let remote = b.state().unwrap().running.clone().unwrap();
+        let peer = Peer {
+            fingerprint: remote.tls.fingerprint.clone(),
+            installation: remote.hello.installation.clone(),
+            name: remote.hello.name.clone(),
+            address: remote.address.to_string(),
+            last_seen: None,
+        };
+        let mut grant = Grant::default();
+        grant.categories.insert(shared::Category::Applications);
+        {
+            let mut state = a.state().unwrap();
+            store::remember(&mut state.db, &peer).unwrap();
+            shared::save_grant(&mut state.db, &peer.fingerprint, &grant).unwrap();
+            state.reach.insert(
+                peer.fingerprint.clone(),
+                Reachability {
+                    next: Instant::now() + PAIR_SETTLING,
+                    seen: None,
+                    failures: 0,
+                    identity_changed: false,
+                    trust_revoked: false,
+                    syncing_until: None,
+                    pairing_until: Some(Instant::now() + PAIR_SETTLING),
+                },
+            );
+        }
+        a.probe(&local, peer.clone(), remote.address);
+        {
+            let mut state = a.state().unwrap();
+            assert_eq!(
+                shared::read_grant(&state.db, &peer.fingerprint).unwrap().0,
+                grant
+            );
+            let reach = state.reach.get_mut(&peer.fingerprint).unwrap();
+            assert!(!reach.trust_revoked);
+            reach.pairing_until = Some(Instant::now() - Duration::from_millis(1));
+            reach.next = Instant::now() + PAIR_SETTLING;
+        }
+        a.probe(&local, peer.clone(), remote.address);
+        let state = a.state().unwrap();
+        assert!(state.reach[&peer.fingerprint].trust_revoked);
+        assert_eq!(
+            shared::read_grant(&state.db, &peer.fingerprint).unwrap().0,
+            Grant::default()
+        );
+        drop(state);
+        a.stop(true).unwrap();
+        b.stop(true).unwrap();
     }
 }

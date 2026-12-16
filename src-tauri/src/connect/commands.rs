@@ -26,6 +26,8 @@ async fn call<T: Send + 'static>(
         .map_err(|_| "connectUnavailable")?
         .map_err(|error| match error.kind() {
             std::io::ErrorKind::PermissionDenied => "connectDenied",
+            std::io::ErrorKind::AlreadyExists => "connectPairInProgress",
+            std::io::ErrorKind::TimedOut => "connectPairExpired",
             std::io::ErrorKind::AddrInUse => "connectAddressInUse",
             std::io::ErrorKind::InvalidData | std::io::ErrorKind::InvalidInput => {
                 "connectInvalidFile"

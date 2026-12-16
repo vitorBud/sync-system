@@ -351,6 +351,29 @@ impl Channel {
         self.socket.cancelled = Some(flag);
     }
 
+    pub(super) fn message_ready(&mut self, wait: Duration) -> io::Result<bool> {
+        match self.conn.reader().into_first_chunk() {
+            Ok([]) => return Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(_) => return Ok(true),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+            Err(error) => return Err(error),
+        }
+        self.socket.tcp.set_read_timeout(Some(wait))?;
+        match self.socket.tcp.peek(&mut [0]) {
+            Ok(0) => Err(io::ErrorKind::UnexpectedEof.into()),
+            Ok(_) => Ok(true),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+                ) =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     pub(super) fn check_waiting_sender(&self) -> io::Result<()> {
         self.socket
             .tcp

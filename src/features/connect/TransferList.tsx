@@ -15,7 +15,7 @@ export function TransferList({ active, history, busy, perform }: {
   return <section aria-label="Transferências do SYNC Connect">
     {active.length > 0 && <>
       <h3>Transferências</h3>
-      <ul className="memory-record-list">{active.map(transfer => <li key={transfer.id}>
+      <ul className="connect-list">{active.map(transfer => <li key={transfer.id}>
         <div className="device-heading"><strong>{transfer.name}</strong><span>{formatSize(transfer.size)}</span></div>
         <small>{transfer.incoming ? 'De' : 'Para'} {transfer.peerName} · {transferLabels[transfer.state]}</small>
         {transfer.state === 'streaming' && <>
@@ -35,7 +35,7 @@ export function TransferList({ active, history, busy, perform }: {
     </>}
     {!!history.length && <details>
       <summary>Histórico de transferências</summary>
-      <ul className="memory-record-list">{history.map(transfer => <li key={transfer.id}>
+      <ul className="connect-list">{history.map(transfer => <li key={transfer.id}>
         <div className="device-heading"><strong>{transfer.name}</strong><span>{transferLabels[transfer.state]}</span></div>
         <small>{transfer.incoming ? 'De' : 'Para'} {transfer.peerName} · {formatSize(transfer.size)} · {formatDateTime(transfer.atUtcMs)}</small>
         {transfer.saved && <div className="device-actions"><button type="button" className="ui-button" disabled={busy}
