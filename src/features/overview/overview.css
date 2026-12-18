@@ -155,6 +155,9 @@
 .ecosystem-link-knot { stroke-width: 3px; }
 .ecosystem-link[data-selected] .ecosystem-link-knot { stroke-width: 4px; }
 .ecosystem-link[data-syncing] { stroke: #c6fff0; stroke-width: 2px; }
+.ecosystem-device small { transition: color var(--motion-fast); }
+.ecosystem-device[data-availability="available"] small { color: #c6fff0; }
+.ecosystem-device[data-availability="trying"] small { color: var(--color-accent); }
 
 .ecosystem-device {
   --glass-tint: #181b2de8;

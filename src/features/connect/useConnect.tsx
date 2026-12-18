@@ -21,11 +21,18 @@ export function ConnectProvider({ children }: { children: ReactNode }) {
       void connectApi.status().then(result => {
         if (active && id === latest) { setStatus(result); setError(undefined); }
       }).catch(cause => {
-        if (active && id === latest) setError(connectError(cause));
+        if (active && id === latest) {
+          setStatus(current => current && { ...current,
+            peers: current.peers.map(peer => ({ ...peer, state: 'offline', syncing: false })),
+          });
+          setError(connectError(cause));
+        }
       });
     };
     loadStatus.current = load;
     load();
+    window.addEventListener('online', load);
+    window.addEventListener('focus', load);
     void listen('connect:changed', () => {
       if (timer !== undefined) return;
       timer = window.setTimeout(() => { timer = undefined; load(); }, 120);
@@ -36,6 +43,8 @@ export function ConnectProvider({ children }: { children: ReactNode }) {
     }).catch(() => {});
     return () => {
       active = false;
+      window.removeEventListener('online', load);
+      window.removeEventListener('focus', load);
       loadStatus.current = () => {};
       dispose?.();
       window.clearTimeout(timer);

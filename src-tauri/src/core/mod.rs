@@ -36,6 +36,10 @@ pub struct Device {
     pub name: String,
     pub status: String,
     pub detail: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wake_route: Option<power::WakeRoute>,
     pub capabilities: Vec<Capability>,
 }
 
@@ -53,6 +57,7 @@ pub struct ActionRequest {
     pub action_id: ActionId,
     #[serde(default)]
     pub confirmed: bool,
+    pub wake_target_id: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -90,20 +95,59 @@ fn validate_action(request: &ActionRequest) -> Result<(), String> {
 }
 
 fn read_catalog(settings: &Settings) -> Catalog {
-    let machine_name = std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Este computador".into());
+    let machine_name = std::env::var("COMPUTERNAME")
+        .or_else(|_| std::env::var("HOSTNAME"))
+        .ok();
     let wake_configured = settings.wake_target.is_some();
+    let wake_route = settings
+        .wake_target
+        .as_ref()
+        .and_then(|target| power::wake_route(&target.broadcast).ok());
+    let wake_ready = matches!(
+        wake_route,
+        Some(power::WakeRoute::LocalLink | power::WakeRoute::LocalBroadcast)
+    );
+    let wake_detail = wake_route.map_or(
+        "Salve o MAC e o endereço de despertar do computador.",
+        power::WakeRoute::message,
+    );
 
     let devices = vec![
         Device {
-            id: DeviceId::LocalPc, name: "Este computador".into(), status: "Online".into(),
-            detail: format!("{machine_name} · {}", std::env::consts::OS),
-            capabilities: vec![capability(ActionId::Shutdown, cfg!(target_os = "windows"), "Disponível no Windows.", true)],
+            id: DeviceId::LocalPc,
+            name: "Este computador".into(),
+            status: "Online".into(),
+            detail: if cfg!(target_os = "macos") {
+                "macOS".into()
+            } else if cfg!(windows) {
+                "Windows".into()
+            } else {
+                std::env::consts::OS.into()
+            },
+            system_name: machine_name,
+            wake_route: None,
+            capabilities: vec![capability(
+                ActionId::Shutdown,
+                cfg!(target_os = "windows"),
+                "Disponível no Windows.",
+                true,
+            )],
         },
         Device {
-            id: DeviceId::GamerWake, name: "Acordar PC gamer".into(),
-            status: if wake_configured { "Destino salvo" } else { "A configurar" }.into(),
-            detail: "O despertar deve partir de outro aparelho ativo. Enviar o pacote não confirma que o destino ligou.".into(),
-            capabilities: vec![capability(ActionId::Wake, wake_configured, "Salve o MAC e o broadcast do PC gamer primeiro.", false)],
+            id: DeviceId::GamerWake,
+            name: "Acordar PC gamer".into(),
+            status: if !wake_configured {
+                "A configurar"
+            } else if !wake_ready {
+                "Sem rota local"
+            } else {
+                "Destino salvo"
+            }
+            .into(),
+            detail: wake_detail.into(),
+            system_name: None,
+            wake_route,
+            capabilities: vec![capability(ActionId::Wake, wake_ready, wake_detail, false)],
         },
     ];
     Catalog {
@@ -154,6 +198,9 @@ pub async fn execute_action(
             let target = settings
                 .wake_target
                 .ok_or("Configure o destino Wake-on-LAN primeiro.")?;
+            if request.wake_target_id.is_some() && request.wake_target_id != target.device_id {
+                return Err("O destino de despertar foi alterado. Confira a configuração.".into());
+            }
             tauri::async_runtime::spawn_blocking(move || {
                 power::wake(&target.mac, &target.broadcast)
             })
@@ -181,7 +228,8 @@ mod tests {
         assert!(validate_action(&ActionRequest {
             device_id: DeviceId::GamerWake,
             action_id: ActionId::Shutdown,
-            confirmed: true
+            confirmed: true,
+            wake_target_id: None
         })
         .is_err());
     }
@@ -191,13 +239,15 @@ mod tests {
         assert!(validate_action(&ActionRequest {
             device_id: DeviceId::LocalPc,
             action_id: ActionId::Shutdown,
-            confirmed: false
+            confirmed: false,
+            wake_target_id: None
         })
         .is_err());
         assert!(validate_action(&ActionRequest {
             device_id: DeviceId::LocalPc,
             action_id: ActionId::Shutdown,
-            confirmed: true
+            confirmed: true,
+            wake_target_id: None
         })
         .is_ok());
     }

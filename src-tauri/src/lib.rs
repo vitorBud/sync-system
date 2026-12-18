@@ -40,7 +40,9 @@ pub fn run() {
     let builder = builder.invoke_handler(tauri::generate_handler![
         core::device_catalog,
         remote_computers::remote_computers,
-        remote_computers::save_remote_computers,
+        remote_computers::probe_local_rustdesk,
+        remote_computers::save_remote_computer,
+        remote_computers::remove_remote_computer,
         remote_computers::connect_remote_computer,
         remote_computers::open_remote_client,
         remote_computers::open_rustdesk_guide,

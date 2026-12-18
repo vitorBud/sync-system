@@ -2,11 +2,12 @@ import { invoke } from '@tauri-apps/api/core';
 
 export const peerLabels = {
   paired: 'Pareado', connecting: 'Conectando…', online: 'SYNC online',
-  offline: 'SYNC offline', reconnecting: 'Reconectando…', identityChanged: 'Verifique a identidade',
+  offline: 'Sem comunicação recente', reconnecting: 'Reconectando…', identityChanged: 'Verifique a identidade',
   trustRevoked: 'Pareamento revogado na origem',
 } as const;
 
 export type Peer = {
+  deviceId: string;
   fingerprint: string; name: string; lastSeenAtUtcMs: number | null;
   state: keyof typeof peerLabels;
   syncing: boolean;

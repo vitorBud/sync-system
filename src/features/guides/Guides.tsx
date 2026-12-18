@@ -41,7 +41,7 @@ const guides: GuideDefinition[] = [
       },
       {
         title: '4. Conecte e confirme do outro lado',
-        detail: 'Selecione o computador cadastrado e clique em Conectar. Na janela do RustDesk, use a opção de pedir aprovação ou a senha temporária mostrada no computador que você quer controlar. Deixe a pessoa que está nele aceitar o primeiro teste, se o RustDesk pedir.',
+        detail: 'Selecione o computador cadastrado e clique em Conectar. O RustDesk pode tentar o acesso mesmo em outra rede. Na janela do cliente, confirme a disponibilidade do destino e use a aprovação ou a autenticação configurada nele.',
       },
       {
         title: '5. Repita no sentido contrário',
@@ -105,7 +105,7 @@ const guides: GuideDefinition[] = [
         detail: 'Descubra o endereço físico (MAC) com "ipconfig /all" no PC gamer. No outro dispositivo com Sync System, abra Dispositivos → Configurar despertar e informe o MAC e o broadcast da rede (ex.: 192.168.1.255 ou 255.255.255.255).',
       },
     ],
-    tip: 'Desative a Inicialização Rápida do Windows nas Opções de Energia se o PC não acordar após um desligamento completo.',
+    tip: 'Fora de casa, o pacote precisa sair de um equipamento ligado na rede do PC. Uma VPN pode dar acesso a esse equipamento, mas não envia o despertar por conta própria.',
     targetTab: 'devices',
     ctaLabel: 'Configurar destino WoL',
   },

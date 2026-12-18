@@ -22,6 +22,7 @@ use super::transfer::{self, Book, TransferView};
 use super::{
     keys,
     protocol::{self, Announcement, Frame, Hello, Operation, Reply, Request},
+    route,
     store::{self, Peer},
     transport::{Channel, Tls},
 };
@@ -80,6 +81,7 @@ pub(super) struct Nearby {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PeerView {
+    device_id: String,
     fingerprint: String,
     name: String,
     last_seen_at_utc_ms: Option<i64>,
@@ -411,6 +413,13 @@ impl Connect {
         Ok(())
     }
 
+    pub(super) fn is_paired(&self, fingerprint: &str) -> bool {
+        protocol::valid_fingerprint(fingerprint)
+            && self.state().is_ok_and(|state| {
+                store::find(&state.db, fingerprint).is_ok_and(|peer| peer.is_some())
+            })
+    }
+
     pub(super) fn status(&self) -> io::Result<Status> {
         let state = self.state()?;
         let (enabled, local_name) = store::preferences(&state.db).map_err(io::Error::other)?;
@@ -461,6 +470,7 @@ impl Connect {
                     "waiting"
                 };
                 Ok(PeerView {
+                    device_id: peer.installation.clone(),
                     fingerprint: peer.fingerprint.clone(),
                     name: peer.name.clone(),
                     last_seen_at_utc_ms: peer.last_seen,
@@ -763,10 +773,8 @@ impl Connect {
         let peer = store::find(&state.db, fingerprint)
             .map_err(io::Error::other)?
             .ok_or_else(denied)?;
-        let address: SocketAddrV4 = peer.address.parse().map_err(|_| denied())?;
-        if !protocol::local(*address.ip(), live.loopback) {
-            return Err(denied());
-        }
+        let address =
+            route::paired_address(None, &peer.address, live.loopback).ok_or_else(denied)?;
         Ok((live, peer, address))
     }
 
@@ -1830,11 +1838,8 @@ impl Connect {
                 .nearby
                 .get(&peer.fingerprint)
                 .filter(|value| value.compatible)
-                .map(|value| value.address)
-                .or_else(|| peer.address.parse().ok());
-            let Some(address) =
-                address.filter(|address| protocol::local(*address.ip(), live.loopback))
-            else {
+                .map(|value| value.address);
+            let Some(address) = route::paired_address(address, &peer.address, live.loopback) else {
                 changed |= state
                     .receive_errors
                     .insert(

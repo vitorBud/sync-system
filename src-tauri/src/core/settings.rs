@@ -6,6 +6,8 @@ use std::{fs, io::Write, path::PathBuf};
 pub struct WakeTarget {
     pub mac: String,
     pub broadcast: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub device_id: Option<String>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -30,6 +32,13 @@ impl Settings {
             return Err("Versão de configuração não suportada.".into());
         }
         if let Some(target) = &self.wake_target {
+            if target
+                .device_id
+                .as_deref()
+                .is_some_and(|id| uuid::Uuid::parse_str(id).is_err())
+            {
+                return Err("Selecione um computador cadastrado para o despertar.".into());
+            }
             crate::integrations::power::validate_wake(&target.mac, &target.broadcast)?;
         }
         Ok(())
@@ -100,6 +109,7 @@ mod tests {
         settings.wake_target = Some(WakeTarget {
             mac: "02:11:22:33:44:55".into(),
             broadcast: "192.168.1.255".into(),
+            device_id: None,
         });
         store.save(&settings).unwrap();
         let mut invalid = settings.clone();

@@ -6,6 +6,7 @@ import { SettingsEditor } from './SettingsEditor';
 import { ShutdownDialog } from './ShutdownDialog';
 import { useControlCenter } from './useControlCenter';
 import { ConnectPanel } from '../connect/ConnectPanel';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 
 const fallbackSettings: Settings = {
   version: 1,
@@ -42,6 +43,8 @@ export function Controls({ onOpenGuide, entry }: {
       startEditId={entry?.type === 'edit' ? entry.id : undefined}
       onOpenGuide={onOpenGuide ? () => onOpenGuide('remote') : undefined}
       localDetail={localDevice?.detail}
+      wakeDevice={wakeDevice} wakeTargetId={settings?.wakeTarget?.deviceId}
+      systemName={localDevice?.systemName && <SensitiveValue kind="name" label="Nome do sistema" value={localDevice.systemName} />}
       localAction={localDevice && shutdownAction && <button type="button" className="ui-button ui-button-danger"
         disabled={busy !== null || !shutdownAction.enabled} title={shutdownAction.reason ?? undefined}
         onClick={() => execute(localDevice, shutdownAction)}>

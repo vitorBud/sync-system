@@ -357,3 +357,5 @@
   .device-rustdesk { border-inline-start: 0; padding-inline-start: 0; padding-top: 12px; border-top: 1px solid var(--glass-edge); }
   .remote-device-actions { margin-left: 15px; }
 }
+.device-diagnostics { display: grid; gap: 7px; margin-top: 8px; }
+.device-diagnostics p { margin-block: 6px; }

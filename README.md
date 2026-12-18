@@ -43,6 +43,8 @@ Em **Dispositivos → Configurar despertar**, salve o MAC e o broadcast do PC ga
 
 Para ligar o gamer desligado, o comando precisa partir de outro equipamento ativo. BIOS, placa de rede e modo de energia precisam aceitar Wake-on-LAN.
 
+Em **Dispositivos → Computadores cadastrados**, o diagnóstico mostra a última comunicação confirmada, as condições para abrir o RustDesk e a situação do Wake-on-LAN. A abertura do RustDesk pode ser solicitada fora da rede doméstica. Para despertar o PC remotamente, um equipamento ou roteador autorizado precisa enviar o pacote dentro da rede doméstica. [Conectividade fora da rede](docs/connect.md#conectividade-fora-da-rede)
+
 ## Arquitetura
 
 Consulte [núcleo de dispositivos e ações](docs/architecture.md).
@@ -73,6 +75,6 @@ Abra **Tutoriais** para ver **Conectar meus computadores** e **Adicionar meus jo
 
 ### Acesso remoto
 
-Em **Dispositivos → Acesso remoto**, instale o [RustDesk](https://rustdesk.com/docs/en/client/) em cada computador que quiser acessar ou usar para conectar. Em cada instalação do Sync, clique em **Adicionar computador** e cadastre o nome e o ID exibido no RustDesk do outro aparelho. O cartão mostra o ID deste computador quando o RustDesk está pronto. **Conectar** abre a sessão de tela, mouse e teclado no RustDesk, que solicita a autenticação configurada no destino.
+Em **Dispositivos → Acesso remoto**, instale o [RustDesk](https://rustdesk.com/docs/en/client/) em cada computador que quiser acessar ou usar para conectar. Em cada instalação do Sync, clique em **Adicionar computador** e cadastre um nome de exibição e o ID do RustDesk do outro aparelho. O botão de olho permite consultar o ID local. **Conectar** encaminha a solicitação ao RustDesk, onde você vê o estado e confirma a autenticação configurada no destino.
 
 No MacBook M1, coloque o RustDesk em Aplicativos e autorize Gravação da Tela e Acessibilidade para receber conexões. O [guia do macOS](https://rustdesk.com/docs/en/client/mac/) descreve as permissões.

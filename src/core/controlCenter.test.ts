@@ -97,3 +97,18 @@ test('catalog failure still loads settings independently', async () => {
   assert.equal(center.getSnapshot().settings?.wakeTarget?.mac, '02:11:22:33:44:55');
   assert.equal(center.getSnapshot().error, 'catalog failed');
 });
+
+test('a stale automatic route check cannot restore access after a newer refresh', async () => {
+  let read = async () => catalog;
+  const center = new ControlCenter(transport({ readCatalog: () => read() }));
+  await center.refresh();
+  let resolve!: (value: Catalog) => void;
+  const stale = new Promise<Catalog>(done => { resolve = done; });
+  read = () => stale;
+  const toFinish = center.refreshAvailability();
+  read = async () => ({ checkedAt: 2, devices: [] });
+  await center.refresh();
+  resolve(catalog);
+  await toFinish;
+  assert.equal(center.getSnapshot().catalog?.checkedAt, 2);
+});

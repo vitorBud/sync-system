@@ -1,4 +1,53 @@
+use serde::Serialize;
 use std::net::{Ipv4Addr, UdpSocket};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WakeRoute {
+    LocalLink,
+    LocalBroadcast,
+    Unknown,
+    NoLocalLink,
+}
+
+impl WakeRoute {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::LocalLink => "O endereço do despertar corresponde a uma interface da rede atual.",
+            Self::LocalBroadcast => "O pacote fica na rede ligada a este computador. A rede de destino ainda precisa ser confirmada.",
+            Self::Unknown => "Não foi possível verificar a rede para esse endereço. Reconecte-se à rede do destino e atualize a verificação.",
+            Self::NoLocalLink => "O endereço do despertar não pertence a uma rede local detectada. Na outra rede, use um equipamento autorizado na rede de casa.",
+        }
+    }
+}
+
+fn route(address: Ipv4Addr, interfaces: Option<&[(Ipv4Addr, u8)]>) -> (WakeRoute, Ipv4Addr) {
+    if address.is_broadcast() {
+        return (WakeRoute::LocalBroadcast, Ipv4Addr::UNSPECIFIED);
+    }
+    let Some(interfaces) = interfaces else {
+        return (WakeRoute::Unknown, Ipv4Addr::UNSPECIFIED);
+    };
+    let best = interfaces
+        .iter()
+        .filter(|(ip, bits)| {
+            if !(1..=31).contains(bits) || ip.is_unspecified() || ip.is_loopback() {
+                return false;
+            }
+            let mask = u32::MAX << (32 - bits);
+            u32::from(*ip) & mask == u32::from(address) & mask
+        })
+        .max_by_key(|(_, bits)| *bits);
+    best.map_or(
+        (WakeRoute::NoLocalLink, Ipv4Addr::UNSPECIFIED),
+        |(ip, _)| (WakeRoute::LocalLink, *ip),
+    )
+}
+
+pub fn wake_route(broadcast: &str) -> Result<WakeRoute, String> {
+    let address = wake_destination(broadcast)?;
+    Ok(route(address, super::network::ipv4_interfaces().as_deref()).0)
+}
 fn magic_packet(mac: &str) -> Result<[u8; 102], String> {
     let separator = if mac.contains(':') { ':' } else { '-' };
     let parts: Vec<_> = mac.split(separator).collect();
@@ -37,11 +86,18 @@ pub fn wake(mac: &str, broadcast: &str) -> Result<(), String> {
     let packet = magic_packet(mac)?;
     let target = wake_destination(broadcast)?;
 
-    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|e| e.to_string())?;
-    socket.set_broadcast(true).map_err(|e| e.to_string())?;
+    let (eligibility, source) = route(target, super::network::ipv4_interfaces().as_deref());
+    if matches!(eligibility, WakeRoute::NoLocalLink | WakeRoute::Unknown) {
+        return Err(eligibility.message().into());
+    }
+    let socket = UdpSocket::bind((source, 0))
+        .map_err(|_| "Não foi possível preparar o despertar na rede atual.")?;
+    socket
+        .set_broadcast(true)
+        .map_err(|_| "A rede atual não aceitou o envio de despertar.")?;
     socket
         .send_to(&packet, (target, 9))
-        .map_err(|e| e.to_string())?;
+        .map_err(|_| "Não foi possível enviar o pacote de despertar nesta rede.")?;
     Ok::<_, String>(())
 }
 
@@ -106,6 +162,24 @@ mod tests {
         for address in ["127.0.0.1", "8.8.8.8", "example.com", "not-an-ip"] {
             assert!(wake_destination(address).is_err());
         }
+    }
+
+    #[test]
+    fn route_distinguishes_home_subnet_offsite_and_limited_broadcast() {
+        let home = (Ipv4Addr::new(192, 168, 16, 5), 24);
+        let remote = (Ipv4Addr::new(192, 168, 33, 5), 24);
+        let target = Ipv4Addr::new(192, 168, 16, 255);
+        assert_eq!(
+            route(target, Some(&[home, remote])),
+            (WakeRoute::LocalLink, home.0)
+        );
+        assert_eq!(route(target, Some(&[remote])).0, WakeRoute::NoLocalLink);
+        assert_eq!(route(target, Some(&[])).0, WakeRoute::NoLocalLink);
+        assert_eq!(route(target, None).0, WakeRoute::Unknown);
+        assert_eq!(
+            route(Ipv4Addr::BROADCAST, Some(&[remote])).0,
+            WakeRoute::LocalBroadcast
+        );
     }
 
     #[test]

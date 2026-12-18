@@ -1,6 +1,7 @@
 pub(crate) mod commands;
 mod keys;
 mod protocol;
+mod route;
 mod service;
 pub(crate) mod shared;
 mod store;
@@ -14,6 +15,14 @@ use crate::memory::service::MemoryService;
 use service::Connect;
 
 pub(crate) struct Managed(Option<Connect>);
+
+impl Managed {
+    pub(crate) fn is_paired(&self, fingerprint: &str) -> bool {
+        self.0
+            .as_ref()
+            .is_some_and(|connect| connect.is_paired(fingerprint))
+    }
+}
 
 pub(crate) fn setup(app: &App) {
     let handle = app.handle().clone();

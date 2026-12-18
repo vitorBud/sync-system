@@ -13,7 +13,9 @@
 
 `local_pc` representa o computador desta instalação. O desligamento local exige confirmação na aba Dispositivos. `gamer_wake` representa o destino configurado para Wake-on-LAN e informa se há um destino salvo. O envio do pacote só confirma que o comando foi enviado.
 
-`controls.json` guarda o destino Wake-on-LAN. `remote-computers.json` guarda nomes e IDs das outras máquinas. Os arquivos ficam no diretório de configuração desta instalação e são substituídos de forma atômica. A confirmação ou senha da sessão de acesso remoto fica a cargo do RustDesk.
+`controls.json` guarda MAC, endereço e vínculo opcional do Wake-on-LAN com o UUID do cadastro. `remote-computers.json` guarda UUID, nome de exibição, tipo escolhido, nome de sistema quando disponível, ID RustDesk e vínculo explícito à chave de um pareamento existente. O Connect mantém endereço, presença, UUID da instalação e identidade criptográfica no próprio banco. A leitura migra os cadastros antigos e grava os UUIDs em uma substituição atômica. As alterações do formulário operam sobre um registro pelo UUID, com o arquivo serializado no backend.
+
+O React projeta a lista por UUID e só combina um cadastro com presença quando há vínculo explícito à identidade criptográfica. O nome anunciado pertence à origem e fica protegido. Uma solicitação de acesso usa somente o ID RustDesk validado do cadastro. O cliente externo determina a rota, disponibilidade e autenticação da sessão. O SYNC serializa as solicitações e distingue encaminhamento de confirmação.
 
 `automations.json` guarda as rotinas. A leitura carrega rotinas cujos gatilhos e ações ainda são suportados. Uma rotina com uma ação descontinuada fica indisponível por inteiro para evitar a execução de uma sequência parcial.
 

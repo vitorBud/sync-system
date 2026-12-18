@@ -16,6 +16,7 @@ import { Memory } from './features/memory/Memory';
 import { AppUpdates } from './features/updates/AppUpdates';
 import { macTitlebar, native } from './platform/window';
 import { ConnectProvider } from './features/connect/useConnect';
+import { RemoteComputersProvider } from './features/controls/useRemoteComputers';
 
 export function App() {
   const [route, setRoute] = useState<{ view: PanelView; visited: PanelView[]; direction: 'forward' | 'back' }>({
@@ -96,7 +97,7 @@ export function App() {
     settings: <Settings />,
   };
 
-  return <ConnectProvider><div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={motion.mode}
+  return <ConnectProvider><RemoteComputersProvider><div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={motion.mode}
     data-window-hidden={!motion.window.visible || undefined}>
     <SpatialBackground />
     <TopBar title={viewTitle(view)} showSearch={view !== 'games' && view !== 'memory'} query={searchQuery}
@@ -113,5 +114,5 @@ export function App() {
     <footer className="dock-area">
       <NavigationDock view={view} onNavigate={navigate} updateAvailable={updateAvailable} />
     </footer>
-  </div></ConnectProvider>;
+  </div></RemoteComputersProvider></ConnectProvider>;
 }

@@ -3,7 +3,17 @@ import { invoke } from '@tauri-apps/api/core';
 export { controlTransport } from '../../platform/controlTransport';
 export type { Catalog, Device, ActionRequest, Settings } from '../../core/devices';
 
-export type RemoteComputer = { id: string; name: string };
+export type DeviceKind = 'windows-desktop' | 'windows-notebook' | 'mac';
+export type RemoteComputer = {
+  deviceId: string;
+  name: string;
+  rustdeskId: string | null;
+  kind: DeviceKind | null;
+  systemName: string | null;
+  connectFingerprint: string | null;
+};
+
+export type RemoteDraft = Omit<RemoteComputer, 'deviceId' | 'systemName'> & { deviceId: string | null };
 
 export type RemoteState = {
   settings: { computers: RemoteComputer[] };
@@ -15,16 +25,18 @@ export function readRemoteComputers() {
   return invoke<RemoteState>('remote_computers');
 }
 
-export function connectRemoteComputer(id: string) {
-  return invoke<void>('connect_remote_computer', { id });
+export function probeLocalRustDesk() {
+  return invoke<string | null>('probe_local_rustdesk');
 }
 
-export async function saveRemoteComputers(computers: RemoteComputer[]) {
-  const settings = { computers };
-  await invoke<void>('save_remote_computers', { settings });
-  return settings;
+export function connectRemoteComputer(deviceId: string) {
+  return invoke<void>('connect_remote_computer', { deviceId });
 }
 
-export function removeRemoteComputer(computers: RemoteComputer[], id: string) {
-  return saveRemoteComputers(computers.filter(computer => computer.id !== id));
+export function saveRemoteComputer(draft: RemoteDraft) {
+  return invoke<RemoteState['settings']>('save_remote_computer', { draft });
+}
+
+export function removeRemoteComputer(deviceId: string) {
+  return invoke<RemoteState['settings']>('remove_remote_computer', { deviceId });
 }

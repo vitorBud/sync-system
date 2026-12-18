@@ -47,6 +47,16 @@ export class ControlCenter {
     this.update(patch);
   }
   clearMessages() { this.update({ error: '', feedback: '' }); }
+  async refreshAvailability() {
+    if (this.state.busy) return;
+    const snapshot = this.state;
+    try {
+      const catalog = await this.transport.readCatalog();
+      if (this.state === snapshot) this.update({ catalog });
+    } catch {
+      if (this.state === snapshot) this.update({ catalog: null });
+    }
+  }
   async refresh() {
     if (this.state.busy) return;
     this.update({ busy: 'refresh', catalog: null, error: '', feedback: '' });
