@@ -10,8 +10,8 @@ const labels: Record<Diagnostics['state'], string> = {
   waiting: 'Aguardando a primeira sincronização',
 };
 
-export function SyncDiagnostics({ sync, busy, onSync }: {
-  sync: Diagnostics; busy: boolean; onSync: () => void;
+export function SyncDiagnostics({ sync, busy, onSync, onCancel }: {
+  sync: Diagnostics; busy: boolean; onSync: () => void; onCancel: () => void;
 }) {
   return <details className="connect-diagnostics">
     <summary className="module-summary">Diagnóstico de sincronização</summary>
@@ -28,9 +28,9 @@ export function SyncDiagnostics({ sync, busy, onSync }: {
     {sync.receiveError && <p className="control-feedback"><strong>Recebimento</strong> · {sync.receiveError}</p>}
     {sync.exportError && <p className="control-feedback"><strong>Exportação</strong> · {sync.exportError}</p>}
     <div className="device-actions">
-      <button type="button" className="ui-button"
-        disabled={busy || sync.state === 'paused' || sync.state === 'queued' || sync.state === 'syncing'}
-        onClick={onSync}>Sincronizar novamente</button>
+      {sync.state === 'queued' || sync.state === 'syncing' ?
+        <button type="button" className="ui-button" disabled={busy} onClick={onCancel}>Cancelar sincronização atual</button> :
+        <button type="button" className="ui-button" disabled={busy || sync.state === 'paused'} onClick={onSync}>Sincronizar novamente</button>}
     </div>
   </details>;
 }

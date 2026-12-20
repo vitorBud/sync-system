@@ -5,12 +5,29 @@ use tauri_plugin_opener::OpenerExt;
 
 use super::shared::{Choices, Grant, Search, SearchPage};
 use super::{
+    bridge,
     service::{Connect, Status},
     Managed,
 };
 use crate::memory::service::MemoryService;
 
-type Result<T> = std::result::Result<T, &'static str>;
+type Result<T> = std::result::Result<T, ConnectError>;
+
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ConnectError {
+    Forbidden,
+    StorageUnavailable,
+    ConnectUnavailable,
+    ConnectDenied,
+    ConnectPairInProgress,
+    ConnectPairExpired,
+    ConnectAddressInUse,
+    ConnectInvalidFile,
+    ConnectFileMissing,
+    ConnectPrivateAddress,
+    ConnectBridgeDestination,
+}
 
 async fn call<T: Send + 'static>(
     window: WebviewWindow,
@@ -18,22 +35,22 @@ async fn call<T: Send + 'static>(
     operation: impl FnOnce(Connect) -> std::io::Result<T> + Send + 'static,
 ) -> Result<T> {
     if window.label() != "main" {
-        return Err("forbidden");
+        return Err(ConnectError::Forbidden);
     }
-    let connect = state.0.clone().ok_or("storageUnavailable")?;
+    let connect = state.0.clone().ok_or(ConnectError::StorageUnavailable)?;
     tauri::async_runtime::spawn_blocking(move || operation(connect))
         .await
-        .map_err(|_| "connectUnavailable")?
+        .map_err(|_| ConnectError::ConnectUnavailable)?
         .map_err(|error| match error.kind() {
-            std::io::ErrorKind::PermissionDenied => "connectDenied",
-            std::io::ErrorKind::AlreadyExists => "connectPairInProgress",
-            std::io::ErrorKind::TimedOut => "connectPairExpired",
-            std::io::ErrorKind::AddrInUse => "connectAddressInUse",
+            std::io::ErrorKind::PermissionDenied => ConnectError::ConnectDenied,
+            std::io::ErrorKind::AlreadyExists => ConnectError::ConnectPairInProgress,
+            std::io::ErrorKind::TimedOut => ConnectError::ConnectPairExpired,
+            std::io::ErrorKind::AddrInUse => ConnectError::ConnectAddressInUse,
             std::io::ErrorKind::InvalidData | std::io::ErrorKind::InvalidInput => {
-                "connectInvalidFile"
+                ConnectError::ConnectInvalidFile
             }
-            std::io::ErrorKind::NotFound => "connectFileMissing",
-            _ => "connectUnavailable",
+            std::io::ErrorKind::NotFound => ConnectError::ConnectFileMissing,
+            _ => ConnectError::ConnectUnavailable,
         })
 }
 
@@ -43,6 +60,138 @@ pub(crate) async fn connect_status(
     state: State<'_, Managed>,
 ) -> Result<Status> {
     call(window, state, |connect| connect.status()).await
+}
+
+#[tauri::command]
+pub(crate) async fn connect_set_private_listener(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    endpoint: Option<String>,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.set_private_listener(endpoint)
+    })
+    .await
+    .map_err(|cause| {
+        if cause == ConnectError::ConnectInvalidFile {
+            ConnectError::ConnectPrivateAddress
+        } else {
+            cause
+        }
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn connect_set_private_endpoint(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    fingerprint: String,
+    endpoint: Option<String>,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.set_private_endpoint(&fingerprint, endpoint)
+    })
+    .await
+    .map_err(|cause| {
+        if cause == ConnectError::ConnectInvalidFile {
+            ConnectError::ConnectPrivateAddress
+        } else {
+            cause
+        }
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn connect_bridge_status(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+) -> Result<bridge::Status> {
+    call(window, state, |connect| connect.bridge_status()).await
+}
+
+#[tauri::command]
+pub(crate) async fn connect_enable_bridge(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    enabled: bool,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.set_bridge_enabled(enabled)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn connect_save_bridge_target(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    target: bridge::Target,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.save_bridge_target(target)
+    })
+    .await
+    .map_err(|cause| {
+        if cause == ConnectError::ConnectInvalidFile {
+            ConnectError::ConnectBridgeDestination
+        } else {
+            cause
+        }
+    })
+}
+
+#[tauri::command]
+pub(crate) async fn connect_remove_bridge_target(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    target: String,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.remove_bridge_target(&target)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn connect_check_bridge(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    relay: String,
+    target: String,
+) -> Result<bridge::Availability> {
+    call(window, state, move |connect| {
+        connect.check_bridge(&relay, &target)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn connect_request_bridge_wake(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    relay: String,
+    target: String,
+    confirmed: bool,
+) -> Result<bridge::Receipt> {
+    if !confirmed {
+        return Err(ConnectError::ConnectDenied);
+    }
+    call(window, state, move |connect| {
+        connect.request_bridge_wake(&relay, &target)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn connect_check_now(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    fingerprint: String,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.check_now(&fingerprint)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -87,7 +236,10 @@ pub(crate) async fn connect_pairing_code(
     state: State<'_, Managed>,
     pairing_id: String,
 ) -> Result<String> {
-    call(window, state, move |connect| connect.pairing_code(&pairing_id)).await
+    call(window, state, move |connect| {
+        connect.pairing_code(&pairing_id)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -144,6 +296,18 @@ pub(crate) async fn connect_sync_now(
 }
 
 #[tauri::command]
+pub(crate) async fn connect_cancel_sync(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    fingerprint: String,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.cancel_sync(&fingerprint)
+    })
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn connect_search_shared(
     window: WebviewWindow,
     state: State<'_, Managed>,
@@ -160,7 +324,7 @@ pub(crate) async fn connect_clear_received(
     confirmed: bool,
 ) -> Result<()> {
     if !confirmed {
-        return Err("connectDenied");
+        return Err(ConnectError::ConnectDenied);
     }
     call(window, state, move |connect| {
         connect.clear_received(&fingerprint)
@@ -178,7 +342,7 @@ pub(crate) async fn connect_send_files(
     #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = (app, window, state, fingerprint);
-        Err("connectUnavailable")
+        Err(ConnectError::ConnectUnavailable)
     }
     #[cfg(any(windows, target_os = "macos"))]
     {
@@ -217,7 +381,7 @@ pub(crate) async fn connect_transfer_respond(
     #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = (app, window, state, transfer_id, accept);
-        Err("connectUnavailable")
+        Err(ConnectError::ConnectUnavailable)
     }
     #[cfg(any(windows, target_os = "macos"))]
     {

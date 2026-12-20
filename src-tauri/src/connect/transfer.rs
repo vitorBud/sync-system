@@ -18,6 +18,9 @@ use uuid::Uuid;
 
 use super::{protocol, transport::Channel};
 
+mod destination;
+pub(super) use destination::Incoming;
+
 pub(super) const LIMIT: u64 = 512 * 1024 * 1024;
 pub(super) const WAIT: Duration = Duration::from_secs(75);
 const CHUNK: usize = 64 * 1024;
@@ -474,7 +477,7 @@ pub(super) fn stream_out(
 
 pub(super) fn stream_in(
     channel: &mut Channel,
-    file: &mut tempfile::NamedTempFile,
+    file: &mut File,
     size: u64,
     cancelled: &AtomicBool,
     mut progress: impl FnMut(u64),
@@ -496,18 +499,11 @@ pub(super) fn stream_in(
     if hash.finish().as_ref() != claimed || cancelled.load(Ordering::Acquire) {
         return Err(invalid());
     }
-    file.as_file().sync_all()
+    file.sync_all()
 }
 
-pub(super) fn persist(
-    mut temporary: tempfile::NamedTempFile,
-    directory: &Path,
-    name: &str,
-) -> io::Result<PathBuf> {
-    if !valid_name(name)
-        || scoped(directory, true)? != directory
-        || scoped(temporary.path(), false)? != temporary.path()
-    {
+fn collision_names(name: &str) -> io::Result<impl Iterator<Item = String> + '_> {
+    if !valid_name(name) {
         return Err(invalid());
     }
     let stem = Path::new(name)
@@ -515,23 +511,15 @@ pub(super) fn persist(
         .and_then(|value| value.to_str())
         .ok_or_else(invalid)?;
     let ext = Path::new(name).extension().and_then(|value| value.to_str());
-    for duplicate in 0..100 {
-        let destination = if duplicate == 0 {
-            directory.join(name)
+    Ok((0..100).map(move |duplicate| {
+        if duplicate == 0 {
+            name.to_owned()
         } else if let Some(ext) = ext {
-            directory.join(format!("{stem} ({duplicate}).{ext}"))
+            format!("{stem} ({duplicate}).{ext}")
         } else {
-            directory.join(format!("{stem} ({duplicate})"))
-        };
-        match temporary.persist_noclobber(&destination) {
-            Ok(_) => return Ok(destination),
-            Err(error) if error.error.kind() == io::ErrorKind::AlreadyExists => {
-                temporary = error.file
-            }
-            Err(error) => return Err(error.error),
+            format!("{stem} ({duplicate})")
         }
-    }
-    Err(io::Error::other("too many files with the same name"))
+    }))
 }
 
 pub(super) fn reveal_directory(path: &Path) -> io::Result<PathBuf> {

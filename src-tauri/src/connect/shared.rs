@@ -620,6 +620,7 @@ mod tests {
                 name: "Fixture".into(),
                 address: "127.0.0.1:4444".into(),
                 last_seen: None,
+                private_endpoint: None,
             },
         )
         .unwrap();

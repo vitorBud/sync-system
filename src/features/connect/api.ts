@@ -10,6 +10,9 @@ export type Peer = {
   deviceId: string;
   fingerprint: string; name: string; lastSeenAtUtcMs: number | null;
   state: keyof typeof peerLabels;
+  route?: 'local' | 'private' | null;
+  privateEndpoint?: string | null;
+  operationsReady?: boolean;
   syncing: boolean;
   sync: SyncDiagnostics;
 };
@@ -37,7 +40,17 @@ export type ConnectStatus = {
   pairingConnecting: boolean;
   transfers: Transfer[]; transferHistory: Transfer[];
   fileRequests: FileRequest[];
+  privateListener?: string | null;
+  privateListenerReady?: boolean;
+  privateListenerIssue?: string | null;
 };
+
+export type BridgeTarget = { fingerprint: string; mac: string; broadcast: string; requesters: string[] };
+export type BridgeStatus = { enabled: boolean; targets: BridgeTarget[]; history: {
+  id: string; requester: string; target: string; atUtcMs: number; result: 'received' | 'sent' | 'failed';
+}[] };
+export type BridgeAvailability = 'ready' | 'denied' | 'noLocalLink';
+export type WakeReceipt = { received: boolean; outcome: 'sent' | 'denied' | 'noLocalLink' | 'duplicate' | 'rateLimited' | 'failed' | 'unconfirmed' };
 
 export const shareLabels = {
   files: 'Metadados de arquivos', projects: 'Projetos', applications: 'Aplicativos instalados',
@@ -57,12 +70,22 @@ export type SharedPage = { hits: SharedHit[]; nextOffset: number | null };
 
 export const connectApi = {
   status: () => invoke<ConnectStatus>('connect_status'),
+  setPrivateListener: (endpoint: string | null) => invoke<void>('connect_set_private_listener', { endpoint }),
+  setPrivateEndpoint: (fingerprint: string, endpoint: string | null) => invoke<void>('connect_set_private_endpoint', { fingerprint, endpoint }),
+  bridgeStatus: () => invoke<BridgeStatus>('connect_bridge_status'),
+  enableBridge: (enabled: boolean) => invoke<void>('connect_enable_bridge', { enabled }),
+  saveBridgeTarget: (target: BridgeTarget) => invoke<void>('connect_save_bridge_target', { target }),
+  removeBridgeTarget: (target: string) => invoke<void>('connect_remove_bridge_target', { target }),
+  checkBridge: (relay: string, target: string) => invoke<BridgeAvailability>('connect_check_bridge', { relay, target }),
+  requestWake: (relay: string, target: string) => invoke<WakeReceipt>('connect_request_bridge_wake', { relay, target, confirmed: true }),
+  checkNow: (fingerprint: string) => invoke<void>('connect_check_now', { fingerprint }),
   enable: (name: string, enabled: boolean) => invoke<ConnectStatus>('connect_set_enabled', { name, enabled }),
   pair: (fingerprint: string | null, address: string | null) => invoke<void>('connect_pair', { fingerprint, address }),
   decide: (pairingId: string, code: string | null) => invoke<void>('connect_decide', { pairingId, code }),
   pairingCode: (pairingId: string) => invoke<string>('connect_pairing_code', { pairingId }),
   revoke: (fingerprint: string) => invoke<void>('connect_revoke', { fingerprint }),
   syncNow: (fingerprint: string) => invoke<void>('connect_sync_now', { fingerprint }),
+  cancelSync: (fingerprint: string) => invoke<void>('connect_cancel_sync', { fingerprint }),
   sharing: (fingerprint: string) => invoke<[ShareGrant, ShareChoices]>('connect_sharing', { fingerprint }),
   saveSharing: (fingerprint: string, grant: ShareGrant) => invoke<void>('connect_save_sharing', { fingerprint, grant }),
   search: (query: { term: string; fingerprint: string | null; category: ShareCategory | null; offset: number }) =>
@@ -83,6 +106,8 @@ export function connectError(cause: unknown) {
     : cause === 'connectPairInProgress' ? 'Já existe um pareamento em andamento.'
     : cause === 'connectPairExpired' ? 'A solicitação terminou. Inicie um novo pareamento.'
     : cause === 'connectAddressInUse' ? 'A porta local está ocupada.'
+    : cause === 'connectPrivateAddress' ? 'Informe um endereço IPv4 privado ou da sua VPN, seguido da porta.'
+    : cause === 'connectBridgeDestination' ? 'Confira o MAC da placa de rede e o broadcast específico da rede de casa.'
     : cause === 'connectInvalidFile' ? 'Confira a pasta ou selecione até quatro arquivos locais de até 512 MiB cada.'
     : cause === 'connectFileMissing' ? 'O arquivo ou a pasta foi movido ou removido.'
     : cause === 'storageUnavailable' ? 'O armazenamento local do Connect está indisponível.'

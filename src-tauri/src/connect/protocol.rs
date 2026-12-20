@@ -1,4 +1,7 @@
-use super::shared::{Cursor, Page};
+use super::{
+    bridge,
+    shared::{Cursor, Page},
+};
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
 use uuid::Uuid;
@@ -98,9 +101,24 @@ pub(super) struct Request {
 pub(super) enum Operation {
     Pair,
     Presence,
-    Pull { cursor: Cursor },
-    Transfer { name: String, size: u64 },
-    RequestFile { entity: String, revision: i64 },
+    Pull {
+        cursor: Cursor,
+    },
+    Transfer {
+        name: String,
+        size: u64,
+    },
+    RequestFile {
+        entity: String,
+        revision: i64,
+    },
+    BridgeStatus {
+        target: String,
+    },
+    BridgeWake {
+        target: String,
+        issued_at_utc_ms: i64,
+    },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -111,7 +129,11 @@ pub(super) enum Reply {
     Shared { from: Hello, page: Page },
     Decision { accepted: bool },
     Rejected,
+    RouteUnavailable,
     TransferDecision { accepted: bool },
     TransferSaved,
     FileRequested { queued: bool },
+    BridgeStatus { availability: bridge::Availability },
+    BridgeReceived,
+    BridgeWake { outcome: bridge::Outcome },
 }

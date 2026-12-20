@@ -4,9 +4,9 @@ mod desktop;
 mod integrations;
 mod memory;
 mod remote_computers;
+mod window_geometry;
 #[cfg(windows)]
 mod windows_session;
-mod window_geometry;
 
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -100,6 +100,15 @@ pub fn run() {
         memory::commands::memory_index_detail,
         memory::commands::memory_index_reveal,
         connect::commands::connect_status,
+        connect::commands::connect_set_private_listener,
+        connect::commands::connect_set_private_endpoint,
+        connect::commands::connect_bridge_status,
+        connect::commands::connect_enable_bridge,
+        connect::commands::connect_save_bridge_target,
+        connect::commands::connect_remove_bridge_target,
+        connect::commands::connect_check_bridge,
+        connect::commands::connect_request_bridge_wake,
+        connect::commands::connect_check_now,
         connect::commands::connect_set_enabled,
         connect::commands::connect_pair,
         connect::commands::connect_decide,
@@ -109,6 +118,7 @@ pub fn run() {
         connect::commands::connect_save_sharing,
         connect::commands::connect_search_shared,
         connect::commands::connect_sync_now,
+        connect::commands::connect_cancel_sync,
         connect::commands::connect_clear_received,
         connect::commands::connect_send_files,
         connect::commands::connect_transfer_respond,

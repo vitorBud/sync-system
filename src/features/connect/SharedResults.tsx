@@ -1,28 +1,31 @@
 import { useEffect, useState } from 'react';
+import { routeLabel } from '../../core/connectivity';
 import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { maskedText } from '../../design-system/privacy/textPatterns';
 import { formatDateTime } from '../memory/time';
 import { connectApi, connectError, peerLabels, shareLabels, type ShareCategory, type SharedHit, type SharedPage } from './api';
 import { useConnect } from './useConnect';
+import { BridgeWakeButton } from './BridgeWake';
 
 export function SharedResults({ term = '', fingerprint = null, category = null, compact = false }: {
   term?: string; fingerprint?: string | null; category?: ShareCategory | null; compact?: boolean;
 }) {
   const { status } = useConnect();
   const revision = status?.sharedRevision;
-  const [page, setPage] = useState<SharedPage>();
+  const [result, setResult] = useState<{ query: string; page: SharedPage }>();
   const [offset, setOffset] = useState(0);
   const [error, setError] = useState('');
+  const query = JSON.stringify([term, fingerprint, category, offset]);
+  const page = result?.query === query ? result.page : undefined;
   useEffect(() => {
     let active = true;
-    setPage(undefined);
     setError('');
     void connectApi.search({ term, fingerprint, category, offset }).then(result => {
-      if (active) setPage(result);
+      if (active) setResult({ query, page: result });
     }).catch(cause => { if (active) setError(connectError(cause)); });
     return () => { active = false; };
-  }, [term, fingerprint, category, offset, revision]);
+  }, [term, fingerprint, category, offset, query, revision]);
   if (!fingerprint && !term && (!page?.hits.length && !error && offset === 0)) return null;
   return <section className="memory-results" aria-label="Memória compartilhada">
     {!compact && <h3>Memória compartilhada</h3>}
@@ -39,14 +42,18 @@ export function SharedResults({ term = '', fingerprint = null, category = null, 
             <summary>
               <strong>{maskedText(hit.item.title)}</strong>
               <span>{shareLabels[hit.item.category]}{device && ` · Connect ${index + 1}`}</span>
-              <span>{device ? peerLabels[device.state] : 'Origem indisponível'}{!online && ' · Última cópia conhecida'}</span>
+              <span>{device ? routeLabel(device.route) ?? peerLabels[device.state] : 'Origem indisponível'}
+                {(!online || device.sync?.state === 'error') && ' · Última cópia conhecida'}</span>
             </summary>
             <div className="memory-context-body">
               <p>Origem <SensitiveValue kind="name" label="Dispositivo de origem" value={hit.name} /></p>
               {maskedText(hit.item.title) !== hit.item.title && <p><PrivateText value={hit.item.title} /></p>}
               {hit.item.detail && <p><PrivateText value={hit.item.detail} /></p>}
               <p>Observado {formatDateTime(hit.item.observedAtUtcMs)} · Sincronizado {formatDateTime(hit.syncedAtUtcMs)}</p>
-              {hit.item.category === 'files' && (online ? <RequestFile hit={hit} /> : <p>Conecte o dispositivo de origem para solicitar o arquivo.</p>)}
+              {hit.item.category === 'files' && (online && device.operationsReady !== false ? <RequestFile hit={hit} /> : <>
+                <p>Conecte a origem para confirmar o arquivo e solicitar o envio.</p>
+                {device && <BridgeWakeButton peer={device} />}
+              </>)}
             </div>
           </details>
         </li>;

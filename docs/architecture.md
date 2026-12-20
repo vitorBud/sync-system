@@ -25,9 +25,13 @@ O [serviço local do SYNC Memory](memory.md) possui banco e ciclo de inicializa�
 
 O Memory mantém histórico de observações e um índice de metadados no mesmo SQLite. Os trabalhadores de coleta, Git e indexação têm cadências independentes. Transações curtas amarram a gravação do índice à autorização e à geração atuais. As relações estruturais são derivadas de fontes, UUIDs e pertencimento a projetos. As relações observadas e sugeridas usam os registros de atividade e podem ser reconstruídas.
 
-Para uma integração futura com Connect, os contratos de consulta carregam UUID da instalação, IDs das entidades e fonte autorizada. Os cadastros remotos continuam apenas cadastros. Para Assistant, busca e detalhamento expõem metadados limitados e evidência, enquanto ações aceitam IDs e revalidam a permissão no Rust. Nenhum dos contratos atuais resolve identidade remota, transfere dados ou autoriza operações entre instalações. [Memory](memory.md)
+Os contratos de consulta carregam UUID da instalação, IDs das entidades e fonte autorizada. O Connect resolve identidade remota pelo par chave e UUID e transfere somente após consentimento. Para o futuro Assistant, busca e detalhamento expõem metadados limitados e evidência, enquanto ações aceitam IDs e revalidam a permissão no Rust. [Memory](memory.md) · [Contratos do Anywhere](anywhere.md#contratos-para-o-sync-assistant)
 
-O esquema v5 acrescenta revisão por entidade, estado local do repositório e agendamento de recuperação do índice. Relações projetadas têm IDs derivados dos extremos e do tipo. O contexto de retomada usa um ID estável do projeto, origem, observação e evidências pagináveis no histórico. Uma futura sincronização deverá associar remoções a IDs da origem e registrar revogação explicitamente, pois a exclusão local remove os dados do índice. A identidade da instalação serve à origem e à deduplicação. Autenticação e consentimento para compartilhamento terão contratos próprios.
+O esquema v5 acrescenta revisão por entidade, estado local do repositório e agendamento de recuperação do índice. Relações projetadas têm IDs derivados dos extremos e do tipo. O contexto de retomada usa um ID estável do projeto, origem, observação e evidências pagináveis no histórico. A sincronização do Connect aplica remoções por chave da origem e registra revisões no próprio SQLite do Connect. O UUID identifica a origem, enquanto TLS e as autorizações do compartilhamento determinam as operações aceitas.
+
+## SYNC Anywhere
+
+O Connect resolve candidatos de conexão em `connect/route.rs` e negocia o TLS em `connect/transport.rs`. O serviço mantém a autorização e a lógica do Memory, das transferências e do Bridge sobre a mesma conexão autenticada. A migração v3 do Connect guarda endereços privados separados e adiciona regras do Bridge com chaves estrangeiras ligadas aos pares. O esquema v5 do Memory permanece independente. [Arquitetura e configuração](anywhere.md#arquitetura-e-segurança)
 
 ## Validação
 

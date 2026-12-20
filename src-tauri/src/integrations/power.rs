@@ -90,15 +90,50 @@ pub fn wake(mac: &str, broadcast: &str) -> Result<(), String> {
     if matches!(eligibility, WakeRoute::NoLocalLink | WakeRoute::Unknown) {
         return Err(eligibility.message().into());
     }
+    send(&packet, target, source)
+}
+
+fn send(packet: &[u8; 102], target: Ipv4Addr, source: Ipv4Addr) -> Result<(), String> {
     let socket = UdpSocket::bind((source, 0))
         .map_err(|_| "Não foi possível preparar o despertar na rede atual.")?;
     socket
         .set_broadcast(true)
         .map_err(|_| "A rede atual não aceitou o envio de despertar.")?;
     socket
-        .send_to(&packet, (target, 9))
+        .send_to(packet, (target, 9))
         .map_err(|_| "Não foi possível enviar o pacote de despertar nesta rede.")?;
     Ok::<_, String>(())
+}
+
+pub(crate) fn bridge_destination(mac: &str, broadcast: &str) -> Result<Ipv4Addr, String> {
+    magic_packet(mac)?;
+    let target = wake_destination(broadcast)?;
+    if target.is_broadcast() {
+        return Err("Informe o endereço de broadcast específico da rede de destino.".into());
+    }
+    Ok(target)
+}
+
+fn bridge_interface(target: Ipv4Addr, interfaces: &[(Ipv4Addr, u8)]) -> Option<Ipv4Addr> {
+    let target = u32::from(target);
+    let mut links = interfaces.iter().filter_map(|&(source, bits)| {
+        let mask = super::network::prefix_mask(bits)?;
+        (bits < 31 && source.is_private() && u32::from(source) | !mask == target).then_some(source)
+    });
+    let source = links.next()?;
+    links.all(|other| other == source).then_some(source)
+}
+
+pub(crate) fn bridge_path(target: Ipv4Addr) -> Option<Ipv4Addr> {
+    bridge_interface(target, &super::network::ipv4_interfaces()?)
+}
+
+pub(crate) fn wake_from_bridge(
+    mac: &str,
+    target: Ipv4Addr,
+    source: Ipv4Addr,
+) -> Result<(), String> {
+    send(&magic_packet(mac)?, target, source)
 }
 
 pub fn shutdown_local(confirmed: bool) -> Result<(), String> {
@@ -185,5 +220,17 @@ mod tests {
     #[test]
     fn shutdown_without_confirmation_never_runs() {
         assert!(shutdown_local(false).is_err());
+    }
+
+    #[test]
+    fn bridge_uses_exact_broadcast_and_rejects_ambiguous_interfaces() {
+        let target = Ipv4Addr::new(192, 168, 10, 255);
+        let home = (Ipv4Addr::new(192, 168, 10, 10), 24);
+        let other = (Ipv4Addr::new(192, 168, 10, 11), 24);
+        assert_eq!(bridge_interface(target, &[home]), Some(home.0));
+        assert_eq!(bridge_interface(target, &[home, other]), None);
+        assert_eq!(bridge_interface(home.0, &[home]), None);
+        assert_eq!(bridge_interface(target, &[(home.0, 16)]), None);
+        assert!(bridge_destination("02:11:22:33:44:55", "255.255.255.255").is_err());
     }
 }

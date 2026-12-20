@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { routeLabel } from '../../core/connectivity';
 import { SensitiveInput, SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
@@ -10,6 +11,10 @@ import { useConnect } from './useConnect';
 import { ShareDialog } from './ShareDialog';
 import { TransferList } from './TransferList';
 import { SyncDiagnostics } from './SyncDiagnostics';
+import { AnywhereLocal, AnywherePeer } from './Anywhere';
+import { BridgeWakeButton } from './BridgeWake';
+
+const BridgePanel = lazy(async () => ({ default: (await import('./BridgePanel')).BridgePanel }));
 
 function PairingRequest({ pairing, busy, perform, report }: {
   pairing: Pairing; busy: boolean; perform: (operation: () => Promise<unknown>) => Promise<void>; report: () => void;
@@ -83,6 +88,10 @@ export function ConnectPanel({ focus }: { focus: boolean }) {
       <p>Este computador · <SensitiveValue kind="name" label="Nome no Connect" value={status.localName} />
         {status.address && <> · <SensitiveValue kind="endpoint" label="Endereço e porta locais" value={status.address} /></>}</p>
       {!status.discoveryAvailable && <p>A descoberta está indisponível. Você pode digitar um endereço local.</p>}
+      <AnywhereLocal status={status} busy={busy} perform={perform} />
+      <Suspense fallback={<p role="status" className="motion-loading">Carregando o Bridge…</p>}>
+        <BridgePanel peers={status.peers} />
+      </Suspense>
       <details>
         <summary className="module-summary">Parear por endereço</summary>
         <form className="device-settings" onSubmit={event => {
@@ -117,19 +126,22 @@ export function ConnectPanel({ focus }: { focus: boolean }) {
     {!!status?.peers.length && <>
       <h3>Dispositivos pareados</h3>
       <ul className="connect-list">{status.peers.map(peer => <li key={peer.fingerprint}>
-        <div className="device-heading"><strong><SensitiveValue kind="name" label="Nome do dispositivo pareado" value={peer.name} /></strong><span>{peerLabels[peer.state]}</span></div>
+        <div className="device-heading"><strong><SensitiveValue kind="name" label="Nome do dispositivo pareado" value={peer.name} /></strong><span>{routeLabel(peer.route) ?? peerLabels[peer.state]}</span></div>
         {peer.lastSeenAtUtcMs !== null && <small>Última comunicação {formatDateTime(peer.lastSeenAtUtcMs)}</small>}
-        <div className="device-actions">{peer.state === 'online' && <button className="ui-button" type="button" disabled={busy}
+        <div className="device-actions">{peer.state === 'online' && peer.operationsReady !== false && <button className="ui-button" type="button" disabled={busy}
           onClick={() => void perform(async () => {
             const count = await connectApi.sendFiles(peer.fingerprint);
             if (count) setFeedback(count === 1 ? '1 arquivo enviado para aprovação.' : `${count} arquivos enviados para aprovação.`);
           })}>Enviar arquivos</button>}
+          {peer.state !== 'online' && <BridgeWakeButton peer={peer} />}
           <button className="ui-button" type="button"
           onClick={() => setSharing(peer)}>Permissões de compartilhamento</button>
           <button className="ui-button" type="button"
           onClick={() => setRemove(peer)}>Remover pareamento</button></div>
         {peer.sync && <SyncDiagnostics sync={peer.sync} busy={busy}
-          onSync={() => void perform(() => connectApi.syncNow(peer.fingerprint))} />}
+          onSync={() => void perform(() => connectApi.syncNow(peer.fingerprint))}
+          onCancel={() => void perform(() => connectApi.cancelSync(peer.fingerprint))} />}
+        {status.active && <AnywherePeer peer={peer} busy={busy} perform={perform} />}
       </li>)}</ul>
     </>}
     {!!status?.fileRequests.length && <>

@@ -1,7 +1,29 @@
 use std::net::Ipv4Addr;
 
+pub(crate) fn prefix_mask(bits: u8) -> Option<u32> {
+    (1..=31).contains(&bits).then(|| u32::MAX << (32 - bits))
+}
+
+pub(crate) fn same_link(source: Ipv4Addr, destination: Ipv4Addr) -> bool {
+    ipv4_interfaces().is_some_and(|links| {
+        links.into_iter().any(|(ip, bits)| {
+            ip == source
+                && prefix_mask(bits)
+                    .is_some_and(|mask| u32::from(ip) & mask == u32::from(destination) & mask)
+        })
+    })
+}
+
+pub(crate) fn ipv4_interfaces() -> Option<Vec<(Ipv4Addr, u8)>> {
+    interfaces(true)
+}
+
+pub(crate) fn active_ipv4() -> Option<Vec<(Ipv4Addr, u8)>> {
+    interfaces(false)
+}
+
 #[cfg(windows)]
-pub(super) fn ipv4_interfaces() -> Option<Vec<(Ipv4Addr, u8)>> {
+fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
     use windows_sys::Win32::{
         Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_NO_DATA, NO_ERROR},
         NetworkManagement::{
@@ -44,10 +66,11 @@ pub(super) fn ipv4_interfaces() -> Option<Vec<(Ipv4Addr, u8)>> {
             while let Some(current) = adapter.as_ref() {
                 adapter = current.Next;
                 if current.OperStatus != IfOperStatusUp
-                    || matches!(
-                        current.IfType,
-                        IF_TYPE_PPP | IF_TYPE_SOFTWARE_LOOPBACK | IF_TYPE_TUNNEL
-                    )
+                    || (lan
+                        && matches!(
+                            current.IfType,
+                            IF_TYPE_PPP | IF_TYPE_SOFTWARE_LOOPBACK | IF_TYPE_TUNNEL
+                        ))
                 {
                     continue;
                 }
@@ -75,7 +98,7 @@ pub(super) fn ipv4_interfaces() -> Option<Vec<(Ipv4Addr, u8)>> {
 }
 
 #[cfg(target_os = "macos")]
-pub(super) fn ipv4_interfaces() -> Option<Vec<(Ipv4Addr, u8)>> {
+fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
     let mut list = std::ptr::null_mut();
     if unsafe { libc::getifaddrs(&mut list) } != 0 {
         return None;
@@ -87,8 +110,10 @@ pub(super) fn ipv4_interfaces() -> Option<Vec<(Ipv4Addr, u8)>> {
         while let Some(link) = next.as_ref() {
             next = link.ifa_next;
             let flags = link.ifa_flags as libc::c_int;
-            if flags & (libc::IFF_UP | libc::IFF_BROADCAST) != (libc::IFF_UP | libc::IFF_BROADCAST)
-                || flags & (libc::IFF_LOOPBACK | libc::IFF_POINTOPOINT) != 0
+            if flags & libc::IFF_UP == 0
+                || (lan
+                    && (flags & libc::IFF_BROADCAST == 0
+                        || flags & (libc::IFF_LOOPBACK | libc::IFF_POINTOPOINT) != 0))
             {
                 continue;
             }
@@ -125,6 +150,6 @@ pub(super) fn ipv4_interfaces() -> Option<Vec<(Ipv4Addr, u8)>> {
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
-pub(super) fn ipv4_interfaces() -> Option<Vec<(Ipv4Addr, u8)>> {
+fn interfaces(_: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
     None
 }

@@ -1,0 +1,191 @@
+# Roadmap do SYNC System
+
+O SYNC é uma central pessoal e open source que une computadores de sistemas diferentes: arquivos, projetos, aplicativos, jogos, automações, controle remoto e inteligência artificial. O diferencial é a integração entre essas partes, com dados locais, consentimento explícito e uma interface que qualquer pessoa entende.
+
+Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real medido na [auditoria da 0.2.0](AUDIT-0.2.0.md). Os códigos D1 a D18, R1 e V1 apontam para os problemas descritos na auditoria. Versões avançam por critérios de estabilidade, sem datas fixas.
+
+## Situação atual
+
+- **Versão publicada:** 0.1.13.
+- **Em desenvolvimento:** 0.2.0, com Anywhere e Bridge implementados e ainda sem commit.
+- **Base automatizada:** 39 testes no frontend e 74 no Rust, todos aprovados no Windows em 20/12/2026.
+- **Falta principal:** validação em computadores e redes reais.
+
+## Visão geral
+
+| Versão | Tema | Estado | Depende de |
+| --- | --- | --- | --- |
+| 0.2.0 | Anywhere e consolidação | Em andamento | Validação física |
+| 0.3.0 | Assistant | Planejada | 0.2.0 estável |
+| 0.4.0 | Automation | Fundação existente | Contratos do Assistant |
+| 0.5.0 | Clipboard | Planejada | Connect estável |
+| 0.6.0 | Remote | Planejada | Transporte e permissões maduros |
+| 0.7.0 | Storage | Planejada | Personal Index ampliado |
+| 0.8.0 | Workspace | Planejada | Memory, Connect e Git |
+| Contínua | Gaming | Parcial | APIs oficiais de cada plataforma |
+| 0.9.0 | Optimization | Planejada | Funcionalidades principais prontas |
+| 1.0.0 | Primeiro lançamento estável | Planejada | Todos os critérios de estabilidade |
+
+## 0.2.0 · SYNC Anywhere
+
+Objetivo: consolidar o que já existe e provar que funciona entre o PC Gamer, o Avell e o MacBook.
+
+Antes do primeiro checkpoint, o trabalho pendente precisa ser guardado em commit (R1).
+
+### Checkpoint 1 · Busca compartilhada confiável
+
+Resolve D1, D2 e D6.
+
+- A tela mostra quando nenhum arquivo pode ser compartilhado e qual passo falta.
+- Uma pasta reautorizada pede nova escolha em vez de sumir em silêncio.
+- Um erro interno nunca é tratado como revogação.
+- A cópia anterior continua pesquisável enquanto a nova é recebida.
+- Validação de criação, renomeação e remoção entre Windows e macOS.
+
+### Checkpoint 2 · Inicialização e vida em segundo plano
+
+Resolve D5, D12 e D15 e mede D18.
+
+- O Connect volta a tentar até a identidade estar pronta.
+- Início com o sistema em Configurações, com solução para o macOS.
+- Suspensão, bloqueio, retomada e troca de rede validados.
+- Medição de CPU, memória, bateria e crescimento dos bancos.
+
+### Checkpoint 3 · Anywhere simples e validado
+
+Resolve D4, D9 e D10.
+
+- Sugestão do endereço privado e da porta, com cópia protegida.
+- Teste de rota com uma resposta clara.
+- Rede privada nunca confundida com a LAN.
+- Validação com hotspot nos dois sentidos.
+
+### Checkpoint 4 · Bridge de ponta a ponta
+
+Resolve D3 e D11.
+
+- Opção de abrir o RustDesk quando o despertar foi enviado e o SYNC do destino ainda não respondeu, sem afirmar que o PC está pronto.
+- Motivo da recusa visível: relógio, interface ambígua ou permissão.
+- Aviso sobre suspensão do computador usado como Bridge.
+- Identificação da integração da Alexa, se o usuário quiser aproveitá-la.
+
+### Checkpoint 5 · Preparação da versão
+
+- D7 corrigido, por ser um defeito pequeno e isolado.
+- Testes automáticos em cada alteração e execução real em Apple Silicon (D16).
+- Instalação limpa e atualização de 0.1.13 para 0.2.0.
+- Documentação alinhada e versão alterada somente com aprovação.
+
+### Pronto quando
+
+- [ ] Não existe P0 ou P1 aberto.
+- [ ] Um arquivo novo no PC aparece no Mac, e o inverso, em até 40 segundos na LAN.
+- [ ] O Mac fora de casa pesquisa, transfere e volta para a LAN sem alterar nomes ou posições.
+- [ ] O PC Gamer foi ligado pelo Avell a pedido do Mac fora de casa.
+- [ ] A atualização preservou dispositivos, histórico, pareamentos e permissões nos dois sistemas.
+- [ ] As limitações estão claras: depende de rede privada externa, sem relay próprio.
+
+Relay próprio ou auto-hospedável, retomada de transferências (D13), discos fora da pasta do usuário (D17) e recuperação do vínculo após troca de chave (D14) podem ficar para depois, desde que informados.
+
+## 0.3.0 · SYNC Assistant
+
+Um assistente dentro do SYNC, ligado aos dados e dispositivos do usuário. Ele não será uma página do ChatGPT ou do Claude embutida.
+
+**Primeira entrega proposta, somente leitura:**
+
+- Chat nativo com histórico, streaming, Markdown e cancelamento.
+- Um provedor local e um externo, escolhidos após pesquisa das interfaces oficiais. Candidatos: Ollama, OpenAI Codex, Claude Code e APIs oficiais.
+- Ferramentas tipadas de consulta: `list_devices`, `get_device_status`, `search_memory`, `get_recent_context`, `get_project_status` e `get_transfer_status`.
+- Tela que mostra quais dados serão enviados, com consentimento por provedor.
+
+**Segunda entrega:** `request_file` e `request_wake`, com confirmação explícita por ação.
+
+Regras permanentes: sem terminal, sem acesso livre a arquivos, sem extração de tokens ou sessões. Conteúdo de arquivos e metadados é informação não confiável, nunca instrução. Uma assinatura de chat não é tratada como acesso a API.
+
+**Pronto quando:** perguntas como "onde está o arquivo que baixei ontem?" são respondidas com a origem indicada, e nenhum dado sai do computador sem consentimento.
+
+## 0.4.0 · SYNC Automation
+
+Evolui o motor existente, hoje com cinco gatilhos e quatro ações.
+
+- Gatilhos por dispositivo, conexão, arquivo e aplicativo; condições e sequências.
+- Execução independente por regra, cancelamento, modo de teste e prevenção de loops.
+- Histórico, notificações e autorização individual de ações.
+- Funcionamento no macOS.
+- O Assistant propõe o fluxo; o usuário revisa e ativa.
+
+**Pronto quando:** uma regra lenta ou com erro não afeta as outras, e nenhuma ação sensível roda sem autorização.
+
+## 0.5.0 · SYNC Clipboard
+
+- Texto, links e imagens entre dispositivos autorizados.
+- Limites, expiração, pausa, revogação e prevenção de loops.
+- Histórico opcional e proteção contra conteúdo sensível.
+
+**Pronto quando:** copiar no MacBook e colar no Windows funciona, com o recurso desligado por padrão e sem compartilhar senhas automaticamente.
+
+## 0.6.0 · SYNC Remote
+
+Acesso remoto próprio, em fases. O RustDesk continua disponível até a solução ser estável.
+
+1. Captura autorizada e visualização na rede local.
+2. Mouse, teclado e controle da sessão.
+3. Compressão, codificação por hardware e adaptação à rede.
+4. Áudio, vários monitores, internet e reconexão.
+5. Acesso não assistido autorizado, revogação e registro.
+
+Pesquisa prévia: APIs do Windows, ScreenCaptureKit, WebRTC, QUIC, travessia de NAT, relay auto-hospedável e licenças.
+
+**Pronto quando:** toda sessão é autenticada, visível no computador controlado e pode ser encerrada nele.
+
+## 0.7.0 · SYNC Storage
+
+- Uso por disco e categoria, arquivos grandes, duplicados, downloads antigos, projetos esquecidos e histórico de crescimento.
+- Recomendações separadas em candidatos à limpeza, itens para revisar e itens que não devem ser removidos.
+- Prévia, confirmação, Lixeira e nova verificação antes de cada operação.
+
+**Pronto quando:** nenhum arquivo é removido sem evidência e confirmação. O Assistant explica resultados e não apaga arquivos.
+
+## 0.8.0 · SYNC Workspace
+
+- Projetos e contextos compartilhados, reabertura de sessões e integração com editores e Git.
+- Sincronização seletiva de pastas, com conflitos e histórico.
+- Diferenças de caminho entre Windows e macOS tratadas.
+
+**Pronto quando:** um projeto iniciado no PC pode ser retomado no MacBook sem sobrescrever alterações e sem compartilhar credenciais.
+
+## Expansão · SYNC Gaming
+
+Acompanha as outras versões, sempre por meios oficiais.
+
+- **Existe hoje:** Steam, Epic, Xbox, pastas e cadastro manual no Windows; capas, favoritos e busca.
+- **A investigar:** GOG, Ubisoft Connect, EA App, Battle.net, jogos do macOS e Steam Deck; horas jogadas, conquistas e computador de origem. Spotify fica para avaliação posterior.
+
+O SYNC não estima conquistas, horas ou disponibilidade que a plataforma não informar.
+
+## 0.9.0 · SYNC Optimization
+
+- Auditoria de segurança, testes de carga, integração e atualização.
+- Consumo de memória, bateria e crescimento dos bancos dentro de metas definidas a partir das medições da 0.2.0.
+- Acessibilidade, internacionalização e recuperação de falhas.
+- Revisão de dependências e licenças.
+- Avaliação de Linux e SteamOS.
+
+## 1.0.0 · SYNC System
+
+- Instalação simples e configuração inicial guiada.
+- Pacotes assinados e estratégia de notarização no macOS.
+- Política de privacidade, modelo de segurança e licença open source.
+- Documentação para usuários e desenvolvedores, guia de contribuição e modelos de issues e pull requests.
+- Site, vídeo, capturas de tela e canal de feedback.
+
+**Pronto quando:** os critérios de estabilidade foram cumpridos em uso real prolongado, e não apenas quando a lista de funções estiver completa.
+
+## Regras para todas as versões
+
+- Dados locais, menor privilégio, consentimento individual e revogação.
+- Nenhuma porta aberta para a internet automaticamente.
+- Connect é a comunicação, Memory é o contexto, Assistant interpreta e Automation executa com autorização. Todos usam os mesmos contratos internos.
+- Interface simples, com movimento refinado e acessível.
+- Uma função só é considerada validada após teste no ambiente real correspondente.
+- Commit, tag e publicação dependem de aprovação.

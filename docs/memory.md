@@ -223,6 +223,8 @@ A interface em Chrome com IPC simulado passou por aceite de pasta, progresso, pe
 
 ## Validação local
 
+Os registros de outros computadores são sincronizados pelo Connect sem outro índice. A pesquisa unificada aceita as cópias provenientes da LAN ou da rede privada autorizada, com indicação da origem e do horário de sincronização. O arquivo solicitado depende de autorização e confirmação no destino. [Memory pelo SYNC Anywhere](anywhere.md)
+
 A partir da raiz do projeto, execute os comandos abaixo no macOS Apple Silicon e no Windows x64.
 
 | Comando | Resultado esperado |

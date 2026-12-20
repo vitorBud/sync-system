@@ -94,7 +94,7 @@ export function App() {
     games: <Games search={gameSearch} onOpenGuide={() => openGuide('games')} />,
     automations: <Automations />,
     guides: <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} />,
-    settings: <Settings />,
+    settings: <Settings onOpenDevices={() => navigate('devices')} />,
   };
 
   return <ConnectProvider><RemoteComputersProvider><div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={motion.mode}

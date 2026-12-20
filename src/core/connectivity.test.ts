@@ -38,6 +38,14 @@ test('uma tentativa RustDesk cabe mesmo sem Connect; abrir o cliente não confir
   assert.ok(!rustdeskConfigured(pc, pc.rustdeskId));
 });
 
+test('a Home mostra apenas o tipo de rota confirmado, sem expor o endpoint', () => {
+  const withPrivate: Peer = { ...fixture, route: 'private', privateEndpoint: '100.92.31.9:44763' };
+  assert.deepEqual(availability(withPrivate), { state: 'available', label: 'Conexão remota' });
+  assert.deepEqual(availability({ ...withPrivate, route: 'local' }), { state: 'available', label: 'Conexão local' });
+  assert.equal(availability({ ...withPrivate, state: 'offline' }).label, 'Sem comunicação recente');
+  assert.equal(projectDevices([pc], [withPrivate])[0].id, pc.deviceId);
+});
+
 test('identidades anunciadas não substituem aliases nem herdam vínculos de uma chave revogada', () => {
   const devices = projectDevices([pc], [{ ...fixture, fingerprint: 'b'.repeat(64), name: 'PC Gamer' }]);
   assert.equal(devices.length, 2);

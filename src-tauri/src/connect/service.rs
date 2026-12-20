@@ -12,7 +12,10 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use crate::memory::service::MemoryService;
+use crate::{
+    integrations::{network, power},
+    memory::service::MemoryService,
+};
 use rusqlite::Connection;
 use serde::Serialize;
 use uuid::Uuid;
@@ -20,9 +23,9 @@ use uuid::Uuid;
 use super::shared::{self, Choices, Cursor, Grant, Page, Search, SearchPage};
 use super::transfer::{self, Book, TransferView};
 use super::{
-    keys,
+    bridge, keys,
     protocol::{self, Announcement, Frame, Hello, Operation, Reply, Request},
-    route,
+    route::{self, Candidate, Kind, Scope},
     store::{self, Peer},
     transport::{Channel, Tls},
 };
@@ -31,6 +34,7 @@ const PAIR_WAIT: Duration = Duration::from_secs(75);
 const PAIR_SETTLING: Duration = Duration::from_secs(8);
 const DISCOVERY_AGE: Duration = Duration::from_secs(18);
 const ONLINE_AGE: Duration = Duration::from_secs(34);
+const HEARTBEAT: Duration = Duration::from_secs(13);
 const MAX_PENDING: usize = 3;
 const MAX_NEARBY: usize = 64;
 const PAGES_PER_PROBE: usize = 8;
@@ -86,6 +90,9 @@ struct PeerView {
     name: String,
     last_seen_at_utc_ms: Option<i64>,
     state: &'static str,
+    route: Option<Kind>,
+    private_endpoint: Option<String>,
+    operations_ready: bool,
     syncing: bool,
     sync: SyncView,
 }
@@ -141,6 +148,9 @@ pub(crate) struct Status {
     active: bool,
     local_name: String,
     address: Option<String>,
+    private_listener: Option<String>,
+    private_listener_ready: bool,
+    private_listener_issue: Option<&'static str>,
     discovery_available: bool,
     nearby: Vec<Nearby>,
     peers: Vec<PeerView>,
@@ -161,14 +171,19 @@ struct Reachability {
     trust_revoked: bool,
     syncing_until: Option<Instant>,
     pairing_until: Option<Instant>,
+    route: Option<Kind>,
+    confirmed: Option<(Candidate, Instant)>,
 }
 struct State {
     db: Connection,
+    private_listener: Option<SocketAddrV4>,
+    private_listener_bound: Option<SocketAddrV4>,
+    private_listener_issue: Option<&'static str>,
     running: Option<Arc<Live>>,
     nearby: HashMap<String, Nearby>,
     pending: HashMap<String, Pending>,
     outgoing_pair: Option<SocketAddrV4>,
-    inflight: HashSet<String>,
+    inflight: HashMap<String, Arc<AtomicBool>>,
     reach: HashMap<String, Reachability>,
     attempts: HashMap<Ipv4Addr, (Instant, u8)>,
     issue: Option<&'static str>,
@@ -194,11 +209,11 @@ struct Live {
     tls: Tls,
     hello: Hello,
     address: SocketAddrV4,
-    multicast: bool,
+    multicast: AtomicBool,
     loopback: bool,
     stop: AtomicBool,
     workers: AtomicUsize,
-    sockets: Mutex<HashMap<String, (String, TcpStream)>>,
+    sockets: Mutex<HashMap<String, (String, Scope, TcpStream)>>,
 }
 struct SocketGuard(Arc<Live>, String);
 impl Drop for SocketGuard {
@@ -230,14 +245,21 @@ impl Live {
         let id = Uuid::new_v4().to_string();
         sockets.insert(
             id.clone(),
-            (channel.fingerprint.clone(), channel.shutdown_handle()?),
+            (
+                channel.fingerprint.clone(),
+                channel.scope,
+                channel.shutdown_handle()?,
+            ),
         );
         Ok(SocketGuard(self.clone(), id))
     }
     fn disconnect(&self, fingerprint: Option<&str>) {
+        self.disconnect_where(fingerprint, |_| true);
+    }
+    fn disconnect_where(&self, fingerprint: Option<&str>, matches: impl Fn(Scope) -> bool) {
         if let Ok(sockets) = self.sockets.lock() {
-            for (peer, socket) in sockets.values() {
-                if fingerprint.is_none_or(|key| peer == key) {
+            for (peer, scope, socket) in sockets.values() {
+                if fingerprint.is_none_or(|key| peer == key) && matches(*scope) {
                     let _ = socket.shutdown(Shutdown::Both);
                 }
             }
@@ -252,16 +274,22 @@ impl Connect {
         memory: Option<MemoryService>,
     ) -> io::Result<Self> {
         let db = store::open(&directory)?;
+        let private_listener = store::private_listener(&db)
+            .map_err(io::Error::other)?
+            .and_then(|value| value.parse().ok());
         Ok(Self(Arc::new(Inner {
             directory,
             changed,
             state: Mutex::new(State {
                 db,
+                private_listener,
+                private_listener_bound: None,
+                private_listener_issue: None,
                 running: None,
                 nearby: HashMap::new(),
                 pending: HashMap::new(),
                 outgoing_pair: None,
-                inflight: HashSet::new(),
+                inflight: HashMap::new(),
                 reach: HashMap::new(),
                 attempts: HashMap::new(),
                 issue: None,
@@ -354,7 +382,7 @@ impl Connect {
                 port,
             },
             address: SocketAddrV4::new(advertised, port),
-            multicast: udp.is_some(),
+            multicast: AtomicBool::new(udp.is_some()),
             loopback: test,
             stop: AtomicBool::new(false),
             workers: AtomicUsize::new(0),
@@ -397,6 +425,8 @@ impl Connect {
         }
         self.0.transfers.cancel(None, None);
         state.nearby.clear();
+        state.private_listener_bound = None;
+        state.private_listener_issue = None;
         state.pending.clear();
         state.outgoing_pair = None;
         state.file_requests.clear();
@@ -440,7 +470,7 @@ impl Connect {
                         && reach.seen.is_some_and(|since| since.elapsed() < ONLINE_AGE)
                 }) {
                     "online"
-                } else if state.inflight.contains(&peer.fingerprint) {
+                } else if state.inflight.contains_key(&peer.fingerprint) {
                     if peer.last_seen.is_some() {
                         "reconnecting"
                     } else {
@@ -456,7 +486,7 @@ impl Connect {
                 let export_error = state.export_errors.get(&peer.fingerprint).copied();
                 let sync_state = if runtime.is_none() {
                     "paused"
-                } else if state.inflight.contains(&peer.fingerprint)
+                } else if state.inflight.contains_key(&peer.fingerprint)
                     || reach.is_some_and(|item| item.syncing_until.is_some())
                 {
                     "syncing"
@@ -475,6 +505,17 @@ impl Connect {
                     name: peer.name.clone(),
                     last_seen_at_utc_ms: peer.last_seen,
                     state: status,
+                    route: reach
+                        .and_then(|reach| reach.route)
+                        .filter(|_| status == "online"),
+                    private_endpoint: peer.private_endpoint.clone(),
+                    operations_ready: status == "online"
+                        && reach
+                            .and_then(|value| value.confirmed)
+                            .is_some_and(|(path, seen)| {
+                                seen.elapsed() < ONLINE_AGE
+                                    && Self::scope_allowed(&state, peer, path.scope())
+                            }),
                     syncing: status == "online"
                         && (reach.is_some_and(|reach| {
                             reach
@@ -515,7 +556,12 @@ impl Connect {
                 };
                 ip.map(|ip| SocketAddrV4::new(ip, live.address.port()).to_string())
             }),
-            discovery_available: runtime.is_some_and(|live| live.multicast),
+            private_listener: state.private_listener.map(|address| address.to_string()),
+            private_listener_ready: runtime.is_some()
+                && state.private_listener_bound.is_some()
+                && state.private_listener_bound == state.private_listener,
+            private_listener_issue: state.private_listener_issue,
+            discovery_available: runtime.is_some_and(|live| live.multicast.load(Ordering::Acquire)),
             nearby,
             peers,
             pairings: state
@@ -593,6 +639,77 @@ impl Connect {
             state.outgoing_pair = None;
             return Err(problem);
         }
+        drop(state);
+        self.changed();
+        Ok(())
+    }
+
+    pub(super) fn set_private_listener(&self, endpoint: Option<String>) -> io::Result<()> {
+        let mut state = self.state()?;
+        let address = endpoint
+            .as_deref()
+            .map(|value| {
+                route::private_endpoint(
+                    value,
+                    state.running.as_ref().is_some_and(|live| live.loopback),
+                )
+            })
+            .transpose()?;
+        if state.private_listener == address {
+            return Ok(());
+        }
+        let value = address.map(|address| address.to_string());
+        store::set_private_listener(&state.db, value.as_deref()).map_err(io::Error::other)?;
+        state.private_listener = address;
+        state.private_listener_bound = None;
+        state.private_listener_issue = None;
+        if let Some(live) = &state.running {
+            live.disconnect_where(None, |scope| matches!(scope, Scope::PrivateInbound(_)));
+        }
+        drop(state);
+        self.changed();
+        Ok(())
+    }
+
+    pub(super) fn set_private_endpoint(
+        &self,
+        fingerprint: &str,
+        endpoint: Option<String>,
+    ) -> io::Result<()> {
+        let mut state = self.state()?;
+        let peer = store::find(&state.db, fingerprint)
+            .map_err(io::Error::other)?
+            .ok_or_else(denied)?;
+        let address = endpoint
+            .as_deref()
+            .map(|value| {
+                route::private_endpoint(
+                    value,
+                    state.running.as_ref().is_some_and(|live| live.loopback),
+                )
+            })
+            .transpose()?
+            .map(|address| address.to_string());
+        if peer.private_endpoint == address {
+            return Ok(());
+        }
+        store::set_private_endpoint(&state.db, fingerprint, address.as_deref())
+            .map_err(io::Error::other)?;
+        if let Some(live) = &state.running {
+            live.disconnect_where(Some(fingerprint), |scope| scope.kind() == Kind::Private);
+        }
+        if let Some(reach) = state.reach.get_mut(fingerprint) {
+            reach.next = Instant::now();
+            if reach.route == Some(Kind::Private) {
+                reach.seen = None;
+                reach.confirmed = None;
+                reach.route = None;
+            }
+        }
+        state.receive_errors.remove(fingerprint);
+        state
+            .file_requests
+            .retain(|_, request| request.fingerprint != fingerprint);
         drop(state);
         self.changed();
         Ok(())
@@ -725,6 +842,129 @@ impl Connect {
         shared::search(&self.state()?.db, query).map_err(io::Error::other)
     }
 
+    pub(super) fn bridge_status(&self) -> io::Result<bridge::Status> {
+        bridge::status(&self.state()?.db).map_err(io::Error::other)
+    }
+
+    pub(super) fn set_bridge_enabled(&self, enabled: bool) -> io::Result<()> {
+        bridge::set_enabled(&self.state()?.db, enabled).map_err(io::Error::other)
+    }
+
+    pub(super) fn save_bridge_target(&self, target: bridge::Target) -> io::Result<()> {
+        bridge::save(&mut self.state()?.db, target)
+    }
+
+    pub(super) fn remove_bridge_target(&self, target: &str) -> io::Result<()> {
+        if !protocol::valid_fingerprint(target) {
+            return Err(denied());
+        }
+        bridge::remove(&self.state()?.db, target).map_err(io::Error::other)
+    }
+
+    pub(super) fn check_bridge(
+        &self,
+        relay: &str,
+        target: &str,
+    ) -> io::Result<bridge::Availability> {
+        match self.bridge_exchange(relay, target, false)?.1 {
+            Reply::BridgeStatus { availability } => Ok(availability),
+            _ => Err(denied()),
+        }
+    }
+
+    pub(super) fn request_bridge_wake(
+        &self,
+        relay: &str,
+        target: &str,
+    ) -> io::Result<bridge::Receipt> {
+        match self.bridge_exchange(relay, target, true)? {
+            (received, Reply::BridgeWake { outcome }) => Ok(bridge::Receipt { received, outcome }),
+            _ => Err(denied()),
+        }
+    }
+
+    fn bridge_exchange(&self, relay: &str, target: &str, wake: bool) -> io::Result<(bool, Reply)> {
+        if !protocol::valid_fingerprint(relay)
+            || !protocol::valid_fingerprint(target)
+            || relay == target
+        {
+            return Err(denied());
+        }
+        let (live, peer, path) = Self::transfer_target(&*self.state()?, relay)?;
+        let _permit = live.claim().ok_or_else(error)?;
+        let mut channel = Self::dial(&live, &peer, path)?;
+        let _watch = live.watch(&channel)?;
+        let installation = {
+            let state = self.state()?;
+            if !Self::current(&state, &live)
+                || !Self::outbound_allowed(&state, &peer, channel.scope)?
+            {
+                return Err(denied());
+            }
+            store::find(&state.db, target)
+                .map_err(io::Error::other)?
+                .ok_or_else(denied)?
+                .installation
+        };
+        let id = Uuid::new_v4().to_string();
+        let operation = if wake {
+            Operation::BridgeWake {
+                target: installation,
+                issued_at_utc_ms: now_ms(),
+            }
+        } else {
+            Operation::BridgeStatus {
+                target: installation,
+            }
+        };
+        channel.send(&Frame::new(
+            id.clone(),
+            Request {
+                from: live.hello.clone(),
+                operation,
+            },
+        ))?;
+        let mut reply: Frame<Reply> = channel.receive(None)?;
+        if !reply.matches(&id) {
+            return Err(denied());
+        }
+        let received = wake && matches!(reply.body, Reply::BridgeReceived);
+        if received {
+            reply = match channel.receive::<Frame<Reply>>(None) {
+                Ok(result)
+                    if result.matches(&id) && matches!(result.body, Reply::BridgeWake { .. }) =>
+                {
+                    result
+                }
+                _ => Frame::new(
+                    id,
+                    Reply::BridgeWake {
+                        outcome: bridge::Outcome::Unconfirmed,
+                    },
+                ),
+            };
+        }
+        if wake && !received {
+            return Err(denied());
+        }
+        Ok((received, reply.body))
+    }
+
+    pub(super) fn check_now(&self, fingerprint: &str) -> io::Result<()> {
+        let mut state = self.state()?;
+        if state.running.is_none()
+            || store::find(&state.db, fingerprint)
+                .map_err(io::Error::other)?
+                .is_none()
+        {
+            return Err(denied());
+        }
+        if let Some(reach) = state.reach.get_mut(fingerprint) {
+            reach.next = Instant::now();
+        }
+        Ok(())
+    }
+
     pub(super) fn sync_now(&self, fingerprint: &str) -> io::Result<()> {
         if !protocol::valid_fingerprint(fingerprint) {
             return Err(denied());
@@ -747,6 +987,21 @@ impl Connect {
         Ok(())
     }
 
+    pub(super) fn cancel_sync(&self, fingerprint: &str) -> io::Result<()> {
+        let mut state = self.state()?;
+        if let Some(cancelled) = state.inflight.get(fingerprint) {
+            cancelled.store(true, Ordering::Release);
+        }
+        state.replay.remove(fingerprint);
+        if let Some(reach) = state.reach.get_mut(fingerprint) {
+            reach.next = Instant::now() + HEARTBEAT;
+            reach.syncing_until = None;
+        }
+        drop(state);
+        self.changed();
+        Ok(())
+    }
+
     pub(super) fn clear_received(&self, fingerprint: &str) -> io::Result<()> {
         if !protocol::valid_fingerprint(fingerprint) {
             return Err(denied());
@@ -762,7 +1017,7 @@ impl Connect {
     fn transfer_target(
         state: &State,
         fingerprint: &str,
-    ) -> io::Result<(Arc<Live>, Peer, SocketAddrV4)> {
+    ) -> io::Result<(Arc<Live>, Peer, Candidate)> {
         let live = state.running.clone().ok_or_else(denied)?;
         let reachable = state.reach.get(fingerprint).is_some_and(|reach| {
             reach.failures == 0 && reach.seen.is_some_and(|seen| seen.elapsed() < ONLINE_AGE)
@@ -773,9 +1028,16 @@ impl Connect {
         let peer = store::find(&state.db, fingerprint)
             .map_err(io::Error::other)?
             .ok_or_else(denied)?;
-        let address =
-            route::paired_address(None, &peer.address, live.loopback).ok_or_else(denied)?;
-        Ok((live, peer, address))
+        let route = state
+            .reach
+            .get(fingerprint)
+            .and_then(|reach| reach.confirmed)
+            .filter(|(path, seen)| {
+                seen.elapsed() < ONLINE_AGE && Self::scope_allowed(state, &peer, path.scope())
+            })
+            .map(|(path, _)| path)
+            .ok_or_else(denied)?;
+        Ok((live, peer, route))
     }
 
     pub(super) fn send_files(&self, fingerprint: &str, paths: Vec<PathBuf>) -> io::Result<usize> {
@@ -820,15 +1082,12 @@ impl Connect {
                 .spawn(move || {
                     let _permit = permit;
                     let send = || -> io::Result<Option<PathBuf>> {
-                        let mut channel =
-                            active.tls.dial(address.into(), Some(&peer.fingerprint))?;
+                        let mut channel = Self::dial(&active, &peer, address)?;
                         let _watch = active.watch(&channel)?;
                         {
                             let state = agent.state()?;
                             if !Self::current(&state, &active)
-                                || store::find(&state.db, &peer.fingerprint)
-                                    .map_err(io::Error::other)?
-                                    .is_none()
+                                || !Self::outbound_allowed(&state, &peer, channel.scope)?
                                 || epoch.is_some_and(|expected| {
                                     shared::read_grant(&state.db, &peer.fingerprint)
                                         .map(|(_, actual)| actual)
@@ -904,11 +1163,12 @@ impl Connect {
             Self::transfer_target(&state, fingerprint)?
         };
         let _permit = live.claim().ok_or_else(error)?;
-        let mut channel = live.tls.dial(address.into(), Some(&peer.fingerprint))?;
+        let mut channel = Self::dial(&live, &peer, address)?;
         let _watch = live.watch(&channel)?;
         {
             let state = self.state()?;
             if !Self::current(&state, &live)
+                || !Self::outbound_allowed(&state, &peer, channel.scope)?
                 || !shared::received_file(&state.db, fingerprint, &entity, revision)
                     .map_err(io::Error::other)?
             {
@@ -1103,9 +1363,7 @@ impl Connect {
                     return Err(error);
                 }
             };
-            let mut temporary = tempfile::Builder::new()
-                .prefix(".sync-transfer-")
-                .tempfile_in(&directory)?;
+            let mut temporary = transfer::Incoming::open(directory)?;
             {
                 let state = self.state()?;
                 self.trusted(&state, live, channel, remote)?;
@@ -1116,7 +1374,7 @@ impl Connect {
             ))?;
             self.0.transfers.accept_progress(&task);
             self.changed();
-            transfer::stream_in(channel, &mut temporary, size, &cancelled, |bytes| {
+            transfer::stream_in(channel, temporary.file(), size, &cancelled, |bytes| {
                 if self.0.transfers.progress(&task, bytes) {
                     self.changed();
                 }
@@ -1127,7 +1385,7 @@ impl Connect {
                 if cancelled.load(Ordering::Acquire) {
                     return Err(io::ErrorKind::Interrupted.into());
                 }
-                transfer::persist(temporary, &directory, &name)?
+                temporary.save(&name)?
             };
             let _ = channel.send(&Frame::new(id, Reply::TransferSaved));
             Ok(Some(saved))
@@ -1329,6 +1587,7 @@ impl Connect {
                     name: remote.name,
                     address: address.to_string(),
                     last_seen: Some(now_ms()),
+                    private_endpoint: None,
                 },
             )
             .map_err(io::Error::other)?;
@@ -1343,6 +1602,8 @@ impl Connect {
                     trust_revoked: false,
                     syncing_until: None,
                     pairing_until: Some(Instant::now() + PAIR_SETTLING),
+                    route: None,
+                    confirmed: None,
                 },
             );
             state.issue = None;
@@ -1396,11 +1657,48 @@ impl Connect {
         if !Self::current(state, live)
             || !store::find(&state.db, &channel.fingerprint)
                 .map_err(io::Error::other)?
-                .is_some_and(|peer| peer.installation == remote.installation)
+                .is_some_and(|peer| {
+                    peer.installation == remote.installation
+                        && Self::scope_allowed(state, &peer, channel.scope)
+                })
         {
             return Err(denied());
         }
         Ok(())
+    }
+
+    fn scope_allowed(state: &State, peer: &Peer, scope: Scope) -> bool {
+        match scope {
+            Scope::Local => true,
+            Scope::PrivateOutbound(address) => {
+                peer.private_endpoint
+                    .as_deref()
+                    .and_then(|value| value.parse().ok())
+                    == Some(address)
+            }
+            Scope::PrivateInbound(address) => {
+                peer.private_endpoint.is_some()
+                    && state.private_listener == Some(address)
+                    && state.private_listener_bound == Some(address)
+            }
+        }
+    }
+
+    fn outbound_allowed(state: &State, peer: &Peer, scope: Scope) -> io::Result<bool> {
+        Ok(store::find(&state.db, &peer.fingerprint)
+            .map_err(io::Error::other)?
+            .is_some_and(|current| {
+                current.installation == peer.installation
+                    && Self::scope_allowed(state, &current, scope)
+            }))
+    }
+
+    fn dial(live: &Live, peer: &Peer, path: Candidate) -> io::Result<Channel> {
+        let mut channel = live
+            .tls
+            .dial(path.address.into(), Some(&peer.fingerprint))?;
+        channel.scope = path.scope();
+        Ok(channel)
     }
 
     fn observed(
@@ -1408,33 +1706,31 @@ impl Connect {
         fingerprint: &str,
         remote: &Hello,
         ip: Ipv4Addr,
-        outbound: bool,
+        scope: Scope,
+        outbound: Option<Candidate>,
     ) -> io::Result<()> {
         let last_seen = now_ms();
-        let address = SocketAddrV4::new(ip, remote.port).to_string();
-        let refresh = store::find(&state.db, fingerprint)
+        let mut peer = store::find(&state.db, fingerprint)
             .map_err(io::Error::other)?
-            .is_some_and(|peer| {
-                peer.last_seen
-                    .is_none_or(|last| last_seen.saturating_sub(last) >= 12_000)
-                    || peer.address != address
-                    || peer.name != remote.name
-            });
-        if refresh {
-            store::seen(
-                &state.db,
-                &Peer {
-                    fingerprint: fingerprint.to_owned(),
-                    installation: remote.installation.clone(),
-                    name: remote.name.clone(),
-                    address,
-                    last_seen: Some(last_seen),
-                },
-            )
-            .map_err(io::Error::other)?;
+            .ok_or_else(denied)?;
+        let address = if scope == Scope::Local {
+            SocketAddrV4::new(ip, remote.port).to_string()
+        } else {
+            peer.address.clone()
+        };
+        if peer
+            .last_seen
+            .is_none_or(|last| last_seen.saturating_sub(last) >= 12_000)
+            || peer.address != address
+            || peer.name != remote.name
+        {
+            peer.address = address;
+            peer.name.clone_from(&remote.name);
+            peer.last_seen = Some(last_seen);
+            store::seen(&state.db, &peer).map_err(io::Error::other)?;
         }
-        let next = if outbound {
-            Instant::now() + Duration::from_secs(13)
+        let next = if outbound.is_some() {
+            Instant::now() + HEARTBEAT
         } else {
             state
                 .reach
@@ -1445,6 +1741,13 @@ impl Connect {
             .reach
             .get(fingerprint)
             .and_then(|reach| reach.syncing_until);
+        let confirmed = outbound.map(|path| (path, Instant::now())).or_else(|| {
+            state
+                .reach
+                .get(fingerprint)
+                .and_then(|reach| reach.confirmed)
+                .filter(|(_, seen)| seen.elapsed() < ONLINE_AGE)
+        });
         state.reach.insert(
             fingerprint.to_owned(),
             Reachability {
@@ -1455,19 +1758,46 @@ impl Connect {
                 trust_revoked: false,
                 syncing_until,
                 pairing_until: None,
+                route: Some(confirmed.map_or(scope.kind(), |(path, _)| path.kind)),
+                confirmed,
             },
         );
         Ok(())
     }
 
-    fn incoming(&self, live: &Arc<Live>, socket: TcpStream, ip: Ipv4Addr) -> io::Result<()> {
+    fn incoming(
+        &self,
+        live: &Arc<Live>,
+        socket: TcpStream,
+        ip: Ipv4Addr,
+        scope: Scope,
+    ) -> io::Result<()> {
         let mut channel = live.tls.accept(socket)?;
+        channel.scope = scope;
         let _watch = live.watch(&channel)?;
         let request: Frame<Request> = channel.receive(None)?;
         if !request.valid() || !request.body.from.valid() {
             return Err(denied());
         }
         let Frame { id, body, .. } = request;
+        if scope != Scope::Local {
+            let response = {
+                let state = self.state()?;
+                if !Self::current(&state, live) || matches!(body.operation, Operation::Pair) {
+                    return Err(denied());
+                }
+                match store::find(&state.db, &channel.fingerprint).map_err(io::Error::other)? {
+                    Some(peer) if peer.installation == body.from.installation => {
+                        (!Self::scope_allowed(&state, &peer, scope))
+                            .then_some(Reply::RouteUnavailable)
+                    }
+                    _ => Some(Reply::Rejected),
+                }
+            };
+            if let Some(response) = response {
+                return channel.send(&Frame::new(id, response));
+            }
+        }
         match body.operation {
             Operation::Pair => {
                 self.permit_pair(live, ip)?;
@@ -1481,6 +1811,48 @@ impl Connect {
                     self.queue_file_request(live, &channel, &body.from, entity, revision)?;
                 channel.send(&Frame::new(id, Reply::FileRequested { queued }))
             }
+            Operation::BridgeStatus { target } => {
+                if !protocol::valid_id(&target) {
+                    return Err(denied());
+                }
+                let availability = {
+                    let state = self.state()?;
+                    self.trusted(&state, live, &channel, &body.from)?;
+                    bridge::availability(&state.db, &channel.fingerprint, &target)
+                        .map_err(io::Error::other)?
+                };
+                channel.send(&Frame::new(id, Reply::BridgeStatus { availability }))
+            }
+            Operation::BridgeWake {
+                target,
+                issued_at_utc_ms,
+            } => {
+                if !protocol::valid_id(&target) || !bridge::fresh(issued_at_utc_ms, now_ms()) {
+                    return Err(denied());
+                }
+                {
+                    let state = self.state()?;
+                    self.trusted(&state, live, &channel, &body.from)?;
+                }
+                channel.send(&Frame::new(id.clone(), Reply::BridgeReceived))?;
+                let outcome = {
+                    let mut state = self.state()?;
+                    self.trusted(&state, live, &channel, &body.from)?;
+                    bridge::wake(
+                        &mut state.db,
+                        &channel.fingerprint,
+                        &target,
+                        &id,
+                        issued_at_utc_ms,
+                        now_ms(),
+                        power::bridge_path,
+                        power::wake_from_bridge,
+                    )
+                    .map_err(io::Error::other)?
+                };
+                self.changed();
+                channel.send(&Frame::new(id, Reply::BridgeWake { outcome }))
+            }
             operation @ (Operation::Presence | Operation::Pull { .. }) => {
                 {
                     let mut state = self.state()?;
@@ -1489,7 +1861,14 @@ impl Connect {
                         channel.send(&Frame::new(id, Reply::Rejected))?;
                         return Err(denied());
                     }
-                    Self::observed(&mut state, &channel.fingerprint, &body.from, ip, false)?;
+                    Self::observed(
+                        &mut state,
+                        &channel.fingerprint,
+                        &body.from,
+                        ip,
+                        scope,
+                        None,
+                    )?;
                 }
                 let page = match operation {
                     Operation::Pull { cursor } => {
@@ -1514,18 +1893,50 @@ impl Connect {
         }
     }
 
-    fn probe(&self, live: &Arc<Live>, peer: Peer, address: SocketAddrV4, mut replay: bool) {
+    fn probe(
+        &self,
+        live: &Arc<Live>,
+        peer: Peer,
+        paths: &[Candidate],
+        mut replay: bool,
+        cancelled: Arc<AtomicBool>,
+    ) {
         let mut wait_for_export = false;
+        let mut selected = None;
         let result = (|| {
             for _ in 0..PAGES_PER_PROBE {
-                let mut channel = live.tls.dial(address.into(), Some(&peer.fingerprint))?;
+                if cancelled.load(Ordering::Acquire) {
+                    break;
+                }
+                let (path, mut channel) = if let Some(path) = selected {
+                    (path, Self::dial(live, &peer, path)?)
+                } else {
+                    let mut connected = None;
+                    let mut problem = io::Error::from(io::ErrorKind::NotConnected);
+                    for &path in paths {
+                        if cancelled.load(Ordering::Acquire) {
+                            return Ok(());
+                        }
+                        match Self::dial(live, &peer, path) {
+                            Ok(channel) => {
+                                connected = Some((path, channel));
+                                break;
+                            }
+                            Err(error) if problem.kind() != io::ErrorKind::PermissionDenied => {
+                                problem = error
+                            }
+                            Err(_) => {}
+                        }
+                    }
+                    connected.ok_or(problem)?
+                };
+                selected = Some(path);
                 let _watch = live.watch(&channel)?;
+                channel.cancel_with(cancelled.clone());
                 let stored = {
                     let state = self.state()?;
                     if !Self::current(&state, live)
-                        || store::find(&state.db, &peer.fingerprint)
-                            .map_err(io::Error::other)?
-                            .is_none()
+                        || !Self::outbound_allowed(&state, &peer, channel.scope)?
                     {
                         return Err(denied());
                     }
@@ -1548,14 +1959,25 @@ impl Connect {
                     Reply::Presence { from } => (from, None),
                     Reply::Shared { from, page } => (from, Some(page)),
                     Reply::Rejected => return Err(io::ErrorKind::ConnectionRefused.into()),
+                    Reply::RouteUnavailable => return Err(io::ErrorKind::NetworkUnreachable.into()),
                     _ => return Err(io::ErrorKind::InvalidData.into()),
                 };
                 if !from.valid() {
                     return Err(io::ErrorKind::InvalidData.into());
                 }
                 let mut state = self.state()?;
+                if cancelled.load(Ordering::Acquire) {
+                    break;
+                }
                 self.trusted(&state, live, &channel, &from)?;
-                Self::observed(&mut state, &peer.fingerprint, &from, *address.ip(), true)?;
+                Self::observed(
+                    &mut state,
+                    &peer.fingerprint,
+                    &from,
+                    *path.address.ip(),
+                    channel.scope,
+                    Some(path),
+                )?;
                 let Some(page) = page else {
                     wait_for_export = true;
                     state.receive_errors.insert(
@@ -1604,13 +2026,38 @@ impl Connect {
         })();
         if let Ok(mut state) = self.state() {
             if Self::current(&state, live) {
+                if cancelled.load(Ordering::Acquire) {
+                    state.inflight.remove(&peer.fingerprint);
+                    if let Some(reach) = state.reach.get_mut(&peer.fingerprint) {
+                        reach.next = Instant::now() + HEARTBEAT;
+                        reach.syncing_until = None;
+                    } else {
+                        state.reach.insert(
+                            peer.fingerprint.clone(),
+                            Reachability {
+                                next: Instant::now() + HEARTBEAT,
+                                seen: None,
+                                failures: 0,
+                                identity_changed: false,
+                                trust_revoked: false,
+                                syncing_until: None,
+                                pairing_until: None,
+                                route: None,
+                                confirmed: None,
+                            },
+                        );
+                    }
+                    drop(state);
+                    self.changed();
+                    return;
+                }
                 state.inflight.remove(&peer.fingerprint);
                 if !wait_for_export && state.replay.contains(&peer.fingerprint) {
                     if let Some(reach) = state.reach.get_mut(&peer.fingerprint) {
                         reach.next = Instant::now();
                     }
                 }
-                if let Err(problem) = result {
+                if let Err(problem) = &result {
                     let pairing_until = state
                         .reach
                         .get(&peer.fingerprint)
@@ -1622,7 +2069,7 @@ impl Connect {
                     if store::find(&state.db, &peer.fingerprint)
                         .ok()
                         .flatten()
-                        .is_some()
+                        .is_some_and(|current| current.private_endpoint == peer.private_endpoint)
                     {
                         let description = if trust_revoked {
                             "O dispositivo de origem revogou o acesso."
@@ -1636,6 +2083,11 @@ impl Connect {
                                 }
                                 io::ErrorKind::Other => {
                                     "Não foi possível consultar ou gravar o índice compartilhado."
+                                }
+                                io::ErrorKind::NetworkUnreachable
+                                    if problem.raw_os_error().is_none() =>
+                                {
+                                    "A outra instalação ainda precisa autorizar esta rota privada."
                                 }
                                 _ => "Não foi possível concluir a conexão com o dispositivo.",
                             }
@@ -1668,7 +2120,7 @@ impl Connect {
                             .get(&peer.fingerprint)
                             .map_or(1, |value| value.failures.saturating_add(1));
                         state.reach.insert(
-                            peer.fingerprint,
+                            peer.fingerprint.clone(),
                             Reachability {
                                 next: Instant::now()
                                     + Duration::from_secs(if settling {
@@ -1682,18 +2134,38 @@ impl Connect {
                                 trust_revoked,
                                 syncing_until: None,
                                 pairing_until,
+                                route: None,
+                                confirmed: None,
                             },
                         );
                     }
+                }
+                if replay
+                    && !wait_for_export
+                    && result.is_err()
+                    && store::find(&state.db, &peer.fingerprint)
+                        .ok()
+                        .flatten()
+                        .is_some()
+                    && !state
+                        .reach
+                        .get(&peer.fingerprint)
+                        .is_some_and(|reach| reach.trust_revoked)
+                {
+                    state.replay.insert(peer.fingerprint.clone());
                 }
             }
         }
         self.changed();
     }
 
-    fn run(&self, live: Arc<Live>, listener: TcpListener, udp: Option<UdpSocket>) {
+    fn run(&self, live: Arc<Live>, listener: TcpListener, mut udp: Option<UdpSocket>) {
         let mut announce_due = Instant::now();
         let mut probe_due = Instant::now();
+        let mut network_due = Instant::now();
+        let mut interfaces = network::active_ipv4();
+        let mut previous_tick = now_ms();
+        let mut private = None;
         let announcement = serde_json::to_vec(&Announcement {
             protocol: protocol::MAGIC.into(),
             version: protocol::VERSION,
@@ -1703,6 +2175,33 @@ impl Connect {
         })
         .unwrap_or_default();
         while !live.stop.load(Ordering::Acquire) {
+            let clock = now_ms();
+            let resumed = clock.saturating_sub(previous_tick) > 7_000 || clock < previous_tick;
+            previous_tick = clock;
+            if resumed || Instant::now() >= network_due {
+                let mut current = network::active_ipv4();
+                if let Some(links) = &mut current {
+                    links.sort_unstable();
+                }
+                if let Some(links) = &mut interfaces {
+                    links.sort_unstable();
+                }
+                if resumed || current != interfaces {
+                    self.network_changed(&live);
+                    announce_due = Instant::now();
+                    probe_due = Instant::now();
+                    udp = None;
+                }
+                if udp.is_none() && !live.loopback {
+                    udp = discovery_socket().ok();
+                }
+                if live.multicast.swap(udp.is_some(), Ordering::AcqRel) != udp.is_some() {
+                    self.changed();
+                }
+                self.refresh_private_listener(&live, &mut private, current.as_deref());
+                interfaces = current;
+                network_due = Instant::now() + Duration::from_secs(3);
+            }
             if let Some(socket) = &udp {
                 if Instant::now() >= announce_due {
                     let _ =
@@ -1711,23 +2210,9 @@ impl Connect {
                 }
                 self.discover(&live, socket);
             }
-            for _ in 0..4 {
-                let Ok((socket, SocketAddr::V4(address))) = listener.accept() else {
-                    break;
-                };
-                if !protocol::local(*address.ip(), live.loopback) {
-                    continue;
-                }
-                let Some(permit) = live.claim() else {
-                    break;
-                };
-                let (agent, live) = (self.clone(), live.clone());
-                let _ = thread::Builder::new()
-                    .name("sync-connect-rpc".into())
-                    .spawn(move || {
-                        let _permit = permit;
-                        let _ = agent.incoming(&live, socket, *address.ip());
-                    });
+            self.accept_connections(&live, &listener, Scope::Local);
+            if let Some((address, listener)) = &private {
+                self.accept_connections(&live, listener, Scope::PrivateInbound(*address));
             }
             if Instant::now() >= probe_due {
                 probe_due = Instant::now() + Duration::from_secs(1);
@@ -1735,6 +2220,97 @@ impl Connect {
             }
             thread::park_timeout(Duration::from_millis(200));
         }
+    }
+
+    fn accept_connections(&self, live: &Arc<Live>, listener: &TcpListener, scope: Scope) {
+        for _ in 0..4 {
+            let Ok((socket, SocketAddr::V4(address))) = listener.accept() else {
+                break;
+            };
+            let remote = *address.ip();
+            let allowed = if scope == Scope::Local {
+                protocol::local(remote, live.loopback)
+                    && (live.loopback
+                        || matches!(socket.local_addr(), Ok(SocketAddr::V4(local)) if network::same_link(*local.ip(), remote)))
+            } else {
+                route::private_ip(remote, live.loopback)
+            };
+            if !allowed {
+                continue;
+            }
+            let Some(permit) = live.claim() else { break };
+            let (agent, live) = (self.clone(), live.clone());
+            let _ = thread::Builder::new()
+                .name("sync-connect-rpc".into())
+                .spawn(move || {
+                    let _permit = permit;
+                    let _ = agent.incoming(&live, socket, remote, scope);
+                });
+        }
+    }
+
+    fn refresh_private_listener(
+        &self,
+        live: &Live,
+        socket: &mut Option<(SocketAddrV4, TcpListener)>,
+        addresses: Option<&[(Ipv4Addr, u8)]>,
+    ) {
+        let Ok(mut state) = self.state() else { return };
+        if !Self::current(&state, live) {
+            return;
+        }
+        let usable = state.private_listener.filter(|address| {
+            (live.loopback && address.ip().is_loopback())
+                || addresses.is_none_or(|links| links.iter().any(|(ip, _)| ip == address.ip()))
+        });
+        if socket.as_ref().map(|(address, _)| *address) != usable {
+            *socket = None;
+        }
+        let mut issue = None;
+        if socket.is_none() {
+            if let Some(address) = usable {
+                let attempt = TcpListener::bind(address).and_then(|listener| {
+                    listener.set_nonblocking(true)?;
+                    Ok(listener)
+                });
+                match attempt {
+                    Ok(listener) => *socket = Some((address, listener)),
+                    Err(problem) if problem.kind() == io::ErrorKind::AddrInUse => {
+                        issue = Some("A porta privada está em uso. Escolha outra porta nas duas instalações.");
+                    }
+                    Err(_) => {
+                        issue = Some("Não foi possível receber conexões nesse endereço privado.")
+                    }
+                }
+            } else if state.private_listener.is_some() {
+                issue = Some(
+                    "O IPv4 configurado não está ativo neste computador. Confira a rede privada.",
+                );
+            }
+        }
+        let bound = socket.as_ref().map(|(address, _)| *address);
+        if state.private_listener_bound != bound || state.private_listener_issue != issue {
+            state.private_listener_bound = bound;
+            state.private_listener_issue = issue;
+            drop(state);
+            self.changed();
+        }
+    }
+
+    fn network_changed(&self, live: &Live) {
+        let Ok(mut state) = self.state() else { return };
+        if !Self::current(&state, live) {
+            return;
+        }
+        state.nearby.clear();
+        for reach in state.reach.values_mut() {
+            reach.next = Instant::now();
+            reach.seen = None;
+            reach.route = None;
+            reach.confirmed = None;
+        }
+        drop(state);
+        self.changed();
     }
 
     fn discover(&self, live: &Live, socket: &UdpSocket) {
@@ -1822,7 +2398,7 @@ impl Connect {
             .into_iter()
             .filter(|_| live.workers.load(Ordering::Acquire) < 4)
         {
-            if state.inflight.contains(&peer.fingerprint)
+            if state.inflight.contains_key(&peer.fingerprint)
                 || state
                     .pending
                     .values()
@@ -1839,30 +2415,37 @@ impl Connect {
                 .get(&peer.fingerprint)
                 .filter(|value| value.compatible)
                 .map(|value| value.address);
-            let Some(address) = route::paired_address(address, &peer.address, live.loopback) else {
+            let paths = route::candidates(
+                address,
+                &peer.address,
+                peer.private_endpoint.as_deref(),
+                live.loopback,
+            );
+            if paths.is_empty() {
                 changed |= state
                     .receive_errors
                     .insert(
                         peer.fingerprint.clone(),
-                        "O dispositivo está sem endereço válido na rede local.",
+                        "Nenhum endereço local foi encontrado e a rota privada está sem configuração.",
                     )
                     .is_none();
                 state.replay.remove(&peer.fingerprint);
                 continue;
-            };
+            }
             let Some(permit) = live.claim() else {
                 break;
             };
             let key = peer.fingerprint.clone();
             let replay = state.replay.remove(&key);
-            state.inflight.insert(key.clone());
+            let cancelled = Arc::new(AtomicBool::new(false));
+            state.inflight.insert(key.clone(), cancelled.clone());
             changed = true;
             let (agent, active) = (self.clone(), live.clone());
             if thread::Builder::new()
                 .name("sync-connect-presence".into())
                 .spawn(move || {
                     let _permit = permit;
-                    agent.probe(&active, peer, address, replay);
+                    agent.probe(&active, peer, &paths, replay, cancelled);
                 })
                 .is_err()
             {
@@ -1998,6 +2581,177 @@ mod tests {
             assert!(Instant::now() < end, "Connect condition timed out");
             thread::sleep(Duration::from_millis(25));
         }
+    }
+
+    #[test]
+    fn paired_memory_and_files_use_the_private_listener_then_prefer_lan_again() {
+        let home = tempfile::tempdir().unwrap();
+        let traveller = tempfile::tempdir().unwrap();
+        let profile = home.path().join("profile");
+        let folder = profile.join("documents");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = folder.join("relatorio-anywhere.txt");
+        let payload = vec![0xac; 150_000];
+        std::fs::write(&file, &payload).unwrap();
+        let index = crate::memory::connect_test_index(&folder, profile, home.path().join("memory"))
+            .unwrap();
+        let a = isolated_peer_with_index(&home.path().join("connect"), "PC Gamer", Some(index));
+        let b = isolated_peer(traveller.path(), "MacBook");
+        let signature = |connect: &Connect| {
+            connect
+                .state()
+                .unwrap()
+                .running
+                .as_ref()
+                .unwrap()
+                .tls
+                .fingerprint
+                .clone()
+        };
+        let a_key = signature(&a);
+        let b_key = signature(&b);
+        let a_lan = a.status().unwrap().address.unwrap();
+        let b_lan = b.status().unwrap().address.unwrap();
+        b.ask_pair(None, Some(a_lan.clone())).unwrap();
+        let left = wait_for(|| a.status().unwrap().pairings.into_iter().next());
+        let right = wait_for(|| b.status().unwrap().pairings.into_iter().next());
+        let code = a.pairing_code(&left.id).unwrap();
+        assert_eq!(code, b.pairing_code(&right.id).unwrap());
+        a.decide(&left.id, Some(&code)).unwrap();
+        b.decide(&right.id, Some(&code)).unwrap();
+        let private_address = |connect: &Connect| {
+            let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+            let address = socket.local_addr().unwrap().to_string();
+            drop(socket);
+            connect.set_private_listener(Some(address.clone())).unwrap();
+            address
+        };
+        let a_private = private_address(&a);
+        let b_private = private_address(&b);
+        wait_for(|| {
+            (a.status().unwrap().private_listener_ready
+                && b.status().unwrap().private_listener_ready)
+                .then_some(())
+        });
+        a.set_private_endpoint(&b_key, Some(b_private.clone()))
+            .unwrap();
+        b.set_private_endpoint(&a_key, Some(a_private.clone()))
+            .unwrap();
+
+        let lan_to = |agent: &Connect, key: &str, address: &str| {
+            let mut state = agent.state().unwrap();
+            let mut peer = store::find(&state.db, key).unwrap().unwrap();
+            peer.address = address.to_owned();
+            store::seen(&state.db, &peer).unwrap();
+            if let Some(reach) = state.reach.get_mut(key) {
+                reach.next = Instant::now();
+            }
+        };
+        let confirmed = |agent: &Connect, key: &str, kind: Kind| {
+            wait_for(|| {
+                agent
+                    .state()
+                    .unwrap()
+                    .reach
+                    .get(key)
+                    .and_then(|reach| reach.confirmed)
+                    .filter(|(path, _)| path.kind == kind)
+                    .map(|_| ())
+            });
+        };
+        confirmed(&a, &b_key, Kind::Local);
+        confirmed(&b, &a_key, Kind::Local);
+        wait_for(|| {
+            (a.state().unwrap().inflight.is_empty() && b.state().unwrap().inflight.is_empty())
+                .then_some(())
+        });
+        lan_to(&a, &b_key, "");
+        lan_to(&b, &a_key, "");
+        confirmed(&a, &b_key, Kind::Private);
+        confirmed(&b, &a_key, Kind::Private);
+        assert_eq!(
+            store::find(&b.state().unwrap().db, &a_key)
+                .unwrap()
+                .unwrap()
+                .address,
+            ""
+        );
+        assert_eq!(b.status().unwrap().peers[0].name, "PC Gamer");
+
+        let (_, choices) = a.sharing(&b_key).unwrap();
+        let mut grant = Grant::default();
+        grant.categories.insert(shared::Category::Files);
+        grant.folders.insert(choices.folders[0].scope.clone());
+        a.save_sharing(&b_key, &grant).unwrap();
+        b.check_now(&a_key).unwrap();
+        let has_record = || {
+            let query = Search {
+                term: "relatorio-anywhere.txt".into(),
+                fingerprint: Some(a_key.clone()),
+                category: None,
+                offset: 0,
+            };
+            let result = serde_json::to_value(b.search(query).unwrap()).unwrap();
+            !result["hits"].as_array().unwrap().is_empty()
+        };
+        wait_for(|| has_record().then_some(()));
+
+        let source = tempfile::tempdir().unwrap();
+        let unpaired = isolated_peer(source.path(), "Sem pareamento");
+        let identity = unpaired.state().unwrap().running.clone().unwrap();
+        let mut connection = identity
+            .tls
+            .dial(a_private.parse().unwrap(), Some(&a_key))
+            .unwrap();
+        let id = Uuid::new_v4().to_string();
+        connection
+            .send(&Frame::new(
+                id.clone(),
+                Request {
+                    from: identity.hello.clone(),
+                    operation: Operation::Presence,
+                },
+            ))
+            .unwrap();
+        let reply: Frame<Reply> = connection.receive(None).unwrap();
+        assert!(reply.matches(&id) && matches!(reply.body, Reply::Rejected));
+        b.ask_pair(None, Some(a_private)).unwrap();
+        wait_for(|| (!b.status().unwrap().pairing_connecting).then_some(()));
+        assert!(a.status().unwrap().pairings.is_empty());
+
+        assert_eq!(a.send_files(&b_key, vec![file]).unwrap(), 1);
+        let job = wait_for(|| b.status().unwrap().transfers.into_iter().next());
+        let inbox = traveller.path().join("inbox");
+        std::fs::create_dir(&inbox).unwrap();
+        b.transfer_decide(&job.id, Some(inbox.clone())).unwrap();
+        wait_for(|| {
+            b.status()
+                .unwrap()
+                .transfer_history
+                .into_iter()
+                .find(|item| item.state == "complete")
+        });
+        assert_eq!(
+            std::fs::read(inbox.join("relatorio-anywhere.txt")).unwrap(),
+            payload
+        );
+
+        lan_to(&b, &a_key, &a_lan);
+        lan_to(&a, &b_key, &b_lan);
+        confirmed(&b, &a_key, Kind::Local);
+        confirmed(&a, &b_key, Kind::Local);
+        assert_eq!(b.status().unwrap().peers.len(), 1);
+        assert!(has_record());
+
+        a.stop(false).unwrap();
+        b.check_now(&a_key).unwrap();
+        wait_for(|| (b.status().unwrap().peers[0].state == "offline").then_some(()));
+        assert!(has_record());
+        b.revoke(&a_key).unwrap();
+        assert!(!has_record());
+        assert!(b.status().unwrap().peers.is_empty());
+        unpaired.stop(true).unwrap();
+        b.stop(true).unwrap();
     }
 
     #[test]
@@ -2498,6 +3252,7 @@ mod tests {
             name: remote.hello.name.clone(),
             address: remote.address.to_string(),
             last_seen: None,
+            private_endpoint: None,
         };
         let mut grant = Grant::default();
         grant.categories.insert(shared::Category::Applications);
@@ -2515,10 +3270,22 @@ mod tests {
                     trust_revoked: false,
                     syncing_until: None,
                     pairing_until: Some(Instant::now() + PAIR_SETTLING),
+                    route: None,
+                    confirmed: None,
                 },
             );
         }
-        a.probe(&local, peer.clone(), remote.address, false);
+        let paths = [Candidate {
+            address: remote.address,
+            kind: Kind::Local,
+        }];
+        a.probe(
+            &local,
+            peer.clone(),
+            &paths,
+            false,
+            Arc::new(AtomicBool::new(false)),
+        );
         {
             let mut state = a.state().unwrap();
             assert_eq!(
@@ -2530,7 +3297,13 @@ mod tests {
             reach.pairing_until = Some(Instant::now() - Duration::from_millis(1));
             reach.next = Instant::now() + PAIR_SETTLING;
         }
-        a.probe(&local, peer.clone(), remote.address, false);
+        a.probe(
+            &local,
+            peer.clone(),
+            &paths,
+            false,
+            Arc::new(AtomicBool::new(false)),
+        );
         let state = a.state().unwrap();
         assert!(state.reach[&peer.fingerprint].trust_revoked);
         assert_eq!(

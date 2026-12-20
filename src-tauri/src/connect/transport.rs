@@ -25,10 +25,12 @@ use rustls::{
         ClientHello, ResolvesServerCert,
     },
     sign::CertifiedKey,
-    ClientConfig, ClientConnection, Connection, DigitallySignedStruct, DistinguishedName, Error,
-    ServerConfig, ServerConnection, SignatureScheme,
+    CertificateError, ClientConfig, ClientConnection, Connection, DigitallySignedStruct,
+    DistinguishedName, Error, ServerConfig, ServerConnection, SignatureScheme,
 };
 use serde::{de::DeserializeOwned, Serialize};
+
+use super::route::Scope;
 
 const ALPN: &[u8] = b"sync-connect/1";
 const MAX_FRAME: usize = 192 * 1024;
@@ -76,7 +78,7 @@ impl ResolvesClientCert for Identity {
 }
 
 #[derive(Debug)]
-struct Proof(WebPkiSupportedAlgorithms);
+struct Proof(WebPkiSupportedAlgorithms, Option<String>);
 impl Proof {
     fn key(cert: &CertificateDer<'_>, intermediates: &[CertificateDer<'_>]) -> Result<(), Error> {
         let key = cert.as_ref();
@@ -119,7 +121,17 @@ impl ServerCertVerifier for Proof {
         _: &[u8],
         _: UnixTime,
     ) -> Result<ServerCertVerified, Error> {
-        Self::key(cert, intermediates).map(|_| ServerCertVerified::assertion())
+        Self::key(cert, intermediates)?;
+        if self
+            .1
+            .as_ref()
+            .is_some_and(|expected| *expected != fingerprint(cert.as_ref()))
+        {
+            return Err(Error::InvalidCertificate(
+                CertificateError::ApplicationVerificationFailure,
+            ));
+        }
+        Ok(ServerCertVerified::assertion())
     }
     fn verify_tls12_signature(
         &self,
@@ -199,7 +211,7 @@ impl Tls {
             vec![CertificateDer::from(spki.as_ref().to_vec())],
             key,
         ))));
-        let proof = Arc::new(Proof(provider.signature_verification_algorithms));
+        let proof = Arc::new(Proof(provider.signature_verification_algorithms, None));
         let mut client = ClientConfig::builder_with_provider(provider.clone())
             .with_protocol_versions(&[&rustls::version::TLS13])
             .map_err(|_| invalid())?
@@ -225,15 +237,31 @@ impl Tls {
     pub(super) fn dial(&self, address: SocketAddr, expected: Option<&str>) -> io::Result<Channel> {
         let stream = TcpStream::connect_timeout(&address, Duration::from_secs(2))?;
         let name = ServerName::try_from("sync-connect.local").map_err(|_| invalid())?;
-        let conn = ClientConnection::new(self.client.clone(), name).map_err(|_| invalid())?;
-        let channel = Channel::open(Connection::Client(conn), stream)?;
-        if expected.is_some_and(|expected| expected != channel.fingerprint) {
-            return Err(io::Error::new(
-                io::ErrorKind::PermissionDenied,
-                "peer identity changed",
-            ));
-        }
-        Ok(channel)
+        let config = if let Some(expected) = expected {
+            let mut pinned = (*self.client).clone();
+            pinned.dangerous().set_certificate_verifier(Arc::new(Proof(
+                default_provider().signature_verification_algorithms,
+                Some(expected.to_owned()),
+            )));
+            Arc::new(pinned)
+        } else {
+            self.client.clone()
+        };
+        let conn = ClientConnection::new(config, name).map_err(|_| invalid())?;
+        Channel::open(Connection::Client(conn), stream).map_err(|error| {
+            if matches!(
+                error
+                    .get_ref()
+                    .and_then(|cause| cause.downcast_ref::<Error>()),
+                Some(Error::InvalidCertificate(
+                    CertificateError::ApplicationVerificationFailure
+                ))
+            ) {
+                io::Error::new(io::ErrorKind::PermissionDenied, "peer identity changed")
+            } else {
+                error
+            }
+        })
     }
 
     pub(super) fn accept(&self, stream: TcpStream) -> io::Result<Channel> {
@@ -304,6 +332,7 @@ pub(super) struct Channel {
     conn: Connection,
     socket: Socket,
     pub(super) fingerprint: String,
+    pub(super) scope: Scope,
 }
 impl Channel {
     fn open(mut conn: Connection, tcp: TcpStream) -> io::Result<Self> {
@@ -326,6 +355,7 @@ impl Channel {
             .ok_or_else(invalid)?;
         Ok(Self {
             fingerprint: fingerprint(peer.as_ref()),
+            scope: Scope::Local,
             conn,
             socket,
         })

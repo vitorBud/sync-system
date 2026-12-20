@@ -23,7 +23,8 @@ export function ConnectProvider({ children }: { children: ReactNode }) {
       }).catch(cause => {
         if (active && id === latest) {
           setStatus(current => current && { ...current,
-            peers: current.peers.map(peer => ({ ...peer, state: 'offline', syncing: false })),
+            privateListenerReady: false,
+            peers: current.peers.map(peer => ({ ...peer, state: 'offline', route: null, operationsReady: false, syncing: false })),
           });
           setError(connectError(cause));
         }

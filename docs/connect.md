@@ -1,4 +1,4 @@
-# SYNC Connect V1
+# SYNC Connect
 
 ## Parear na rede local
 
@@ -31,28 +31,19 @@ Na raiz do repositório, use `npm run desktop` para testar o app local, `npm tes
 
 Para validar no PC Gamer e no MacBook, ative e pareie enquanto ambos estão na mesma rede IPv4. Autorize uma pasta de teste no PC Gamer, busque um documento no MacBook, confira a origem e solicite o arquivo. Aprove na origem e escolha o destino no receptor. Compare os SHA-256 com `Get-FileHash -Algorithm SHA256` no Windows e `shasum -a 256` no macOS. Consulte um projeto autorizado e o contexto dele. Depois desconecte a máquina de origem, confira a pesquisa offline, reconecte e teste revogar primeiro a pasta e depois o pareamento. Repita com o Avell. Se a descoberta falhar, teste também o endereço manual e confira se a rede permite comunicação entre os computadores.
 
-Próxima ação: executar esse roteiro físico, incluindo a proteção da chave no Keychain e os seletores de arquivos e de destino nos dois sistemas. A V1 depende de IPv4 e da rota local disponível. Redes que isolam clientes podem impedir a conexão.
+Próxima ação: executar esse roteiro físico, incluindo a proteção da chave no Keychain e os seletores de arquivos e de destino nos dois sistemas. O pareamento usa IPv4 local. Redes que isolam clientes podem impedir a conexão. Para comunicação após o pareamento em outra rede, consulte o [SYNC Anywhere](anywhere.md).
 
 ## Conectividade fora da rede
 
-| Método | Disponibilidade nesta entrega |
-| --- | --- |
-| RustDesk | A solicitação usa o ID cadastrado e pode ser aberta mesmo quando o SYNC Connect está sem comunicação. O cliente RustDesk resolve a rota direta ou via relay e informa a autenticação, a aprovação e o resultado da sessão. O destino precisa estar ligado e pronto para receber a conexão. |
-| SYNC Connect | Descoberta, presença autenticada, pesquisa e arquivos dependem de uma rota IPv4 aceita pela política local. A consulta de presença atualiza endereço e última comunicação, sem alterar o nome do cadastro. |
-| Wake-on-LAN | O SYNC envia o pacote localmente. Com um endereço privado específico, confere se o endereço se encontra no prefixo de uma interface ativa e vincula a saída a essa interface. `255.255.255.255` é broadcast limitado à rede atual. Um prefixo igual em duas redes não comprova que a máquina está em casa. |
+- **SYNC Connect.** O Anywhere usa a LAN primeiro e permite autorizar uma rota IPv4 privada para um dispositivo já pareado. Memory e transferências preservam as permissões existentes. A autenticação confirma a identidade mesmo quando o endereço muda. [Configurar Anywhere e testar no hotspot](anywhere.md)
+- **RustDesk.** O SYNC encaminha a solicitação pelo ID cadastrado, inclusive sem comunicação no Connect. O cliente RustDesk resolve alcance, autenticação e resultado da sessão. O destino precisa estar ligado e preparado para aceitar a conexão. [RustDesk Client](https://rustdesk.com/docs/en/client/)
+- **Wake-on-LAN.** O envio local usa uma interface ativa da sub-rede do destino. O SYNC Bridge permite pedir esse envio de outro computador pareado, com autorização explícita para o alvo. O pacote confirma o envio no Bridge, e a presença do Connect confirma separadamente que houve resposta do destino. Para reaproveitar um recurso de roteador ou da Alexa, identifique primeiro o mecanismo de envio. [Configurar Bridge](anywhere.md#configurar-o-bridge)
 
-O aviso **Sem rota local** indica que o SYNC verificou as interfaces e encontrou nenhuma rota de enlace para o endereço configurado. O diagnóstico distingue esse caso de uma verificação indisponível. O envio bem-sucedido informa a entrega do pacote ao sistema operacional. Na Home, um destino vinculado pode exibir a comunicação posterior confirmada pelo Connect. [RustDesk Client](https://rustdesk.com/docs/en/client/) · [Endereços das interfaces no Windows](https://learn.microsoft.com/en-us/windows/win32/api/iphlpapi/nf-iphlpapi-getadaptersaddresses)
+O aviso **Sem rota local** compara o broadcast configurado com as interfaces ativas. Um prefixo igual em duas redes, sozinho, não confirma que o equipamento está em casa. O Bridge restringe o envio ao broadcast específico de uma interface elegível.
 
-### Estratégia para despertar remotamente
+### Roteiro de referência da v0.1.13
 
-1. **SYNC Bridge futuro.** Use um aparelho de confiança que fique ligado na rede doméstica, com o PC alvo conectado por Ethernet. O Bridge guardará o MAC, a interface ou VLAN e o broadcast em um alvo local nomeado. Antes de sair de casa, será necessário parear o computador solicitante e autorizar expressamente esse alvo para ele. O Bridge deverá validar a identidade em TLS mútuo, deduplicar solicitações recentes por operação, limitar a taxa por remetente e verificar a autorização vigente antes de cada envio. Revogar o alvo ou o pareamento deverá invalidar pedidos ainda pendentes. A resposta deve distinguir rejeição, pacote enviado e comunicação posterior.
-2. **Infraestrutura existente.** Se o roteador tiver um recurso oficial de Wake-on-LAN na interface privada de administração, configure o destino por MAC e teste enquanto estiver em casa. Para usá-lo fora, acesse o painel privado por uma VPN autorizada ou use a VPN para acessar um aparelho doméstico que execute o envio localmente. Confirme antes da viagem que a origem VPN consegue alcançar esse equipamento ativo e que ele consegue emitir o broadcast na VLAN do destino. Uma VPN de camada 3, por si só, não entrega um broadcast na rede doméstica. Nesta versão, esses mecanismos são usados fora do SYNC. [WoL em redes roteadas](https://extreme-networks.my.site.com/ExtrArticleDetail?an=000091023)
-3. **Integrações oficiais.** Um roteador ou serviço do fabricante pode ser integrado futuramente após verificar API oficial, autenticação de menor privilégio e revogação. A integração do RustDesk atual só encaminha conexões e não fornece um canal de despertar. Nenhuma credencial desses serviços precisa ser armazenada no SYNC nesta etapa.
-4. **Relay próprio futuro.** O relay poderá encaminhar conexões autenticadas quando NAT ou firewall impedirem uma rota direta. A identidade e o consentimento ficam nas pontas. O relay não recebe a chave privada das pontas nem autoridade para ligar, transferir dados ou controlar dispositivos.
-
-`connect/route.rs` seleciona o endereço candidato, `connect/transport.rs` negocia TLS e `connect/service.rs` aplica a política do Connect. O Wake-on-LAN usa o transporte UDP local separado em `integrations/power.rs`, com adaptadores em `integrations/network.rs`. A fronteira permite acrescentar rotas autorizadas sem mudar as permissões do Memory. O protocolo atual rejeita operações de despertar remoto e execução de comandos. O Bridge e o relay permanecem planejados.
-
-### Validação física com PC Gamer, Avell e MacBook M1
+Use este roteiro para comparar o comportamento da versão publicada anterior com os testes do Anywhere.
 
 1. Na rede doméstica, confirme que os três cadastros mostram os nomes escolhidos. Em **Dispositivos**, vincule os pareamentos aos cadastros correspondentes e vincule o alvo do Wake-on-LAN ao PC Gamer. Faça uma consulta compartilhada do Memory como referência.
 2. Com o Avell suspenso, selecione-o na Home e solicite acesso. Confira a mensagem e eventuais erros na janela do RustDesk. Repita com o PC Gamer desligado. Feche e reabra o SYNC e confira os mesmos nomes e vínculos.

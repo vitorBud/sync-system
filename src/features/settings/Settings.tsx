@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMotionSettings } from '../../design-system/motion/MotionProvider';
 import { motionModes } from '../../design-system/motion/preferences';
 import { native } from '../../platform/window';
+import { useConnect } from '../connect/useConnect';
 
 function runtimeLabel() {
   const agent = navigator.userAgent;
@@ -11,7 +12,8 @@ function runtimeLabel() {
   return native ? 'Desktop · motor não identificado' : 'Navegador';
 }
 
-export function Settings() {
+export function Settings({ onOpenDevices }: { onOpenDevices: () => void }) {
+  const { status } = useConnect();
   const { preference, mode, systemReduced, window, setPreference, orb } = useMotionSettings();
   const [report, setReport] = useState('');
   const options = preference === 'off' ? [...motionModes, { value: 'off', label: 'Desativado (preferência anterior)' } as const] : motionModes;
@@ -63,5 +65,11 @@ export function Settings() {
       <pre aria-label="Diagnóstico local">{report}</pre>
       <button className="ui-button" type="button" onClick={refreshDiagnostics}>Atualizar diagnóstico</button>
     </details>
+    {native && <div className="module-panel glass-surface preference-line">
+      <div><h2>SYNC Anywhere</h2>
+        <p>{status?.privateListenerReady ? 'Recebimento pela rede privada ativo.' : status?.privateListener
+          ? 'Aguardando disponibilidade do endereço privado.' : 'Configure o recebimento pela rede privada em Dispositivos.'}</p></div>
+      <button className="ui-button" type="button" onClick={onOpenDevices}>Abrir Dispositivos</button>
+    </div>}
   </section>;
 }

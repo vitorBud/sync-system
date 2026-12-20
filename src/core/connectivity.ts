@@ -35,11 +35,15 @@ export function projectDevices(computers: readonly RemoteComputer[], peers: read
 
 export function availability(peer: Peer | undefined, attempt?: ConnectionAttempt) {
   if (attempt?.state === 'starting') return { state: 'trying', label: 'Abrindo RustDesk…' } as const;
-  if (peer?.state === 'online') return { state: 'available', label: 'Connect respondeu' } as const;
+  if (peer?.state === 'online') return { state: 'available', label: routeLabel(peer.route) ?? 'Connect respondeu' } as const;
   if (peer?.state === 'connecting' || peer?.state === 'reconnecting') return { state: 'trying', label: 'Consultando Connect…' } as const;
   if (peer?.state === 'identityChanged' || peer?.state === 'trustRevoked') return { state: 'unavailable', label: 'Verifique o pareamento' } as const;
   if (peer?.lastSeenAtUtcMs != null) return { state: 'unknown', label: 'Sem comunicação recente' } as const;
   return { state: 'unknown', label: 'Disponibilidade desconhecida' } as const;
+}
+
+export function routeLabel(route: Peer['route']) {
+  return route === 'local' ? 'Conexão local' : route === 'private' ? 'Conexão remota' : undefined;
 }
 
 export function rustdeskStatus(device: RemoteDevice, remote: RemoteState | undefined) {

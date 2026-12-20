@@ -11,6 +11,7 @@ pub(super) struct Peer {
     pub(super) name: String,
     pub(super) address: String,
     pub(super) last_seen: Option<i64>,
+    pub(super) private_endpoint: Option<String>,
 }
 
 pub(super) fn open(directory: &Path) -> io::Result<Connection> {
@@ -79,13 +80,19 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
             .map_err(io::Error::other)?;
         tx.pragma_update(None, "application_id", APP_ID)
             .map_err(io::Error::other)?;
-    } else if app != APP_ID || !(1..=2).contains(&version) {
+    } else if app != APP_ID || !(1..=3).contains(&version) {
         return Err(io::Error::other("unsupported Connect database"));
     }
     if version < 2 {
         tx.execute_batch(include_str!("schema_v2.sql"))
             .map_err(io::Error::other)?;
         tx.pragma_update(None, "user_version", 2)
+            .map_err(io::Error::other)?;
+    }
+    if version < 3 {
+        tx.execute_batch(include_str!("schema_v3.sql"))
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "user_version", 3)
             .map_err(io::Error::other)?;
     }
     tx.commit().map_err(io::Error::other)?;
@@ -117,17 +124,52 @@ fn peer(row: &rusqlite::Row<'_>) -> rusqlite::Result<Peer> {
         name: row.get(2)?,
         address: row.get(3)?,
         last_seen: row.get(4)?,
+        private_endpoint: row.get(5)?,
     })
 }
 
 pub(super) fn peers(db: &Connection) -> rusqlite::Result<Vec<Peer>> {
-    let mut stmt = db.prepare_cached("SELECT fingerprint,installation,name,address,last_seen FROM connect_peers ORDER BY name,fingerprint LIMIT 32")?;
+    let mut stmt = db.prepare_cached("SELECT fingerprint,installation,name,address,last_seen,private_endpoint FROM connect_peers ORDER BY name,fingerprint LIMIT 32")?;
     let rows = stmt.query_map([], peer)?;
     rows.collect()
 }
 
 pub(super) fn find(db: &Connection, fingerprint: &str) -> rusqlite::Result<Option<Peer>> {
-    db.query_row("SELECT fingerprint,installation,name,address,last_seen FROM connect_peers WHERE fingerprint=?1", [fingerprint], peer).optional()
+    db.query_row("SELECT fingerprint,installation,name,address,last_seen,private_endpoint FROM connect_peers WHERE fingerprint=?1", [fingerprint], peer).optional()
+}
+
+pub(super) fn private_listener(db: &Connection) -> rusqlite::Result<Option<String>> {
+    db.query_row(
+        "SELECT private_listener FROM connect_settings WHERE singleton=1",
+        [],
+        |row| row.get(0),
+    )
+}
+
+pub(super) fn set_private_listener(
+    db: &Connection,
+    endpoint: Option<&str>,
+) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE connect_settings SET private_listener=?1 WHERE singleton=1",
+        [endpoint],
+    )?;
+    Ok(())
+}
+
+pub(super) fn set_private_endpoint(
+    db: &Connection,
+    fingerprint: &str,
+    endpoint: Option<&str>,
+) -> rusqlite::Result<()> {
+    if db.execute(
+        "UPDATE connect_peers SET private_endpoint=?2 WHERE fingerprint=?1",
+        params![fingerprint, endpoint],
+    )? != 1
+    {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    Ok(())
 }
 
 pub(super) fn remember(db: &mut Connection, value: &Peer) -> rusqlite::Result<()> {
@@ -218,7 +260,12 @@ mod tests {
         let version: i32 = migrated
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 2);
+        assert_eq!(version, 3);
+        assert_eq!(private_listener(&migrated).unwrap(), None);
+        assert_eq!(
+            find(&migrated, &key).unwrap().unwrap().private_endpoint,
+            None
+        );
         assert!(find(&migrated, &key).unwrap().is_some());
         let cursor = super::super::shared::read_cursor(&migrated, &key).unwrap();
         assert_eq!((cursor.epoch, cursor.sequence), (2, 51));
