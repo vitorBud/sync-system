@@ -2621,7 +2621,10 @@ mod tests {
     fn paired_memory_and_files_use_the_private_listener_then_prefer_lan_again() {
         let home = tempfile::tempdir().unwrap();
         let traveller = tempfile::tempdir().unwrap();
-        let profile = home.path().join("profile");
+        // The macOS temporary folder is behind a link, which transfers refuse on purpose.
+        let home_root = home.path().canonicalize().unwrap();
+        let traveller_root = traveller.path().canonicalize().unwrap();
+        let profile = home_root.join("profile");
         let folder = profile.join("documents");
         std::fs::create_dir_all(&folder).unwrap();
         let file = folder.join("relatorio-anywhere.txt");
@@ -2755,7 +2758,7 @@ mod tests {
 
         assert_eq!(a.send_files(&b_key, vec![file]).unwrap(), 1);
         let job = wait_for(|| b.status().unwrap().transfers.into_iter().next());
-        let inbox = traveller.path().join("inbox");
+        let inbox = traveller_root.join("inbox");
         std::fs::create_dir(&inbox).unwrap();
         b.transfer_decide(&job.id, Some(inbox.clone())).unwrap();
         wait_for(|| {
