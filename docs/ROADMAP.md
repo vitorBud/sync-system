@@ -6,8 +6,8 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 
 ## Situação atual
 
-- **Versão publicada:** 0.1.13.
-- **Em desenvolvimento:** 0.2.0, com Anywhere e Bridge implementados em uma branch local.
+- **Versão preparada para publicação:** 0.2.0, em 20/12/2026.
+- **Ainda pendente:** checkpoints 2 a 5 e a validação física de Anywhere e Bridge, que seguem em correções após a 0.2.0.
 - **Base automatizada:** 41 testes no frontend e 76 no Rust, todos aprovados no Windows em 20/12/2026.
 - **Falta principal:** validação em computadores e redes reais.
 

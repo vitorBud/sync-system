@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 · SYNC Anywhere · em desenvolvimento
+## 0.2.0 · SYNC Anywhere · 20/12/2026
 
 - Rotas privadas configuráveis por pareamento, com preferência pela LAN e presença autenticada.
 - Pesquisa compartilhada, metadados atualizados e transferências usando a rota autenticada disponível. Cópias conhecidas continuam consultáveis offline.
@@ -11,4 +11,4 @@
 - Diagnóstico de rota nas telas existentes e migração do Connect que preserva dispositivos, permissões e checkpoints.
 - Contratos de dispositivos, Memory, despertar e transferências preparados para a futura integração do SYNC Assistant.
 
-Os testes físicos em redes diferentes e no Apple Silicon são etapas da [verificação para publicar](docs/anywhere.md#checklist-da-v020).
+O Anywhere e o Bridge ainda precisam de validação em redes diferentes e em equipamentos reais. O banco do Connect passa para um formato que a 0.1.13 não abre. Os testes pendentes estão na [verificação para publicar](docs/anywhere.md#checklist-da-v020).
