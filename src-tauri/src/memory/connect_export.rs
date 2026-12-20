@@ -1,7 +1,7 @@
 use rusqlite::{named_params, params, OptionalExtension};
 use std::{fs::File, path::Path, time::UNIX_EPOCH};
 
-use crate::connect::shared::{Category, Choice, Choices, Grant, Item, Scope, FILE_LIMIT};
+use crate::connect::shared::{Category, Choice, Choices, Gap, Grant, Item, Scope, FILE_LIMIT};
 
 use super::{
     db, insights,
@@ -89,6 +89,16 @@ impl MemoryService {
             let projects = projects.query_map([], read_choice)?.collect::<rusqlite::Result<_>>()?;
             Ok(Choices { folders, projects })
         })
+    }
+
+    pub(crate) fn sharing_gap(&self, grant: &Grant) -> MemoryResult<Option<Gap>> {
+        if grant.categories.is_empty() {
+            return Ok(None);
+        }
+        if !self.with_connection(|db| Ok(repository::preferences(db)?.enabled))? {
+            return Ok(Some(Gap::MemoryOff));
+        }
+        Ok(self.sharing_choices()?.gap(grant))
     }
 
     pub(crate) fn export_revision(&self) -> MemoryResult<u64> {

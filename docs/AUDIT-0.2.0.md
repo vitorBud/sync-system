@@ -326,6 +326,20 @@ Nenhum defeito confirmado em código.
 - Relay próprio ou auto-hospedável, Linux e SteamOS.
 - Licença open source: o repositório não tem arquivo `LICENSE`.
 
+## Acompanhamento
+
+Checkpoint 1, em 20/12/2026, na branch `feat/anywhere-0.2.0`. As referências de linha acima são da auditoria e podem ter mudado.
+
+| Problema | Situação | Evidência |
+| --- | --- | --- |
+| D1 | Corrigido | Teste com falha de banco na origem. O mesmo teste reprova quando o defeito é recolocado. |
+| D2 | Corrigido na interface e no diagnóstico | Testes da regra e navegação no Edge com dados simulados |
+| D6 | Corrigido em parte | Acrescentar fontes preserva a cópia. Reduções a descartam de propósito. "Sincronizar novamente" a preserva quando a origem não precisa compactar o registro de mudanças. |
+| 6.4, caso real | Hipótese das duas pastas descartada neste caso | Leitura dos bancos do PC em 20/12/2026, versão 0.1.13: `teste.txt` indexado e exportado, e o MacBook confirmou o recebimento até a última mudança. Resta investigar a pesquisa e a exibição no Mac. |
+| 6.4 | Criar, renomear e remover testados pelo Connect em loopback no Windows | Validação entre Windows e macOS reais pendente |
+
+Na suíte do Connect, 20 testes passaram. Os totais após as mudanças são 41 testes no frontend e 76 no Rust.
+
 ## Segurança
 
 Pontos fortes confirmados no código: autenticação mútua, operações fechadas sem execução genérica, limites de tamanho, prazos e frequência, escopo por dispositivo, recusa de links e de caminhos redirecionados, e credenciais fora da interface.

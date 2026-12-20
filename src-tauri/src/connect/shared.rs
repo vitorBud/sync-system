@@ -68,6 +68,21 @@ impl Grant {
                     )
                 }))
     }
+    fn includes(&self, other: &Self) -> bool {
+        self.categories.is_superset(&other.categories)
+            && self.folders.is_superset(&other.folders)
+            && self.projects.is_superset(&other.projects)
+    }
+}
+
+// A saved grant that cannot deliver what it promises. The interface names the missing step.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Gap {
+    MemoryOff,
+    SourceChanged,
+    NoFolder,
+    NoProject,
 }
 
 #[derive(Serialize)]
@@ -83,6 +98,21 @@ pub(crate) struct Choices {
     pub(crate) projects: Vec<Choice>,
 }
 impl Choices {
+    pub(crate) fn gap(&self, grant: &Grant) -> Option<Gap> {
+        if !self.allows(grant) {
+            Some(Gap::SourceChanged)
+        } else if grant.categories.contains(&Category::Files) && grant.folders.is_empty() {
+            Some(Gap::NoFolder)
+        } else if grant.projects.is_empty()
+            && [Category::Projects, Category::Git, Category::Continuity]
+                .iter()
+                .any(|category| grant.categories.contains(category))
+        {
+            Some(Gap::NoProject)
+        } else {
+            None
+        }
+    }
     pub(crate) fn allows(&self, grant: &Grant) -> bool {
         grant.valid()
             && grant.folders.iter().all(|scope| {
@@ -210,6 +240,15 @@ pub(super) fn save_grant(db: &mut Connection, peer: &str, grant: &Grant) -> rusq
     let (previous, epoch) = read_grant(&tx, peer)?;
     if previous == *grant {
         return Ok(());
+    }
+    // Adding sources revokes nothing, so the next page only carries the new records.
+    // Any removal rotates the epoch, which discards the copy held by the peer.
+    if !previous.categories.is_empty() && grant.includes(&previous) {
+        tx.execute(
+            "UPDATE connect_policy SET policy=?2 WHERE peer=?1",
+            params![peer, pack(grant)?],
+        )?;
+        return tx.commit();
     }
     tx.execute(
         "INSERT INTO connect_policy(peer,policy,epoch,sequence) VALUES (?1,?2,?3,0)
@@ -420,7 +459,11 @@ pub(super) fn apply(
     }
     let replace = rotated || current != requested;
     if replace {
-        tx.execute("DELETE FROM connect_inbox WHERE peer=?1", [peer])?;
+        // A new epoch may follow a revocation. Repeating the same epoch keeps the
+        // known copy searchable until the replacement is complete.
+        if page.cursor.epoch != current.epoch {
+            tx.execute("DELETE FROM connect_inbox WHERE peer=?1", [peer])?;
+        }
         tx.execute("DELETE FROM connect_inbox_stage WHERE peer=?1", [peer])?;
     }
     let rebuilding = replace
@@ -475,6 +518,7 @@ pub(super) fn apply(
         return Err(invalid());
     }
     if rebuilding && !page.more {
+        tx.execute("DELETE FROM connect_inbox WHERE peer=?1", [peer])?;
         tx.execute("INSERT INTO connect_inbox(peer,item_key,category,search_text,observed,payload)
             SELECT peer,item_key,category,search_text,observed,payload FROM connect_inbox_stage WHERE peer=?1", [peer])?;
         tx.execute("DELETE FROM connect_inbox_stage WHERE peer=?1", [peer])?;
@@ -493,6 +537,7 @@ pub(super) struct SyncCounts {
     pub(super) last_success_at_utc_ms: Option<i64>,
     sent_records: u32,
     received_records: u32,
+    received_files: u32,
     shared_files: u32,
     file_limit: usize,
 }
@@ -503,6 +548,7 @@ pub(super) fn sync_counts(db: &Connection, peer: &str) -> rusqlite::Result<SyncC
                 COALESCE((SELECT a.records FROM connect_acknowledged a JOIN connect_policy p
                           ON p.peer=a.peer AND p.epoch=a.epoch WHERE a.peer=?1),0),
                 (SELECT count(*) FROM connect_inbox WHERE peer=?1),
+                (SELECT count(*) FROM connect_inbox WHERE peer=?1 AND category='files'),
                 (SELECT count(*) FROM connect_export WHERE peer=?1 AND item_key GLOB 'files:*')",
     )?
     .query_row([peer], |row| {
@@ -510,7 +556,8 @@ pub(super) fn sync_counts(db: &Connection, peer: &str) -> rusqlite::Result<SyncC
             last_success_at_utc_ms: row.get(0)?,
             sent_records: row.get(1)?,
             received_records: row.get(2)?,
-            shared_files: row.get(3)?,
+            received_files: row.get(3)?,
+            shared_files: row.get(4)?,
             file_limit: FILE_LIMIT,
         })
     })
@@ -625,6 +672,116 @@ mod tests {
         )
         .unwrap();
         db
+    }
+
+    fn scope() -> Scope {
+        Scope {
+            id: Uuid::new_v4().to_string(),
+            authorized_at_utc_ms: 1,
+        }
+    }
+
+    fn files(range: std::ops::Range<i64>) -> Vec<Item> {
+        range
+            .map(|number| Item {
+                id: Uuid::new_v4().to_string(),
+                category: Category::Files,
+                title: format!("arquivo-{number}.txt"),
+                detail: None,
+                observed_at_utc_ms: number,
+                revision: 1,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_grant_that_delivers_nothing_names_the_missing_step() {
+        let (folder, project) = (scope(), scope());
+        let choices = Choices {
+            folders: vec![Choice {
+                scope: folder.clone(),
+                label: "Documentos".into(),
+            }],
+            projects: vec![Choice {
+                scope: project.clone(),
+                label: "Sync".into(),
+            }],
+        };
+        let mut grant = Grant {
+            categories: BTreeSet::from([Category::Files]),
+            ..Grant::default()
+        };
+        assert_eq!(choices.gap(&Grant::default()), None);
+        assert_eq!(choices.gap(&grant), Some(Gap::NoFolder));
+        grant.folders.insert(folder.clone());
+        assert_eq!(choices.gap(&grant), None);
+        grant.categories.insert(Category::Git);
+        assert_eq!(choices.gap(&grant), Some(Gap::NoProject));
+        grant.projects.insert(project);
+        assert_eq!(choices.gap(&grant), None);
+        // Authorizing the same folder again creates another scope.
+        grant.folders = BTreeSet::from([Scope {
+            authorized_at_utc_ms: 2,
+            ..folder
+        }]);
+        assert_eq!(choices.gap(&grant), Some(Gap::SourceChanged));
+    }
+
+    #[test]
+    fn known_copy_survives_additions_and_replays_but_not_a_revocation() {
+        let server = tempfile::tempdir().unwrap();
+        let receiver = tempfile::tempdir().unwrap();
+        let key = "c".repeat(64);
+        let mut outgoing = database(server.path(), &key);
+        let mut inbox = database(receiver.path(), &key);
+        let received = |db: &Connection| sync_counts(db, &key).unwrap().received_files;
+        let (first, second) = (scope(), scope());
+        let mut grant = Grant {
+            categories: BTreeSet::from([Category::Files]),
+            folders: BTreeSet::from([first.clone()]),
+            ..Grant::default()
+        };
+        save_grant(&mut outgoing, &key, &grant).unwrap();
+        let mut items = files(0..60);
+        let mut offered = Some(items.clone());
+        let pull = |outgoing: &mut Connection,
+                    inbox: &mut Connection,
+                    offered: Option<Vec<Item>>,
+                    replay: bool| {
+            let current = read_cursor(inbox, &key).unwrap();
+            let requested = if replay { Cursor::default() } else { current };
+            let page = journal(outgoing, &key, offered, requested).unwrap();
+            let more = page.more;
+            apply(inbox, &key, current, requested, page, 1).unwrap();
+            more
+        };
+        while pull(&mut outgoing, &mut inbox, offered.take(), false) {}
+        assert_eq!(received(&inbox), 60);
+
+        // Receiving everything again keeps the copy searchable halfway through.
+        assert!(pull(&mut outgoing, &mut inbox, None, true));
+        assert_eq!(received(&inbox), 60);
+        while pull(&mut outgoing, &mut inbox, None, false) {}
+        assert_eq!(received(&inbox), 60);
+
+        let epoch = read_grant(&outgoing, &key).unwrap().1;
+        grant.folders.insert(second);
+        save_grant(&mut outgoing, &key, &grant).unwrap();
+        assert_eq!(read_grant(&outgoing, &key).unwrap(), (grant.clone(), epoch));
+        items.extend(files(60..130));
+        assert!(pull(&mut outgoing, &mut inbox, Some(items.clone()), false));
+        assert_eq!(received(&inbox), 108);
+        while pull(&mut outgoing, &mut inbox, None, false) {}
+        assert_eq!(received(&inbox), 130);
+
+        grant.folders.remove(&first);
+        save_grant(&mut outgoing, &key, &grant).unwrap();
+        assert!(read_grant(&outgoing, &key).unwrap().1 > epoch);
+        let remaining = items.split_off(60);
+        assert!(pull(&mut outgoing, &mut inbox, Some(remaining), false));
+        assert_eq!(received(&inbox), 0);
+        while pull(&mut outgoing, &mut inbox, None, false) {}
+        assert_eq!(received(&inbox), 70);
     }
 
     #[test]

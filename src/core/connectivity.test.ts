@@ -15,8 +15,8 @@ const avell: RemoteComputer = {
 const fixture: Peer = {
   deviceId: '1b6c5767-8322-4abf-81b5-f4ff1963384a', fingerprint: pc.connectFingerprint!,
   name: 'nome anunciado', lastSeenAtUtcMs: 1230, state: 'online', syncing: false,
-  sync: { state: 'synced', lastSuccessAtUtcMs: 1230, sentRecords: 0, receivedRecords: 0,
-    sharedFiles: 0, fileLimit: 1000, receiveError: null, exportError: null },
+  sync: { state: 'synced', lastSuccessAtUtcMs: 1230, sentRecords: 0, receivedRecords: 0, receivedFiles: 0,
+    sharedFiles: 0, fileLimit: 1000, receiveError: null, exportError: null, shareGap: null },
 };
 
 test('a Home conserva identidade, rótulo e posição quando a presença desaparece ou muda', () => {

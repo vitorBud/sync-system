@@ -7,8 +7,8 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 ## Situação atual
 
 - **Versão publicada:** 0.1.13.
-- **Em desenvolvimento:** 0.2.0, com Anywhere e Bridge implementados e ainda sem commit.
-- **Base automatizada:** 39 testes no frontend e 74 no Rust, todos aprovados no Windows em 20/12/2026.
+- **Em desenvolvimento:** 0.2.0, com Anywhere e Bridge implementados em uma branch local.
+- **Base automatizada:** 41 testes no frontend e 76 no Rust, todos aprovados no Windows em 20/12/2026.
 - **Falta principal:** validação em computadores e redes reais.
 
 ## Visão geral
@@ -30,16 +30,14 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 
 Objetivo: consolidar o que já existe e provar que funciona entre o PC Gamer, o Avell e o MacBook.
 
-Antes do primeiro checkpoint, o trabalho pendente precisa ser guardado em commit (R1).
-
 ### Checkpoint 1 · Busca compartilhada confiável
 
-Resolve D1, D2 e D6.
+Resolve D1, D2 e parte de D6. **Implementado e testado no Windows; validação física pendente.**
 
 - A tela mostra quando nenhum arquivo pode ser compartilhado e qual passo falta.
 - Uma pasta reautorizada pede nova escolha em vez de sumir em silêncio.
 - Um erro interno nunca é tratado como revogação.
-- A cópia anterior continua pesquisável enquanto a nova é recebida.
+- Acrescentar uma pasta mantém a cópia anterior pesquisável. Retirar uma pasta descarta a cópia na próxima conexão.
 - Validação de criação, renomeação e remoção entre Windows e macOS.
 
 ### Checkpoint 2 · Inicialização e vida em segundo plano

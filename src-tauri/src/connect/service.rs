@@ -105,6 +105,7 @@ struct SyncView {
     state: &'static str,
     receive_error: Option<&'static str>,
     export_error: Option<&'static str>,
+    share_gap: Option<shared::Gap>,
 }
 
 #[derive(Clone, Serialize)]
@@ -450,7 +451,33 @@ impl Connect {
             })
     }
 
+    // Read outside the state lock, since indexing can hold the Memory database.
+    fn share_gaps(&self) -> io::Result<HashMap<String, shared::Gap>> {
+        let Some(memory) = &self.0.memory else {
+            return Ok(HashMap::new());
+        };
+        let grants = {
+            let state = self.state()?;
+            store::peers(&state.db)
+                .and_then(|peers| {
+                    peers
+                        .into_iter()
+                        .map(|peer| {
+                            let (grant, _) = shared::read_grant(&state.db, &peer.fingerprint)?;
+                            Ok((peer.fingerprint, grant))
+                        })
+                        .collect::<rusqlite::Result<Vec<_>>>()
+                })
+                .map_err(io::Error::other)?
+        };
+        Ok(grants
+            .into_iter()
+            .filter_map(|(peer, grant)| Some((peer, memory.sharing_gap(&grant).ok()??)))
+            .collect())
+    }
+
     pub(super) fn status(&self) -> io::Result<Status> {
+        let gaps = self.share_gaps()?;
         let state = self.state()?;
         let (enabled, local_name) = store::preferences(&state.db).map_err(io::Error::other)?;
         let runtime = state.running.as_deref();
@@ -527,6 +554,7 @@ impl Connect {
                         state: sync_state,
                         receive_error,
                         export_error,
+                        share_gap: gaps.get(&peer.fingerprint).copied(),
                     },
                 })
             })
@@ -1856,10 +1884,16 @@ impl Connect {
             operation @ (Operation::Presence | Operation::Pull { .. }) => {
                 {
                     let mut state = self.state()?;
-                    if self.trusted(&state, live, &channel, &body.from).is_err() {
+                    if let Err(problem) = self.trusted(&state, live, &channel, &body.from) {
+                        // The peer erases its grants and copies after a rejection. Storage
+                        // failures and a stopping service do not confirm a revocation.
+                        let revoked = problem.kind() == io::ErrorKind::PermissionDenied
+                            && Self::current(&state, live);
                         drop(state);
-                        channel.send(&Frame::new(id, Reply::Rejected))?;
-                        return Err(denied());
+                        if revoked {
+                            channel.send(&Frame::new(id, Reply::Rejected))?;
+                        }
+                        return Err(problem);
                     }
                     Self::observed(
                         &mut state,
@@ -2866,6 +2900,66 @@ mod tests {
         assert!(!contains(&mac, "novo-windows.txt", Some(&win_key)));
         mac.sync_now(&win_key).unwrap();
         wait_for(|| contains(&mac, "novo-windows.txt", Some(&win_key)).then_some(()));
+
+        let pull = || {
+            let mut state = mac.state().unwrap();
+            state.reach.get_mut(&win_key).unwrap().next = Instant::now();
+        };
+        let renamed = win_folder.join("renomeado-windows.txt");
+        std::fs::rename(&win_new, &renamed).unwrap();
+        for file in [&win_new, &renamed] {
+            connect_test_file_change(&win_memory, file).unwrap();
+        }
+        pull();
+        wait_for(|| {
+            (contains(&mac, "renomeado-windows.txt", Some(&win_key))
+                && !contains(&mac, "novo-windows.txt", Some(&win_key)))
+            .then_some(())
+        });
+        std::fs::remove_file(&renamed).unwrap();
+        connect_test_file_change(&win_memory, &renamed).unwrap();
+        pull();
+        wait_for(|| (!contains(&mac, "renomeado-windows.txt", Some(&win_key))).then_some(()));
+        assert!(contains(&mac, "teste-windows.txt", Some(&win_key)));
+
+        // A storage failure in the origin must not look like a revocation to the peer.
+        let gap = |agent: &Connect| {
+            serde_json::to_value(agent.status().unwrap()).unwrap()["peers"][0]["sync"]["shareGap"]
+                .clone()
+        };
+        assert!(gap(&mac).is_null());
+        let granted = mac.sharing(&win_key).unwrap().0;
+        assert!(!granted.categories.is_empty());
+        let rename = |from: &str, to: &str| {
+            win.state()
+                .unwrap()
+                .db
+                .execute_batch(&format!("ALTER TABLE {from} RENAME TO {to}"))
+                .unwrap();
+        };
+        rename("connect_peers", "connect_peers_offline");
+        mac.state().unwrap().receive_errors.clear();
+        pull();
+        wait_for(|| {
+            mac.state()
+                .unwrap()
+                .receive_errors
+                .contains_key(&win_key)
+                .then_some(())
+        });
+        assert!(!mac.state().unwrap().reach[&win_key].trust_revoked);
+        assert_eq!(mac.sharing(&win_key).unwrap().0, granted);
+        assert!(contains(&mac, "teste-windows.txt", Some(&win_key)));
+        rename("connect_peers_offline", "connect_peers");
+        pull();
+        wait_for(|| (!mac.state().unwrap().receive_errors.contains_key(&win_key)).then_some(()));
+
+        let without_folder = Grant {
+            categories: granted.categories.clone(),
+            ..Grant::default()
+        };
+        mac.save_sharing(&win_key, &without_folder).unwrap();
+        assert_eq!(gap(&mac), "noFolder");
     }
 
     #[cfg(windows)]

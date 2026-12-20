@@ -4,7 +4,7 @@ import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { maskedText } from '../../design-system/privacy/textPatterns';
 import { formatDateTime } from '../memory/time';
-import { connectApi, connectError, peerLabels, shareLabels, type ShareCategory, type SharedHit, type SharedPage } from './api';
+import { connectApi, connectError, peerLabels, shareLabels, withoutReceivedFiles, type ShareCategory, type SharedHit, type SharedPage } from './api';
 import { useConnect } from './useConnect';
 import { BridgeWakeButton } from './BridgeWake';
 
@@ -27,11 +27,14 @@ export function SharedResults({ term = '', fingerprint = null, category = null, 
     return () => { active = false; };
   }, [term, fingerprint, category, offset, query, revision]);
   if (!fingerprint && !term && (!page?.hits.length && !error && offset === 0)) return null;
+  const missing = page?.hits.length === 0 && (category === null || category === 'files')
+    ? withoutReceivedFiles(status?.peers ?? [], fingerprint) : [];
   return <section className="memory-results" aria-label="Memória compartilhada">
     {!compact && <h3>Memória compartilhada</h3>}
     {error && <p role="alert">{error}</p>}
     {!error && !page && <p role="status" className="motion-loading">Consultando os registros recebidos…</p>}
     {page?.hits.length === 0 && <p>Nenhum registro recebido corresponde a esta busca.</p>}
+    {missing.length > 0 && <p>Nenhum arquivo chegou de {missing.map(slot => `Connect ${slot}`).join(', ')}. No outro computador, escolha as pastas em Permissões de compartilhamento.</p>}
     <ul className="memory-record-list">
       {page?.hits.map(hit => {
         const index = status?.peers.findIndex(peer => peer.fingerprint === hit.fingerprint) ?? -1;

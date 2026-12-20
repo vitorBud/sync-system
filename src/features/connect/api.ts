@@ -19,7 +19,8 @@ export type Peer = {
 export type SyncDiagnostics = {
   state: 'paused' | 'queued' | 'syncing' | 'error' | 'synced' | 'waiting';
   lastSuccessAtUtcMs: number | null; sentRecords: number; receivedRecords: number;
-  sharedFiles: number; fileLimit: number; receiveError: string | null; exportError: string | null;
+  receivedFiles: number; sharedFiles: number; fileLimit: number; receiveError: string | null; exportError: string | null;
+  shareGap: ShareGap | null;
 };
 export type Nearby = { fingerprint: string; name: string; compatible: boolean };
 export type Pairing = { id: string; name: string; incoming: boolean; expiresAtUtcMs: number; confirmed: boolean };
@@ -58,8 +59,25 @@ export const shareLabels = {
   git: 'Git · branch e hash', continuity: 'Continuidade digital',
 } as const;
 export type ShareCategory = keyof typeof shareLabels;
+export const shareGapLabels = {
+  memoryOff: 'A Memória está desativada. Ative para voltar a compartilhar.',
+  sourceChanged: 'Uma fonte escolhida mudou ou está indisponível. Revise as permissões de compartilhamento.',
+  noFolder: 'Nenhuma pasta foi escolhida, então nenhum arquivo é compartilhado.',
+  noProject: 'Nenhum projeto foi escolhido, então nenhum projeto é compartilhado.',
+} as const;
+export type ShareGap = keyof typeof shareGapLabels;
 export type ShareScope = { id: string; authorizedAtUtcMs: number };
 export type ShareGrant = { categories: ShareCategory[]; folders: ShareScope[]; projects: ShareScope[] };
+export const projectCategories: readonly ShareCategory[] = ['projects', 'git', 'continuity'];
+export function grantGap(grant: ShareGrant): 'noFolder' | 'noProject' | null {
+  if (grant.categories.includes('files') && !grant.folders.length) return 'noFolder';
+  if (grant.categories.some(category => projectCategories.includes(category)) && !grant.projects.length) return 'noProject';
+  return null;
+}
+export function withoutReceivedFiles(peers: readonly Peer[], fingerprint: string | null) {
+  return peers.flatMap((peer, index) => (!fingerprint || peer.fingerprint === fingerprint) &&
+    peer.sync.lastSuccessAtUtcMs !== null && peer.sync.receivedFiles === 0 ? [index + 1] : []);
+}
 export type ShareChoice = { scope: ShareScope; label: string };
 export type ShareChoices = { folders: ShareChoice[]; projects: ShareChoice[] };
 export type SharedHit = {
