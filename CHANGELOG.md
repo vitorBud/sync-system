@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.2.0 · SYNC Anywhere · 20/12/2026
+## 0.2.1 · SYNC Anywhere · 20/12/2026
+
+Primeira versão distribuída da série 0.2. A 0.2.0 não foi publicada, porque um teste falhou no macOS.
 
 - Rotas privadas configuráveis por pareamento, com preferência pela LAN e presença autenticada.
 - Pesquisa compartilhada, metadados atualizados e transferências usando a rota autenticada disponível. Cópias conhecidas continuam consultáveis offline.
