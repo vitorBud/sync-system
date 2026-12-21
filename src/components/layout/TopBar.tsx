@@ -2,8 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { hideSensitiveValues } from '../../design-system/privacy/visibility';
 import { closeWindow, dragWindow, macTitlebar, minimizeWindow, native, readMaximized, toggleMaximizeWindow } from '../../platform/window';
 import { Icon } from './Icon';
-
-const logo = new URL('../../../src-tauri/icons/sync-system.png', import.meta.url).href;
+import { SyncMark } from './SyncMark';
 
 export function TopBar({ title, showSearch, query, onQueryChange, onSearch, onError }: {
   title: string | undefined;
@@ -52,7 +51,7 @@ export function TopBar({ title, showSearch, query, onQueryChange, onSearch, onEr
     if (!event.target.closest('form, .window-actions')) run(dragWindow, 'Não foi possível mover a janela.');
   }}>
     <div className="topbar-brand">
-      <img src={logo} alt="" draggable={false} />
+      <SyncMark size={28} />
       <span>SYNC</span>
     </div>
     <div className="topbar-title">{title}</div>

@@ -1,0 +1,163 @@
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { Icon, type IconName } from '../../components/layout/Icon';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
+import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
+import { native } from '../../platform/window';
+import { connectApi, connectError } from './api';
+import { formatSize } from './TransferList';
+import { useConnect } from './useConnect';
+import {
+  formatCountdown, newArrivals, pendingActions, secondsLeft, TRANSFER_WAIT_MS, type PendingAction,
+} from './pending';
+
+async function requestAttention() {
+  if (!native || document.hasFocus()) return;
+  try {
+    const { getCurrentWindow, UserAttentionType } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().requestUserAttention(UserAttentionType.Informational);
+  } catch { /* A atenção da janela é um reforço; o aviso continua na interface. */ }
+}
+
+function Card({ icon, title, children, actions, expiresAtUtcMs, now, tone }: {
+  icon: IconName; title: string; children: ReactNode; actions: ReactNode;
+  expiresAtUtcMs: number | null; now: number; tone?: 'waiting';
+}) {
+  const seconds = secondsLeft(expiresAtUtcMs, now);
+  const urgent = seconds !== null && seconds <= 15;
+  const style = seconds === null ? undefined
+    : { '--pending-remaining': Math.min(1, (seconds * 1000) / TRANSFER_WAIT_MS) } as CSSProperties;
+  return <li className="pending-card" data-tone={tone} data-urgent={urgent || undefined} style={style}>
+    <span className="pending-icon" aria-hidden="true"><Icon name={icon} /></span>
+    <div className="pending-body">
+      <div className="pending-title">
+        <strong>{title}</strong>
+        {seconds !== null && <small className="pending-time" aria-label={seconds > 0
+          ? `${tone === 'waiting' ? 'Prazo para aceitar no outro computador' : 'Prazo para responder'}: ${seconds} segundos`
+          : 'Prazo encerrado'}>{seconds > 0 ? formatCountdown(seconds) : 'Encerrado'}</small>}
+      </div>
+      <p>{children}</p>
+      {seconds !== null && <span className="pending-countdown-track" aria-hidden="true"><span /></span>}
+      <div className="pending-actions">{actions}</div>
+    </div>
+  </li>;
+}
+
+export function PendingActions({ onReview, compact }: {
+  onReview: () => void;
+  /** Na tela de Dispositivos o painel do Connect já mostra as pendências; aqui fica só um atalho. */
+  compact?: boolean;
+}) {
+  const { status, refresh } = useConnect();
+  const actions = pendingActions(status);
+  const [now, setNow] = useState(() => Date.now());
+  const [busy, setBusy] = useState<string>();
+  const [feedback, setFeedback] = useState('');
+  const seen = useRef(new Set<string>());
+  const timed = actions.length > 0;
+
+  useEffect(() => {
+    if (!timed) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [timed]);
+
+  const keys = actions.map(action => action.kind + ':' + action.id).join('|');
+  useEffect(() => {
+    const arrived = newArrivals(actions, seen.current);
+    seen.current = new Set(actions.map(action => action.kind + ':' + action.id));
+    if (arrived.length) void requestAttention();
+    // `keys` resume a lista; reagir a cada objeto novo repetiria a atenção a cada consulta.
+  }, [keys]);
+
+  useEffect(() => {
+    if (!feedback) return;
+    const timer = window.setTimeout(() => setFeedback(''), 12_000);
+    return () => window.clearTimeout(timer);
+  }, [feedback]);
+
+  if (!native || (!actions.length && !feedback)) return null;
+
+  async function perform(id: string, operation: () => Promise<boolean | void>, failure?: string) {
+    setBusy(id);
+    setFeedback('');
+    try {
+      const result = await operation();
+      if (result === false && failure) setFeedback(failure);
+    } catch (cause) { setFeedback(connectError(cause)); }
+    finally { refresh(); setBusy(undefined); }
+  }
+
+  const peer = (name: string) => <SensitiveValue kind="name" label="Outro computador" value={name} />;
+  const card = (action: PendingAction) => {
+    const disabled = busy !== undefined;
+    switch (action.kind) {
+      case 'incoming': {
+        const { transfer } = action;
+        return <Card key={action.id} icon="updates" title="Arquivo chegando"
+          expiresAtUtcMs={action.expiresAtUtcMs} now={now}
+          actions={<>
+            <button type="button" className="ui-button" disabled={disabled}
+              onClick={() => void perform(action.id, () => connectApi.respondTransfer(transfer.id, false))}>Recusar</button>
+            <button type="button" className="ui-button ui-button-primary" disabled={disabled}
+              onClick={() => void perform(action.id, () => connectApi.respondTransfer(transfer.id, true))}>
+              {busy === action.id ? 'Escolhendo pasta…' : 'Aceitar e escolher pasta'}</button>
+          </>}>
+          <b><PrivateText value={transfer.name} /></b> · {formatSize(transfer.size)}, de {peer(transfer.peerName)}
+        </Card>;
+      }
+      case 'fileRequest': {
+        const { request } = action;
+        return <Card key={action.id} icon="file" title="Pedido de arquivo"
+          expiresAtUtcMs={action.expiresAtUtcMs} now={now}
+          actions={<>
+            <button type="button" className="ui-button" disabled={disabled}
+              onClick={() => void perform(action.id, () => connectApi.approveFileRequest(request.id, false))}>Recusar</button>
+            <button type="button" className="ui-button ui-button-primary" disabled={disabled}
+              onClick={() => void perform(action.id, () => connectApi.approveFileRequest(request.id, true),
+                'O arquivo mudou, ficou indisponível ou o pedido expirou. Peça de novo no outro computador.')}>Autorizar envio</button>
+          </>}>
+          {peer(request.peerName)} pediu <b><PrivateText value={request.title} /></b>. Depois de autorizar, aceite o recebimento lá.
+        </Card>;
+      }
+      case 'pairing': {
+        const { pairing } = action;
+        return <Card key={action.id} icon="connect" title={pairing.incoming ? 'Pedido de pareamento' : 'Pareamento em andamento'}
+          expiresAtUtcMs={action.expiresAtUtcMs} now={now}
+          actions={<button type="button" className="ui-button ui-button-primary" onClick={onReview}>Comparar código</button>}>
+          {pairing.incoming ? <>{peer(pairing.name)} quer parear com este computador.</>
+            : <>Confirme o código com {peer(pairing.name)}.</>}
+        </Card>;
+      }
+      case 'outgoing': {
+        const { transfer } = action;
+        return <Card key={action.id} icon="connect" title="Aguardando o outro computador" tone="waiting"
+          expiresAtUtcMs={action.expiresAtUtcMs} now={now}
+          actions={<button type="button" className="ui-button" disabled={disabled}
+            onClick={() => void perform(action.id, () => connectApi.cancelTransfer(transfer.id))}>Cancelar envio</button>}>
+          <b><PrivateText value={transfer.name} /></b> para {peer(transfer.peerName)}. Aceite o recebimento no outro computador.
+        </Card>;
+      }
+    }
+  };
+
+  if (compact) {
+    if (!actions.length) return null;
+    return <button type="button" className="pending-pill glass-surface glass-floating" onClick={() => {
+      const section = document.getElementById('connect-pending-title');
+      if (!section) { onReview(); return; }
+      section.focus({ preventScroll: true });
+      section.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }}>
+      <span aria-hidden="true" />{actions.length === 1 ? '1 pendência no Connect' : `${actions.length} pendências no Connect`}
+    </button>;
+  }
+
+  return <section className="pending-tray glass-surface glass-floating" aria-label="Aguardando você" aria-live="polite">
+    {actions.length > 0 && <ul>{actions.slice(0, 3).map(card)}</ul>}
+    {actions.length > 3 && <button type="button" className="pending-more" onClick={onReview}>
+      Mais {actions.length - 3} em Dispositivos</button>}
+    {feedback && <p className="pending-feedback" role="alert">{feedback}
+      {!actions.length && <button type="button" className="ui-button" onClick={() => setFeedback('')}>Fechar</button>}</p>}
+  </section>;
+}

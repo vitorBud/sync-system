@@ -27,11 +27,15 @@
 }
 
 .ecosystem-count {
+  display: flex;
+  flex-wrap: wrap;
   min-height: 16px;
   margin-top: 6px;
   color: var(--color-muted);
   font-size: clamp(12px, 1.25cqi, 16px);
 }
+
+.ecosystem-count > span + span::before { margin-inline: 7px; opacity: .6; content: '·'; }
 
 .ecosystem-tools, .ecosystem-actions, .ecosystem-load-error {
   display: flex;
@@ -42,7 +46,7 @@
 
 .ecosystem-load-error { margin-block: var(--space-3); }
 
-.ecosystem-switch { --glass-tint: #202338b3; }
+.ecosystem-switch { --glass-tint: #132231b3; }
 .ecosystem-switch[data-selected="list"] { --segment-offset: 100%; }
 
 .ecosystem-tools .ecosystem-add {
@@ -56,13 +60,13 @@
   padding: 4px clamp(10px, 1.2cqi, 17px);
   border-color: var(--glass-edge-active);
   border-radius: var(--radius-pill);
-  background-color: #23273bbd;
-  box-shadow: inset 0 1px 8px #d7dcff22, var(--shadow-float);
+  background-color: #152533bd;
+  box-shadow: inset 0 1px 8px #d9ecfd22, var(--shadow-float);
 }
 
 .ecosystem-add .ui-icon { width: 15px; height: 15px; color: var(--color-accent); }
 .ecosystem-tools .ecosystem-add:hover:not(:disabled) {
-  background-color: #363b57;
+  background-color: #253e53;
   border-color: var(--glass-edge-active);
 }
 
@@ -85,7 +89,7 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background-image: radial-gradient(circle, #b4bcf022 0.55px, transparent 0.9px);
+  background-image: radial-gradient(circle, #b6d4ee22 0.55px, transparent 0.9px);
   background-size: 17px 17px;
   mask-image: radial-gradient(ellipse at 50% 48%, transparent 12%, #000 30%, #0007 52%, transparent 72%);
   content: '';
@@ -97,8 +101,8 @@
   inset: 1% 4%;
   z-index: -2;
   background:
-    radial-gradient(ellipse at 41% 56%, #6d8ff621, transparent 42%),
-    radial-gradient(ellipse at 60% 59%, #8f72f21d, transparent 49%);
+    radial-gradient(ellipse at 41% 56%, #72b9f121, transparent 42%),
+    radial-gradient(ellipse at 60% 59%, #80e4e31d, transparent 49%);
   content: '';
   pointer-events: none;
 }
@@ -107,22 +111,30 @@
   position: absolute;
   left: 50%;
   top: 48%;
-  width: min(60%, var(--diagram-height), 590px);
-  aspect-ratio: 1;
+  /* Mais largo que alto: espaço para o brilho e o escurecimento em volta da esfera. */
+  width: min(70%, calc(var(--diagram-height) * 1.5), 980px);
+  aspect-ratio: 1.5;
   transform: translate(-50%, -50%);
-  background: radial-gradient(ellipse at 48% 51%, #484a8321, transparent 69%);
   pointer-events: none;
 }
 
-.sync-orb { display: block; width: 100%; height: 100%; }
+.sync-orb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  /* Desfoque óptico do GIF de referência. O canvas já é desenhado em baixa resolução. */
+  filter: blur(2.8px);
+}
 .ecosystem-orb[data-orb="canvas-unavailable"]::after {
   content: '';
   position: absolute;
-  inset: 14%;
+  inset: 20% 35%;
   border-radius: 50%;
-  border: 1px solid #b5b5ff73;
-  background: radial-gradient(ellipse at 25% 26%, #a4bbff57, #10152d30 60%, #9b88ff39);
-  box-shadow: inset 0 0 50px #8ba8ff26, 0 0 36px #7466b333;
+  border: 1px solid #a2d2e966;
+  background: radial-gradient(ellipse at 50% 12%, #bce3f54d, transparent 32%),
+    radial-gradient(ellipse at 50% 90%, #a2d2e93d, transparent 30%),
+    radial-gradient(circle, transparent 58%, #619ab733 72%, transparent 76%);
+  box-shadow: inset 0 0 40px #73b3d426, 0 0 40px #4185a933;
 }
 .app-window:is([data-motion="automatic"], [data-motion="full"], [data-motion="economy"])
   .ecosystem-orb[data-orb="canvas-unavailable"]::after {
@@ -130,38 +142,57 @@
 }
 @keyframes orb-halo { to { transform: rotate(360deg); } }
 
-.ecosystem-link {
+/* Cabos de luz: cada computador fica preso à borda de uma esfera e acompanha o movimento dela. */
+.ecosystem-links {
   position: absolute;
-  top: 0;
-  height: 100%;
+  inset: 0;
   z-index: -1;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
   pointer-events: none;
+}
+
+.ecosystem-link {
   fill: none;
-  stroke: #bec5ff8a;
+  stroke: #c1e0fc8a;
   stroke-width: 1px;
   stroke-linecap: round;
-  overflow: visible;
 }
 
 .ecosystem-link { transition: stroke var(--motion-fast), opacity var(--motion-fast); }
-.ecosystem-link[data-local] { stroke: #a5baffb5; }
+.ecosystem-link[data-local] { stroke: #a9d7fbb5; }
 .ecosystem-link[data-connect-state="online"] { stroke: #8dddc9; }
 .ecosystem-link[data-connect-state="connecting"],
 .ecosystem-link[data-connect-state="reconnecting"] { stroke-dasharray: 3 3; }
 .ecosystem-link[data-connect-state="offline"],
 .ecosystem-link[data-connect-state="trustRevoked"],
 .ecosystem-link[data-connect-state="identityChanged"] { opacity: .35; stroke-dasharray: 2 4; }
-.ecosystem-link[data-selected] { stroke: #ded9ff; }
-.ecosystem-link-knot { stroke-width: 3px; }
-.ecosystem-link[data-selected] .ecosystem-link-knot { stroke-width: 4px; }
+.ecosystem-link[data-selected] { stroke: #ddfbfa; }
+.ecosystem-link-knot { stroke-width: 5px; stroke-dasharray: none; opacity: .9; }
+/* Pacotes de luz que viajam pelo cabo até a esfera, só com comunicação confirmada. */
+.ecosystem-link-flow {
+  stroke: #e2f7fd;
+  stroke-width: 2px;
+  stroke-dasharray: 10 190;
+  opacity: 0;
+}
+.app-window:is([data-motion="automatic"], [data-motion="full"], [data-motion="economy"]) .ecosystem-link-flow {
+  opacity: 1;
+  animation: cable-flow 3s linear infinite;
+}
+.app-window[data-window-hidden] .ecosystem-link-flow { animation-play-state: paused; }
+@keyframes cable-flow { to { stroke-dashoffset: -200; } }
+@media (prefers-reduced-motion: reduce) { .ecosystem-link-flow { animation: none !important; opacity: 0 !important; } }
+.ecosystem-link[data-selected] .ecosystem-link-knot { stroke-width: 6px; }
 .ecosystem-link[data-syncing] { stroke: #c6fff0; stroke-width: 2px; }
 .ecosystem-device small { transition: color var(--motion-fast); }
 .ecosystem-device[data-availability="available"] small { color: #c6fff0; }
 .ecosystem-device[data-availability="trying"] small { color: var(--color-accent); }
 
 .ecosystem-device {
-  --glass-tint: #181b2de8;
-  --node-light: #d0d7ff37;
+  --glass-tint: #0d1c28e8;
+  --node-light: #d2e9fd37;
   display: flex;
   align-items: center;
   min-width: 0;
@@ -170,8 +201,8 @@
   border-radius: var(--radius-pill);
   padding: 6px clamp(10px, 1.23cqi, 17px);
   background-image: radial-gradient(ellipse at 7% 0%, var(--node-light), transparent 65%),
-    linear-gradient(155deg, #d6dcff11, transparent 53%, #9e97d818);
-  box-shadow: inset 0 1px 7px #d7dcff19, inset 0 -2px 6px #a8a0da14, 0 8px 24px #080a164d;
+    linear-gradient(155deg, #d8ecfd11, transparent 53%, #9ed1cf18);
+  box-shadow: inset 0 1px 7px #d9ecfd19, inset 0 -2px 6px #a6d4d314, 0 8px 24px #040c134d;
   text-align: left;
   transition: background-color var(--motion-fast), border-color var(--motion-fast),
     box-shadow var(--motion-fast), translate var(--motion-fast);
@@ -180,7 +211,7 @@
 .ecosystem-diagram .ecosystem-device {
   position: absolute;
   top: var(--device-y);
-  left: var(--device-x);
+  left: clamp(var(--node-width) / 2, var(--device-x), 100% - var(--node-width) / 2);
   width: var(--node-width);
   transform: translate(-50%, -50%);
 }
@@ -191,8 +222,8 @@
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background-color: #d6dcff;
-  box-shadow: 0 0 7px 1px #929dff88;
+  background-color: #d8ecfd;
+  box-shadow: 0 0 7px 1px #96cbfb88;
   content: '';
   pointer-events: none;
   transition: background-color var(--motion-fast);
@@ -203,21 +234,21 @@
 .ecosystem-device[aria-pressed="true"]::after { background-color: var(--color-accent); }
 
 .ecosystem-device[data-local] {
-  --glass-tint: #1b2034ed;
-  --node-light: #9eb5ff60;
-  border-color: #b2befb73;
-  box-shadow: inset 3px 2px 11px #8bb6ff6b, inset -3px -2px 9px #ac86ff65, 0 0 18px #826cde48;
+  --glass-tint: #0f202eed;
+  --node-light: #a2d4fb60;
+  border-color: #b5d9f873;
+  box-shadow: inset 3px 2px 11px #90cffa6b, inset -3px -2px 9px #93f1f265, 0 0 18px #79d1d048;
 }
 
 .ecosystem-device:hover {
-  background-color: #2b3049e8;
-  border-color: #b2befb90;
+  background-color: #1c3346e8;
+  border-color: #b5d9f890;
   translate: 0 calc(var(--motion-distance) / -2);
 }
 
 .ecosystem-device[aria-pressed="true"] {
   border-color: var(--color-lavender);
-  background-color: #30344e;
+  background-color: #21374a;
   z-index: 1;
 }
 

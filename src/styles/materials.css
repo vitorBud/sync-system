@@ -1,14 +1,14 @@
 .glass-surface {
   border: 1px solid var(--glass-edge);
-  background-color: var(--glass-tint, #1c2034ed);
+  background-color: var(--glass-tint, #0f1e29e8);
   background-image: var(--glass-sheen);
   box-shadow: var(--glass-reflection);
 }
 
 .glass-floating {
-  --glass-tint: #21243af5;
+  --glass-tint: #12222ef5;
   border-radius: var(--radius-float);
-  box-shadow: inset 0 1px 6px #d3d6ff16, var(--shadow-float);
+  box-shadow: inset 0 1px 6px #d5eafd16, var(--shadow-float);
 }
 
 .segmented-control {
@@ -32,9 +32,9 @@
   border: 1px solid var(--glass-edge-active);
   border-radius: var(--radius-pill);
   background:
-    radial-gradient(ellipse at 26% 0%, #bacaff44, transparent 72%),
-    linear-gradient(150deg, #373e58, #282b45);
-  box-shadow: inset 0 1px 6px #d4dcff27, inset 0 -2px 7px #9690df33;
+    radial-gradient(ellipse at 26% 0%, #bde0fc44, transparent 72%),
+    linear-gradient(150deg, #384957, #25323d);
+  box-shadow: inset 0 1px 6px #d6ebfd27, inset 0 -2px 7px #93b6dc33;
   transform: translateX(var(--segment-offset, 0%));
   transition: transform var(--motion-slide);
   pointer-events: none;

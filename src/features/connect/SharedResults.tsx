@@ -79,7 +79,7 @@ function RequestFile({ hit }: { hit: SharedHit }) {
       setResult('');
       try {
         const queued = await connectApi.requestFile(hit.fingerprint, hit.item.id, hit.item.revision);
-        setResult(queued ? 'Solicitação enviada. Confira o aceite em Dispositivos.'
+        setResult(queued ? 'Pedido enviado. Autorize no outro computador em até 1 minuto. Quando o arquivo chegar, o SYNC avisa aqui para você escolher a pasta.'
           : 'O arquivo ou o compartilhamento pode ter mudado, ou já existe uma solicitação pendente.');
       } catch (error) { setResult(connectError(error)); }
       finally { setBusy(false); }

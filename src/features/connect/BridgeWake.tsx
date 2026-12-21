@@ -21,17 +21,22 @@ const wakeText: Record<WakeReceipt['outcome'], string> = {
   unconfirmed: 'O Bridge recebeu a solicitação. O envio do pacote ficou sem confirmação.',
 };
 
+/** O Bridge depende de outro computador pareado que esteja na rede do destino. */
+export function bridgeAvailable(status: { active: boolean; peers: readonly Peer[] } | undefined) {
+  return !!status?.active && status.peers.length >= 2;
+}
+
 export function BridgeWakeButton({ peer }: { peer: Peer }) {
   const { status } = useConnect();
   const [open, setOpen] = useState(false);
-  if (!status?.active || status.peers.length < 2) return null;
+  if (!bridgeAvailable(status)) return null;
   return <>
     <button type="button" className="ui-button" onClick={() => setOpen(true)}>Despertar com Bridge</button>
     {open && <BridgeWake target={peer} dismiss={() => setOpen(false)} />}
   </>;
 }
 
-function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => void }) {
+export function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => void }) {
   const { status } = useConnect();
   const { remote, attempts, connect, busy: remoteBusy } = useRemoteComputers();
   const candidate = remote?.settings.computers.find(item => item.connectFingerprint === target.fingerprint);

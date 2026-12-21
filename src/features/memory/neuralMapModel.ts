@@ -6,12 +6,12 @@ import type { IndexEntity, IndexKind } from './indexTypes';
 import type { GitCommit, HistoryRecord, Project } from './types';
 
 export const mapCategories = [
-  { id: 'projects', label: 'Projetos', icon: 'branch', color: '#c4a5ff' },
+  { id: 'projects', label: 'Projetos', icon: 'branch', color: '#a7b9ff' },
   { id: 'files', label: 'Arquivos', icon: 'file', color: '#8fc9ff' },
-  { id: 'apps', label: 'Aplicativos', icon: 'devices', color: '#a6aaff' },
-  { id: 'activity', label: 'Atividades', icon: 'timeline', color: '#91d4d3' },
-  { id: 'devices', label: 'Dispositivos', icon: 'map', color: '#b6bffb' },
-  { id: 'games', label: 'Jogos', icon: 'games', color: '#dfa7de' },
+  { id: 'apps', label: 'Aplicativos', icon: 'devices', color: '#7fd8e6' },
+  { id: 'activity', label: 'Atividades', icon: 'timeline', color: '#8fe3c4' },
+  { id: 'devices', label: 'Dispositivos', icon: 'map', color: '#c4d3dd' },
+  { id: 'games', label: 'Jogos', icon: 'games', color: '#f2c38f' },
 ] as const satisfies readonly { id: string; label: string; icon: IconName; color: string }[];
 export type MapCategory = typeof mapCategories[number]['id'];
 

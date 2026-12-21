@@ -54,7 +54,7 @@ export function ShareDialog({ peer, dismiss }: { peer: Peer; dismiss: () => void
     finally { setBusy(false); }
   }
 
-  return <Dialog title="Permissões de compartilhamento" onCancel={dismiss} busy={busy}>
+  return <Dialog title="Permissões de compartilhamento" className="share-dialog" onCancel={dismiss} busy={busy}>
     {close => <>
       <p>Dispositivo <SensitiveValue kind="name" label="Nome do dispositivo pareado" value={peer.name} /></p>
       {!grant && !error && <p className="motion-loading" role="status">Consultando fontes autorizadas…</p>}

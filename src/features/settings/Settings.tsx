@@ -34,7 +34,7 @@ export function Settings({ onOpenDevices }: { onOpenDevices: () => void }) {
       `Canvas · ${sample?.context ?? 'sem amostra'}`,
       `SyncOrb · ${sample?.state ?? 'sem amostra'}`,
       sample ? `Última posição da esfera · ${sample.inView ? 'na área visível' : 'fora da área visível'}` : '',
-      sample ? `Qualidade · ${sample.quality} · ${sample.particles} partículas · ${sample.size} CSS px · escala ${sample.pixelRatio}` : '',
+      sample ? `Qualidade · ${sample.quality} · ${sample.particles} camadas de luz · ${sample.size} CSS px · escala ${sample.pixelRatio}` : '',
       sample?.fps === undefined ? '' : `Última amostra · ${sample.fps} FPS do canvas · ${sample.frameMs} ms entre callbacks · ${sample.paintMs} ms por desenho`,
       `Observadores · Resize ${typeof ResizeObserver === 'function'} · Intersection ${typeof IntersectionObserver === 'function'}`,
       `Web Animations · ${typeof HTMLElement.prototype.animate === 'function'}`,

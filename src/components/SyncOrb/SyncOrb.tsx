@@ -1,17 +1,37 @@
 import { useLayoutEffect, useRef } from 'react';
 import { createFrameLoop } from '../../design-system/motion/frameLoop';
 import { useMotionSettings, type OrbDiagnostics } from '../../design-system/motion/MotionProvider';
-import { createOrbScene, paintOrb, type OrbDetail } from './drawOrb';
+import { createFieldRenderer, fieldLayers, type FieldRenderer, type OrbDetail } from './drawField';
+import type { FieldState } from './fieldMotion';
+
+/** Esfera em frações do canvas: x e y de 0 a 1 a partir do canto superior esquerdo, r em fração da altura. */
+export type OrbBody = { x: number; y: number; r: number };
+export type OrbFrame = { bodies: OrbBody[]; count: number };
+
+function toFrame(state: FieldState, aspect: number): OrbFrame {
+  return {
+    count: state.count,
+    bodies: state.bodies.slice(0, state.count).map(body => ({ x: 0.5 + body.x / aspect, y: 0.5 - body.y, r: body.r })),
+  };
+}
 
 const profiles = {
-  full: { fps: 60, dpr: 1.65, maxPixels: 850 },
-  balanced: { fps: 45, dpr: 1.45, maxPixels: 700 },
-  economy: { fps: 30, dpr: 1.2, maxPixels: 560 },
+  // A esfera é desenhada abaixo da resolução da tela e ampliada pelo navegador: o desfoque faz parte do visual.
+  full: { fps: 60, dpr: 0.36, maxPixels: 380 },
+  balanced: { fps: 45, dpr: 0.33, maxPixels: 340 },
+  economy: { fps: 30, dpr: 0.3, maxPixels: 300 },
 } satisfies Record<OrbDetail, { fps: number; dpr: number; maxPixels: number }>;
 
-export function SyncOrb() {
+/** Quadro do modo Reduzido: logo depois da batida, com os polos acesos e a onda saindo da esfera. */
+const STATIC_TIME = 2.86;
+
+/** onFrame recebe a posição das esferas a cada desenho, inclusive no quadro parado do modo Reduzido. */
+export function SyncOrb({ onFrame }: { onFrame?: (frame: OrbFrame) => void } = {}) {
+  const frameListener = useRef(onFrame);
+  useLayoutEffect(() => { frameListener.current = onFrame; }, [onFrame]);
   const ref = useRef<HTMLCanvasElement>(null);
-  const elapsed = useRef(7.2);
+  // Começa com as esferas fundidas, como no repouso do ciclo.
+  const elapsed = useRef(0.4);
   const motion = useMotionSettings();
   const { orb, window: windowState, mode } = motion;
   const policy = useRef({ windowState, mode });
@@ -26,9 +46,9 @@ export function SyncOrb() {
     const canvas = ref.current;
     if (!canvas) return;
     const surface = canvas.parentElement!;
-    let context: CanvasRenderingContext2D | null = null;
+    let context: WebGLRenderingContext | null = null;
     let lost = false;
-    let scene: ReturnType<typeof createOrbScene> | undefined;
+    let scene: FieldRenderer | undefined;
     let width = 0;
     let height = 0;
     let ratio = 1;
@@ -44,8 +64,8 @@ export function SyncOrb() {
 
     const report = (state: OrbDiagnostics['state']) => {
       orb.current = {
-        state, context: lost ? 'lost' : context ? '2d' : 'unavailable',
-        quality: detail, particles: scene?.geometry[detail].particles.length ?? 0,
+        state, context: lost ? 'lost' : context && scene ? 'webgl' : 'unavailable',
+        quality: detail, particles: scene ? fieldLayers[detail] : 0,
         size: `${Math.round(width)} × ${Math.round(height)}`, pixelRatio: Number(ratio.toFixed(2)),
         inView: withinViewport, ...metrics,
       };
@@ -88,16 +108,18 @@ export function SyncOrb() {
       start = paints = totalPaintMs = totalFrameMs = 0;
     }
 
-    function draw(trails = false) {
+    function draw(grain = false) {
       if (!context || !scene || lost || width <= 0 || height <= 0) return;
-      paintOrb(context, scene, width, height, elapsed.current, detail, trails);
+      // Sem movimento, mostra sempre o mesmo quadro: as esferas no meio da separação.
+      const state = scene.paint(canvas!.width, canvas!.height, motionAllowed() ? elapsed.current : STATIC_TIME, detail, grain);
+      frameListener.current?.(toFrame(state, canvas!.width / Math.max(1, canvas!.height)));
     }
 
     function reconcile() {
       const running = shouldPlay();
       loop.setRunning(running);
       if (!running) resetSample();
-      const state = !context || lost ? 'canvas-unavailable' : !motionAllowed() ? 'static' :
+      const state = !context || !scene || lost ? 'canvas-unavailable' : !motionAllowed() ? 'static' :
         running ? 'running' : 'paused';
       surface.dataset.orb = state;
       report(state);
@@ -115,9 +137,7 @@ export function SyncOrb() {
         if (canvas!.width !== pixelsWide || canvas!.height !== pixelsHigh) {
           canvas!.width = pixelsWide;
           canvas!.height = pixelsHigh;
-          if (scene) scene.painted = false;
         }
-        context.setTransform(pixelsWide / width, 0, 0, pixelsHigh / height, 0, 0);
         draw();
       }
       reconcile();
@@ -132,21 +152,29 @@ export function SyncOrb() {
 
     function initializeCanvas() {
       try {
-        context = canvas!.getContext('2d');
-        if (context) scene ??= createOrbScene();
+        const options: WebGLContextAttributes = {
+          alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false,
+          preserveDrawingBuffer: false, powerPreference: 'low-power',
+        };
+        context = canvas!.getContext('webgl', options)
+          ?? canvas!.getContext('experimental-webgl', options) as WebGLRenderingContext | null;
+        scene = context ? createFieldRenderer(context) : undefined;
       } catch {
         context = null;
+        scene = undefined;
       }
       resize();
     }
 
-    function onContextLost() {
+    function onContextLost(event: Event) {
+      // Sem preventDefault o WebView não devolve o contexto.
+      event.preventDefault();
       lost = true;
+      scene = undefined;
       reconcile();
     }
     function onContextRestored() {
       lost = false;
-      if (scene) scene.painted = false;
       initializeCanvas();
     }
 
@@ -186,8 +214,8 @@ export function SyncOrb() {
     watchResolution();
     window.addEventListener('resize', measureIntersection);
     if (!intersection) document.addEventListener('scroll', measureIntersection, { capture: true, passive: true });
-    canvas.addEventListener('contextlost', onContextLost);
-    canvas.addEventListener('contextrestored', onContextRestored);
+    canvas.addEventListener('webglcontextlost', onContextLost);
+    canvas.addEventListener('webglcontextrestored', onContextRestored);
 
     return () => {
       applyPolicy.current = undefined;
@@ -197,8 +225,9 @@ export function SyncOrb() {
       resolution?.removeEventListener?.('change', onResolutionChanged);
       window.removeEventListener('resize', measureIntersection);
       document.removeEventListener('scroll', measureIntersection, true);
-      canvas.removeEventListener('contextlost', onContextLost);
-      canvas.removeEventListener('contextrestored', onContextRestored);
+      canvas.removeEventListener('webglcontextlost', onContextLost);
+      canvas.removeEventListener('webglcontextrestored', onContextRestored);
+      scene?.dispose();
       // Keep the actual last sample available in Settings after leaving Overview.
       if (orb.current?.state === 'running') report('unmounted');
     };

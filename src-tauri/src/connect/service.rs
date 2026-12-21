@@ -131,6 +131,7 @@ struct FileRequestView {
     id: String,
     title: String,
     peer_name: String,
+    expires_at_utc_ms: i64,
 }
 
 struct FileRequest {
@@ -1262,6 +1263,7 @@ impl Connect {
                     id,
                     title: item.title,
                     peer_name: remote.name.clone(),
+                    expires_at_utc_ms: now_ms() + transfer::WAIT.as_millis() as i64,
                 },
                 fingerprint: channel.fingerprint.clone(),
                 entity,

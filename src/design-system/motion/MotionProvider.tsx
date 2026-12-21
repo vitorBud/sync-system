@@ -12,7 +12,7 @@ type WindowMotion = {
 
 export type OrbDiagnostics = {
   state: 'running' | 'paused' | 'static' | 'canvas-unavailable' | 'unmounted';
-  context: '2d' | 'unavailable' | 'lost';
+  context: 'webgl' | '2d' | 'unavailable' | 'lost';
   quality: string;
   particles: number;
   pixelRatio: number;

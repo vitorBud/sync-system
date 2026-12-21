@@ -178,7 +178,7 @@ export function NeuralMap({ available, revision, indexRevision, sourceRevision, 
   const selected = path.at(-1);
   const shownDetails = panel ? selected : undefined;
   const showSearch = searchOpen && !shownDetails;
-  const categoryColor = currentCategory?.color ?? '#b6aaf8';
+  const categoryColor = currentCategory?.color ?? '#b3efee';
   const labels = external ? '' : filter.trim().toLocaleLowerCase();
   const matches = nodes.filter(node => node.label.toLocaleLowerCase().includes(labels));
   const lastPage = Math.max(0, Math.ceil(matches.length / pageSize) - 1);

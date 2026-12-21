@@ -15,7 +15,6 @@
 .sensitive-field { display: grid; gap: 6px; min-width: 0; }
 .sensitive-field-control { display: flex; align-items: center; gap: 5px; }
 .sensitive-field-control input { flex: 1; width: 0; min-width: 0; }
-.sensitive-device-details { display: flex; gap: .5em 1em; flex-wrap: wrap; align-items: center; width: 100%; margin: 0; }
 .sensitive-sr-only {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip-path: inset(50%); white-space: nowrap;

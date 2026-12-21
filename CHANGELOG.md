@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.2 · Nova interface · 21/12/2026
+
+- Central "Aguardando você" acima do dock, visível em qualquer módulo: arquivo chegando, pedido de arquivo, pareamento e envio aguardando o outro computador, com prazo restante e ações diretas. O ícone de Dispositivos ganha um indicador, e a janela pede atenção na barra de tarefas ou no Dock quando está em segundo plano.
+- O painel do Connect mostra as pendências no topo, os nomes cadastrados dos computadores pareados, o estado com indicador de cor e as opções avançadas ao final.
+- Mensagens de pedido e envio de arquivo explicam que o outro computador precisa aceitar o recebimento.
+- A janela não "quica" mais ao puxar a rolagem no trackpad, o que revelava um fundo preto. Só a área de conteúdo rola, com as bordas esmaecidas sob a barra superior e o dock, e a largura não salta entre módulos.
+- Nova identidade visual: fundo azul-marinho com aurora fria que deriva devagar, granulação fina e linhas de fluxo. A paleta passa de violeta a azul-gelo e verde-água em todos os módulos, incluindo o cérebro da Memória. Novo logo com dois anéis de luz que se cruzam, também no ícone do aplicativo e da bandeja.
+- Dispositivos redesenhado em lista e detalhe: os computadores ficam à esquerda com indicador de estado, e o escolhido aparece à direita em cartões. O destaque desenha a ligação entre este computador e o escolhido, com pulsos de luz quando há comunicação e traço apagado quando não há. As ações principais viram botões redondos (Acessar, Enviar, Despertar, Editar), a Memória compartilhada mostra números grandes e as opções técnicas ficam recolhidas. Cadastro e edição abrem em diálogo.
+- A Visão Geral ganha uma esfera de sincronização em WebGL, fiel ao GIF de referência. É uma casca de vidro desfocada, com filetes verticais de luz que giram devagar. Os polos se alternam em brilho e a esfera respira a cada 6 s. Os computadores se ligam à esfera por cabos de luz, que levam pulsos só quando há comunicação confirmada. No modo Reduzido fica um quadro parado.
+- O dock ganha vidro mais profundo, indicador luminoso com uma linha de luz sob o item ativo e um clarão curto ao chegar ao módulo. Os blocos de cada módulo entram em sequência curta, e Configurações usa a mesma largura dos outros módulos.
+- Separador corrigido no resumo da Visão Geral, setas próprias nas seções recolhíveis e opções do compartilhamento organizadas em grade.
+
 ## 0.2.1 · SYNC Anywhere · 20/12/2026
 
 Primeira versão distribuída da série 0.2. A 0.2.0 não foi publicada, porque um teste falhou no macOS.

@@ -5,11 +5,11 @@ export function MemoryCurve() {
   return <svg className="memory-curve" viewBox="0 0 1120 300" preserveAspectRatio="none" aria-hidden="true" focusable="false">
     <defs>
       <linearGradient id={gradient}>
-        <stop stopColor="#8daaff" stopOpacity="0" />
-        <stop offset=".2" stopColor="#8daaff" stopOpacity=".65" />
-        <stop offset=".48" stopColor="#b9aff5" stopOpacity=".28" />
-        <stop offset=".76" stopColor="#c6bcff" stopOpacity=".66" />
-        <stop offset="1" stopColor="#9487d9" stopOpacity="0" />
+        <stop stopColor="#92cdfa" stopOpacity="0" />
+        <stop offset=".2" stopColor="#92cdfa" stopOpacity=".65" />
+        <stop offset=".48" stopColor="#b7edec" stopOpacity=".28" />
+        <stop offset=".76" stopColor="#c3f8f7" stopOpacity=".66" />
+        <stop offset="1" stopColor="#90d0cf" stopOpacity="0" />
       </linearGradient>
     </defs>
     <path d="M-45 101C113 38 161 237 379 237S609 79 786 83 936 190 1165 142" fill="none"
@@ -82,10 +82,10 @@ export function MemoryTimeline({ items }: { items: { key: string; content: React
         aria-hidden="true" focusable="false">
         <defs>
           <linearGradient id={gradient}>
-            <stop stopColor="#8daaff" stopOpacity=".22" />
-            <stop offset=".2" stopColor="#8daaff" />
-            <stop offset=".7" stopColor="#b9aff5" />
-            <stop offset="1" stopColor="#9487d9" stopOpacity=".22" />
+            <stop stopColor="#92cdfa" stopOpacity=".22" />
+            <stop offset=".2" stopColor="#92cdfa" />
+            <stop offset=".7" stopColor="#b7edec" />
+            <stop offset="1" stopColor="#90d0cf" stopOpacity=".22" />
           </linearGradient>
         </defs>
         <path d={trackPath(items.length)} fill="none" stroke={`url(#${gradient})`} strokeWidth="1.25"

@@ -4,7 +4,7 @@ import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { maskedText } from '../../design-system/privacy/textPatterns';
 import { connectApi, transferLabels, type Transfer } from './api';
 
-function formatSize(bytes: number) {
+export function formatSize(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
   const size = bytes < 1024 * 1024 ? bytes / 1024 : bytes / (1024 * 1024);
   return `${size.toLocaleString('pt-BR', { maximumFractionDigits: 1 })} ${bytes < 1024 * 1024 ? 'KiB' : 'MiB'}`;
@@ -28,7 +28,7 @@ export function TransferList({ active, history, busy, perform }: {
         <div className="device-actions">
           {transfer.state === 'awaitingDestination' ? <>
             <button type="button" className="ui-button ui-button-primary" disabled={busy}
-              onClick={() => void perform(() => connectApi.respondTransfer(transfer.id, true))}>Aceitar e escolher destino</button>
+              onClick={() => void perform(() => connectApi.respondTransfer(transfer.id, true))}>Aceitar e escolher pasta</button>
             <button type="button" className="ui-button" disabled={busy}
               onClick={() => void perform(() => connectApi.respondTransfer(transfer.id, false))}>Recusar</button>
           </> : <button type="button" className="ui-button" disabled={busy}

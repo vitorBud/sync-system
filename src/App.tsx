@@ -15,8 +15,15 @@ import { Settings } from './features/settings/Settings';
 import { Memory } from './features/memory/Memory';
 import { AppUpdates } from './features/updates/AppUpdates';
 import { macTitlebar, native } from './platform/window';
-import { ConnectProvider } from './features/connect/useConnect';
+import { ConnectProvider, useConnect } from './features/connect/useConnect';
+import { PendingActions } from './features/connect/PendingActions';
+import { actionCount, pendingActions } from './features/connect/pending';
 import { RemoteComputersProvider } from './features/controls/useRemoteComputers';
+
+function Dock(props: Omit<Parameters<typeof NavigationDock>[0], 'pending'>) {
+  const { status } = useConnect();
+  return <NavigationDock {...props} pending={actionCount(pendingActions(status))} />;
+}
 
 export function App() {
   const [route, setRoute] = useState<{ view: PanelView; visited: PanelView[]; direction: 'forward' | 'back' }>({
@@ -112,7 +119,8 @@ export function App() {
       <AppUpdates visible={view === 'settings'} onAvailability={setUpdateAvailable} />
     </main>
     <footer className="dock-area">
-      <NavigationDock view={view} onNavigate={navigate} updateAvailable={updateAvailable} />
+      <PendingActions compact={view === 'devices'} onReview={() => openDevices({ type: 'connect' })} />
+      <Dock view={view} onNavigate={navigate} updateAvailable={updateAvailable} />
     </footer>
   </div></RemoteComputersProvider></ConnectProvider>;
 }

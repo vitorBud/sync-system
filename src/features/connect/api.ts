@@ -34,7 +34,7 @@ export type Transfer = {
   id: string; peerName: string; name: string; incoming: boolean; bytes: number; size: number;
   state: keyof typeof transferLabels; bytesPerSecond: number; atUtcMs: number; saved: boolean;
 };
-export type FileRequest = { id: string; title: string; peerName: string };
+export type FileRequest = { id: string; title: string; peerName: string; expiresAtUtcMs?: number };
 export type ConnectStatus = {
   enabled: boolean; active: boolean; localName: string; address: string | null;
   discoveryAvailable: boolean; nearby: Nearby[]; peers: Peer[]; pairings: Pairing[]; issue: string | null; sharedRevision: number;
