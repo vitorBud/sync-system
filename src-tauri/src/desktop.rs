@@ -63,6 +63,12 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     show(app.handle())?;
+    // Aberto pelo sistema no login: fica minimizado, à espera na barra de tarefas ou no Dock.
+    if crate::core::login_item::launched_at_login() {
+        if let Some(window) = app.get_webview_window("main") {
+            let _ = window.minimize();
+        }
+    }
     Ok(())
 }
 

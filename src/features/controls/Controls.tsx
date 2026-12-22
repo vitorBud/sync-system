@@ -21,7 +21,7 @@ import './devices.css';
 
 const fallbackSettings: Settings = { version: 1, wakeTarget: null };
 
-export type DeviceEntry = { type: 'add' } | { type: 'edit'; id: string } | { type: 'connect' };
+export type DeviceEntry = { type: 'add' } | { type: 'edit'; id: string } | { type: 'connect' } | { type: 'select'; id: string };
 
 export function Controls({ onOpenGuide, entry }: {
   onOpenGuide?: (topic: GuideTopic) => void;
@@ -57,6 +57,7 @@ export function Controls({ onOpenGuide, entry }: {
     if (entry.type === 'edit' && !remote) return;
     consumed.current = entry;
     if (entry.type === 'add') setDraft(emptyDraft);
+    if (entry.type === 'select') setSelected(entry.id);
     if (entry.type === 'edit') {
       const computer = remote?.settings.computers.find(item => item.deviceId === entry.id);
       if (computer) { setSelected(computer.deviceId); setDraft(computer); }

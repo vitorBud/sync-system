@@ -5,7 +5,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -43,6 +43,7 @@ pub struct AutomationRule {
 pub struct AutomationConfig {
     pub version: u8,
     pub enabled: bool,
+    /// Legado: preservado ao salvar, mas o início com o sistema agora fica em `login_item`.
     #[serde(default)]
     pub launch_on_startup: bool,
     #[serde(default = "default_poll_secs")]
@@ -231,39 +232,6 @@ pub fn setup_automation_store(app: &mut tauri::App) -> Result<(), Box<dyn std::e
     Ok(())
 }
 
-#[cfg(target_os = "windows")]
-fn sync_windows_autostart(enabled: bool) -> Result<(), String> {
-    use std::os::windows::process::CommandExt;
-    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-    let value_name = "SyncSystem";
-    if enabled {
-        let exe = std::env::current_exe()
-            .map_err(|_| "Não foi possível localizar o executável do app.".to_owned())?;
-        let cmd_val = format!("\"{}\"", exe.display());
-        let out = std::process::Command::new("reg")
-            .args([
-                "add", key, "/v", value_name, "/t", "REG_SZ", "/d", &cmd_val, "/f",
-            ])
-            .creation_flags(0x08000000)
-            .output()
-            .map_err(|_| "Falha ao configurar inicialização no Windows.".to_owned())?;
-        if !out.status.success() {
-            return Err("O Windows recusou registrar a inicialização automática.".into());
-        }
-    } else {
-        let _ = std::process::Command::new("reg")
-            .args(["delete", key, "/v", value_name, "/f"])
-            .creation_flags(0x08000000)
-            .output();
-    }
-    Ok(())
-}
-
-#[cfg(not(target_os = "windows"))]
-fn sync_windows_autostart(_enabled: bool) -> Result<(), String> {
-    Ok(())
-}
-
 fn execute_step(
     app: &AppHandle,
     step: &AutomationStep,
@@ -334,8 +302,10 @@ pub fn run_rule_blocking(
     entry
 }
 
+/// Minutos desde 1970 no relógio local. Um horário agendado é um resto desta contagem
+/// por 1.440, o que permite saber se ele caiu entre duas verificações.
 #[cfg(target_os = "windows")]
-fn local_date_time() -> (u16, u16, u16, u8, u8) {
+fn local_minute_stamp() -> Option<i64> {
     #[repr(C)]
     struct SystemTimeWin {
         year: u16,
@@ -363,16 +333,109 @@ fn local_date_time() -> (u16, u16, u16, u8, u8) {
     unsafe {
         GetLocalTime(&mut st);
     }
-    (st.year, st.month, st.day, st.hour as u8, st.minute as u8)
+    let days = days_from_civil(i64::from(st.year), i64::from(st.month), i64::from(st.day));
+    Some(days * 1440 + i64::from(st.hour) * 60 + i64::from(st.minute))
 }
 
-#[cfg(not(target_os = "windows"))]
-fn local_date_time() -> (u16, u16, u16, u8, u8) {
-    (1970, 1, 1, 0, 0)
+/// No macOS a hora local vem de `localtime_r`. Antes os agendamentos nunca disparavam
+/// ali, porque a hora era fixa em 1970.
+#[cfg(target_os = "macos")]
+fn local_minute_stamp() -> Option<i64> {
+    let now = unsafe { libc::time(std::ptr::null_mut()) };
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    if unsafe { libc::localtime_r(&now, &mut tm) }.is_null() {
+        return None;
+    }
+    let days = days_from_civil(
+        i64::from(tm.tm_year) + 1900,
+        i64::from(tm.tm_mon) + 1,
+        i64::from(tm.tm_mday),
+    );
+    Some(days * 1440 + i64::from(tm.tm_hour) * 60 + i64::from(tm.tm_min))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
+fn local_minute_stamp() -> Option<i64> {
+    None
+}
+
+/// Dias desde 1970-01-01 no calendário gregoriano (algoritmo de Howard Hinnant).
+#[cfg_attr(not(any(target_os = "windows", target_os = "macos", test)), allow(dead_code))]
+fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let yoe = year - era * 400;
+    let mp = (month + 9) % 12;
+    let doy = (153 * mp + 2) / 5 + day - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
+/// Quanto tempo depois um horário perdido ainda dispara. Cobre o intervalo de verificação
+/// e uma regra lenta. Fica curto de propósito: um "desligar às 23h" não roda de manhã,
+/// quando o computador sai da suspensão.
+const SCHEDULE_CATCH_UP_MINUTES: i64 = 10;
+
+/// Minuto agendado que venceu desde a última verificação (D7). Antes o horário só disparava
+/// se a verificação caísse exatamente naquele minuto, e podia ser pulado com intervalo acima
+/// de 60 s ou durante uma regra demorada. Devolve o minuto vencido, para não repetir.
+fn due_schedule_minute(
+    previous: Option<i64>,
+    now: i64,
+    hour: u8,
+    minute: u8,
+    last_fired: Option<i64>,
+) -> Option<i64> {
+    let target = i64::from(hour) * 60 + i64::from(minute);
+    let earliest = match previous {
+        // Depois de um intervalo grande, como uma suspensão, vale só o minuto atual.
+        Some(previous) if previous < now && now - previous <= SCHEDULE_CATCH_UP_MINUTES => {
+            previous + 1
+        }
+        _ => now,
+    };
+    let offset = (now - target).rem_euclid(1440);
+    let candidate = now - offset;
+    (candidate >= earliest && last_fired != Some(candidate)).then_some(candidate)
+}
+
+/// Uma regra automática roda numa linha própria: uma regra lenta ou parada não atrasa as
+/// outras nem a verificação. A mesma regra não roda duas vezes ao mesmo tempo.
+fn spawn_rule(
+    app: &AppHandle,
+    running: &Arc<Mutex<HashSet<String>>>,
+    rule: AutomationRule,
+    label: &'static str,
+    allow_destructive: bool,
+) {
+    let Ok(mut guard) = running.lock() else {
+        return;
+    };
+    if !guard.insert(rule.id.clone()) {
+        return;
+    }
+    drop(guard);
+    let app = app.clone();
+    let active = running.clone();
+    let id = rule.id.clone();
+    let spawned = std::thread::Builder::new()
+        .name("sync-automation-rule".into())
+        .spawn(move || {
+            run_rule_blocking(&app, &rule, label, allow_destructive);
+            if let Ok(mut guard) = active.lock() {
+                guard.remove(&rule.id);
+            }
+        });
+    if spawned.is_err() {
+        if let Ok(mut guard) = running.lock() {
+            guard.remove(&id);
+        }
+    }
 }
 
 pub fn start_automation_loop(app: AppHandle) {
     std::thread::spawn(move || {
+        let running: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
         // Run startup rules shortly after window setup.
         std::thread::sleep(Duration::from_secs(2));
         if let Ok(cfg) = app.state::<AutomationStore>().load() {
@@ -383,13 +446,14 @@ pub fn start_automation_loop(app: AppHandle) {
                     .iter()
                     .filter(|r| r.enabled && r.trigger == Trigger::AppStartup)
                 {
-                    run_rule_blocking(&app, rule, "Ao iniciar", allow);
+                    spawn_rule(&app, &running, rule.clone(), "Ao iniciar", allow);
                 }
             }
         }
 
         let mut prev_processes: Option<HashSet<String>> = None;
-        let mut last_schedule_key: HashMap<String, String> = HashMap::new();
+        let mut last_fired: HashMap<String, i64> = HashMap::new();
+        let mut previous_minute: Option<i64> = None;
 
         loop {
             let cfg = match app.state::<AutomationStore>().load() {
@@ -406,6 +470,7 @@ pub fn start_automation_loop(app: AppHandle) {
                     r.enabled && !matches!(r.trigger, Trigger::Manual | Trigger::AppStartup)
                 });
             if !has_auto {
+                previous_minute = None;
                 std::thread::sleep(Duration::from_secs(sleep_secs));
                 continue;
             }
@@ -451,31 +516,37 @@ pub fn start_automation_loop(app: AppHandle) {
             }
 
             if needs_schedule {
-                let (y, m, d, hour, minute) = local_date_time();
-                let key = format!("{y:04}-{m:02}-{d:02} {hour:02}:{minute:02}");
-                for rule in cfg.rules.iter().filter(|r| r.enabled) {
-                    if let Trigger::Schedule {
-                        hour: target_h,
-                        minute: target_m,
-                    } = rule.trigger
-                    {
-                        if hour == target_h
-                            && minute == target_m
-                            && last_schedule_key.get(&rule.id).map(String::as_str) != Some(&key)
-                        {
-                            last_schedule_key.insert(rule.id.clone(), key.clone());
-                            to_run.push((rule.clone(), "Horário agendado"));
+                if let Some(now) = local_minute_stamp() {
+                    for rule in cfg.rules.iter().filter(|r| r.enabled) {
+                        if let Trigger::Schedule { hour, minute } = rule.trigger {
+                            let last = last_fired.get(&rule.id).copied();
+                            if let Some(fired) =
+                                due_schedule_minute(previous_minute, now, hour, minute, last)
+                            {
+                                last_fired.insert(rule.id.clone(), fired);
+                                to_run.push((rule.clone(), "Horário agendado"));
+                            }
                         }
                     }
+                    previous_minute = Some(now);
                 }
+            } else {
+                previous_minute = None;
             }
 
             let allow_destructive = !cfg.confirm_destructive;
             for (rule, label) in to_run {
-                run_rule_blocking(&app, &rule, label, allow_destructive);
+                spawn_rule(&app, &running, rule, label, allow_destructive);
             }
 
-            std::thread::sleep(Duration::from_secs(sleep_secs));
+            // Com horários agendados, a verificação fica abaixo de meio minuto,
+            // para que o atraso seja pequeno mesmo com um intervalo longo.
+            let pause = if needs_schedule {
+                sleep_secs.min(20)
+            } else {
+                sleep_secs
+            };
+            std::thread::sleep(Duration::from_secs(pause));
         }
     });
 }
@@ -491,7 +562,8 @@ pub fn save_automation_config(
     config: AutomationConfig,
 ) -> Result<(), String> {
     config.validate()?;
-    sync_windows_autostart(config.launch_on_startup)?;
+    // O início com o sistema saiu daqui: fica em Configurações e lê o estado do próprio
+    // sistema (core::login_item). Salvar uma automação não regrava mais o registro.
     store.save(&config)
 }
 
@@ -531,6 +603,67 @@ pub async fn run_automation_rule(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn at(day: i64, hour: i64, minute: i64) -> i64 {
+        day * 1440 + hour * 60 + minute
+    }
+
+    #[test]
+    fn civil_days_match_known_dates() {
+        assert_eq!(days_from_civil(1970, 1, 1), 0);
+        assert_eq!(days_from_civil(2000, 3, 1), 11_017);
+        assert_eq!(days_from_civil(2026, 12, 21), 20_808);
+        assert_eq!(days_from_civil(2024, 3, 1) - days_from_civil(2024, 2, 28), 2);
+    }
+
+    #[test]
+    fn schedule_fires_when_the_minute_falls_between_two_checks() {
+        // Verificação às 21:58 e às 22:02, com a regra marcada para 22:00.
+        let fired = due_schedule_minute(Some(at(10, 21, 58)), at(10, 22, 2), 22, 0, None);
+        assert_eq!(fired, Some(at(10, 22, 0)));
+        // A mesma regra não repete na verificação seguinte.
+        assert_eq!(
+            due_schedule_minute(Some(at(10, 22, 2)), at(10, 22, 3), 22, 0, fired),
+            None
+        );
+        // No dia seguinte dispara de novo.
+        assert_eq!(
+            due_schedule_minute(Some(at(11, 21, 59)), at(11, 22, 0), 22, 0, fired),
+            Some(at(11, 22, 0))
+        );
+    }
+
+    #[test]
+    fn schedule_fires_exactly_on_the_minute_and_across_midnight() {
+        assert_eq!(
+            due_schedule_minute(None, at(3, 7, 30), 7, 30, None),
+            Some(at(3, 7, 30))
+        );
+        assert_eq!(
+            due_schedule_minute(Some(at(3, 23, 57)), at(4, 0, 2), 0, 0, None),
+            Some(at(4, 0, 0))
+        );
+    }
+
+    #[test]
+    fn schedule_does_not_fire_late_after_sleep_or_at_startup() {
+        // Saída da suspensão horas depois: o "desligar às 23h" não roda de manhã.
+        assert_eq!(
+            due_schedule_minute(Some(at(5, 22, 50)), at(6, 8, 0), 23, 0, None),
+            None
+        );
+        // Ao abrir o app depois do horário, o agendamento de hoje já passou.
+        assert_eq!(due_schedule_minute(None, at(5, 23, 4), 23, 0, None), None);
+        // Uma regra lenta atrasa a verificação em até 10 minutos sem perder o horário.
+        assert_eq!(
+            due_schedule_minute(Some(at(5, 22, 55)), at(5, 23, 5), 23, 0, None),
+            Some(at(5, 23, 0))
+        );
+        assert_eq!(
+            due_schedule_minute(Some(at(5, 22, 54)), at(5, 23, 5), 23, 0, None),
+            None
+        );
+    }
 
     #[test]
     fn validates_schedule_and_delay_bounds() {

@@ -41,8 +41,10 @@ function emptyRule(): AutomationRule {
   };
 }
 
+/** Gatilhos que dependem da lista de processos, disponível só no Windows. O horário diário
+ * funciona também no macOS. */
 function windowsTrigger(trigger: Trigger['type']) {
-  return trigger === 'schedule' || trigger === 'game_started' || trigger === 'game_stopped';
+  return trigger === 'game_started' || trigger === 'game_stopped';
 }
 
 export function Automations() {
@@ -166,7 +168,7 @@ export function Automations() {
     {error && <p className="control-feedback" role="alert">{maskedText(error)}</p>}
     {feedback && <p className="control-feedback" role="status">{maskedText(feedback)}</p>}
     {!native && <p className="module-note">Abra o aplicativo desktop para configurar automações.</p>}
-    {native && !windowsDesktop && <p className="module-note">Horário diário, detecção de jogos em execução, início com o sistema e desligamento local estão disponíveis no Windows.</p>}
+    {native && !windowsDesktop && <p className="module-note">Detecção de jogos em execução e desligamento local estão disponíveis no Windows. O início com o sistema fica em Configurações.</p>}
     {!config && busy && <p className="module-note motion-loading" role="status">Carregando automações…</p>}
 
     {config && <details className="module-panel glass-surface automation-preferences">
@@ -181,17 +183,6 @@ export function Automations() {
           <span />
         </button>
       </div>
-
-      {windowsDesktop && <div className="setting-row spaced">
-        <div>
-          <h2>Iniciar com o Windows</h2>
-          <p>Abre o Sync System na inicialização.</p>
-        </div>
-        <button className="switch" role="switch" aria-checked={config.launchOnStartup} aria-label="Iniciar com Windows" disabled={!native || busy}
-          onClick={() => void persist({ ...config, launchOnStartup: !config.launchOnStartup }, 'Inicialização do Windows atualizada.')}>
-          <span />
-        </button>
-      </div>}
 
       <div className="setting-row spaced">
         <div>
@@ -229,7 +220,7 @@ export function Automations() {
           }}>
             <option value="manual">Manual (botão 1-clique)</option>
             <option value="app_startup">Ao iniciar o Sync System</option>
-            <option value="schedule" disabled={!windowsDesktop && editing.trigger.type !== 'schedule'}>Horário diário</option>
+            <option value="schedule">Horário diário</option>
             <option value="game_started" disabled={!windowsDesktop && editing.trigger.type !== 'game_started'}>Quando um jogo abrir</option>
             <option value="game_stopped" disabled={!windowsDesktop && editing.trigger.type !== 'game_stopped'}>Quando um jogo fechar</option>
           </select>

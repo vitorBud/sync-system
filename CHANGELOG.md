@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026
+
+- Central de comandos com Ctrl+K no Windows e ⌘K no macOS, ou pelo botão "Comandos" na barra superior. Busca módulos, computadores cadastrados, tutoriais e ações, ignorando acentos. Abre um computador direto em Dispositivos, revisa pendências, busca jogos e oculta dados sensíveis.
+- Iniciar com o sistema agora fica em Configurações e funciona também no macOS, por um LaunchAgent do usuário. O estado vem do próprio sistema. Aberto no login, o Sync System começa minimizado. Salvar uma automação não altera mais essa opção.
+- Horários agendados não são mais pulados quando a verificação cai fora do minuto exato ou durante uma automação demorada. Um horário perdido ainda dispara por até 10 minutos, mas não horas depois de uma suspensão. Os agendamentos passam a funcionar no macOS.
+- Cada automação roda de forma independente: uma regra lenta não atrasa as outras, e a mesma regra não roda duas vezes ao mesmo tempo.
+- O Connect não desiste mais de reabrir quando a identidade do Memory demora no início. Ele tenta de novo com espera crescente até conseguir.
+- Testes automáticos em cada alteração, no Windows e em um Mac Apple Silicon real do GitHub.
+
 ## 0.2.2 · Nova interface · 21/12/2026
 
 - Central "Aguardando você" acima do dock, visível em qualquer módulo: arquivo chegando, pedido de arquivo, pareamento e envio aguardando o outro computador, com prazo restante e ações diretas. O ícone de Dispositivos ganha um indicador, e a janela pede atenção na barra de tarefas ou no Dock quando está em segundo plano.

@@ -1,4 +1,4 @@
-import { Activity, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { hideSensitiveValues, usePrivacyLifecycle } from './design-system/privacy/visibility';
 import { flushSync } from 'react-dom';
 import { NavigationDock } from './components/layout/NavigationDock';
@@ -19,6 +19,8 @@ import { ConnectProvider, useConnect } from './features/connect/useConnect';
 import { PendingActions } from './features/connect/PendingActions';
 import { actionCount, pendingActions } from './features/connect/pending';
 import { RemoteComputersProvider } from './features/controls/useRemoteComputers';
+import { CommandCenter } from './features/commands/CommandCenter';
+import { isPaletteShortcut } from './features/commands/commands';
 
 function Dock(props: Omit<Parameters<typeof NavigationDock>[0], 'pending'>) {
   const { status } = useConnect();
@@ -38,6 +40,7 @@ export function App() {
   const [gameSearch, setGameSearch] = useState<{ query: string }>();
   const [error, setError] = useState('');
   const [updateAvailable, setUpdateAvailable] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const content = useRef<HTMLElement>(null);
   const scroll = useRef<Partial<Record<PanelView, number>>>({});
   const focusContent = useRef(false);
@@ -46,12 +49,26 @@ export function App() {
     document.documentElement.dataset.runtime = native ? 'native' : 'browser';
   }, []);
 
+  // Ctrl+K no Windows, ⌘K no macOS. Não abre por cima de outro diálogo.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isPaletteShortcut(event, macTitlebar || /Macintosh/.test(navigator.userAgent))) return;
+      event.preventDefault();
+      if (document.querySelector('dialog[open]')) return;
+      setPaletteOpen(true);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   useLayoutEffect(() => {
     if (!content.current) return;
     content.current.scrollTop = scroll.current[view] ?? 0;
     if (focusContent.current) content.current.focus({ preventScroll: true });
     focusContent.current = false;
   }, [view]);
+
+  const closePalette = useCallback(() => setPaletteOpen(false), []);
 
   function navigate(tab: PanelView) {
     setDeviceEntry(undefined);
@@ -68,6 +85,11 @@ export function App() {
       direction: navigation.findIndex(item => item.id === tab) < navigation.findIndex(item => item.id === current.view)
         ? 'back' : 'forward',
     }));
+  }
+
+  function searchGames(query: string) {
+    setGameSearch({ query: query.toLowerCase() });
+    navigate('games');
   }
 
   function openGuide(topic: GuideTopic) {
@@ -108,7 +130,9 @@ export function App() {
     data-window-hidden={!motion.window.visible || undefined}>
     <SpatialBackground />
     <TopBar title={viewTitle(view)} showSearch={view !== 'games' && view !== 'memory'} query={searchQuery}
-      onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError} />
+      onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError} onOpenCommands={() => setPaletteOpen(true)} />
+    {paletteOpen && <CommandCenter onClose={closePalette} onNavigate={navigate} onOpenDevices={openDevices}
+      onOpenGuide={openGuide} onSearchGames={searchGames} />}
     <main className="app-content" data-view={view} ref={content} tabIndex={-1} aria-label={viewTitle(view)}>
       {error && <p className="control-feedback" role="alert">{error}</p>}
       {route.visited.map(page => <Activity key={page} mode={page === view ? 'visible' : 'hidden'}>

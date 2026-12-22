@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMotionSettings } from '../../design-system/motion/MotionProvider';
 import { motionModes } from '../../design-system/motion/preferences';
-import { native } from '../../platform/window';
+import { macTitlebar, native } from '../../platform/window';
+import { loginItemStatus, setLoginItem, type LoginItemStatus } from './loginItem';
 import { useConnect } from '../connect/useConnect';
 
 function runtimeLabel() {
@@ -10,6 +11,50 @@ function runtimeLabel() {
   if (/Macintosh/.test(agent)) return native ? 'macOS · WKWebView' : 'macOS · navegador';
   if (/Linux/.test(agent)) return native ? 'Linux · WebKitGTK' : 'Linux · navegador';
   return native ? 'Desktop · motor não identificado' : 'Navegador';
+}
+
+function LoginItemSetting() {
+  const [status, setStatus] = useState<LoginItemStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const system = macTitlebar ? 'macOS' : 'Windows';
+
+  useEffect(() => {
+    let alive = true;
+    loginItemStatus().then(next => { if (alive) setStatus(next); }).catch(() => { if (alive) setStatus({ supported: false, enabled: false }); });
+    return () => { alive = false; };
+  }, []);
+
+  async function toggle() {
+    if (!status) return;
+    setBusy(true);
+    setMessage('');
+    try {
+      const next = await setLoginItem(!status.enabled);
+      setStatus(next);
+      setMessage(next.enabled ? `O Sync System vai abrir minimizado quando você entrar no ${system}.` : `O Sync System não abre mais com o ${system}.`);
+    } catch (error) {
+      setMessage(String(error instanceof Error ? error.message : error));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const unsupported = status !== null && !status.supported;
+  return <div className="module-panel glass-surface preference-line">
+    <div>
+      <h2 id="login-item-title">Iniciar com o {system}</h2>
+      <p id="login-item-help">{unsupported
+        ? macTitlebar ? 'Instale o Sync System em Aplicativos para usar esta opção.' : 'Indisponível neste sistema.'
+        : 'Abre o Sync System minimizado ao entrar na sua conta, para manter o Connect e as automações ativos.'}</p>
+      {message && <p role="status">{message}</p>}
+    </div>
+    <button className="switch" type="button" role="switch" aria-checked={status?.enabled ?? false}
+      aria-labelledby="login-item-title" aria-describedby="login-item-help"
+      disabled={!status || unsupported || busy} onClick={() => void toggle()}>
+      <span />
+    </button>
+  </div>;
 }
 
 export function Settings({ onOpenDevices }: { onOpenDevices: () => void }) {
@@ -65,6 +110,7 @@ export function Settings({ onOpenDevices }: { onOpenDevices: () => void }) {
       <pre aria-label="Diagnóstico local">{report}</pre>
       <button className="ui-button" type="button" onClick={refreshDiagnostics}>Atualizar diagnóstico</button>
     </details>
+    {native && <LoginItemSetting />}
     {native && <div className="module-panel glass-surface preference-line">
       <div><h2>SYNC Anywhere</h2>
         <p>{status?.privateListenerReady ? 'Recebimento pela rede privada ativo.' : status?.privateListener

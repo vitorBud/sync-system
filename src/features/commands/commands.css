@@ -1,0 +1,126 @@
+/* Central de comandos. Usa o diálogo comum (entrada e saída com os tokens de movimento)
+   e só transições curtas de cor e opacidade, mantidas no modo Reduzido. */
+
+.topbar-commands {
+  --glass-tint: #14212fad;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  min-height: 33px;
+  padding: 0 8px 0 11px;
+  border-radius: var(--radius-pill);
+  color: var(--color-muted);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast);
+}
+.topbar-commands:hover, .topbar-commands:focus-visible {
+  border-color: var(--glass-edge-active);
+  background-color: #172b39d6;
+  color: var(--color-text);
+}
+.topbar-commands .ui-icon { width: 15px; height: 15px; }
+.topbar-commands kbd, .command-palette kbd {
+  padding: 1px 6px;
+  border: 1px solid #daedfd26;
+  border-radius: 5px;
+  background: #d6ebfd0d;
+  color: var(--color-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+}
+@media (max-width: 760px) {
+  .topbar-commands span, .topbar-commands kbd { display: none; }
+}
+
+.sync-dialog.command-palette {
+  width: min(600px, calc(100% - 32px));
+  margin-top: min(14dvh, 120px);
+  padding: 0;
+  overflow: hidden;
+}
+/* O título fica para leitores de tela; o campo já diz o que fazer. */
+.command-palette > h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.command-palette-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid #daedfd1a;
+}
+.command-palette-field .ui-icon { flex: none; width: 18px; height: 18px; color: var(--color-accent); }
+.command-palette-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--color-text);
+  font-size: 15px;
+}
+.command-palette-field input::placeholder { color: var(--color-muted); }
+
+.command-palette-list {
+  max-height: min(52dvh, 420px);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+.command-palette-group {
+  display: block;
+  padding: 10px 10px 4px;
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: var(--font-semibold);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.command-palette-option {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  color: var(--color-silver);
+  cursor: pointer;
+  transition: background-color var(--motion-instant), border-color var(--motion-instant), color var(--motion-instant);
+}
+.command-palette-option .ui-icon { flex: none; width: 16px; height: 16px; color: var(--color-muted); }
+.command-palette-option > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.command-palette-option small { flex: none; color: var(--color-muted); font-size: 12px; }
+.command-palette-option[aria-selected="true"] {
+  border-color: #8fd0ef3d;
+  background: var(--color-accent-surface);
+  color: var(--color-text);
+}
+.command-palette-option[aria-selected="true"] .ui-icon { color: var(--color-accent); }
+
+.command-palette-empty { padding: 18px 16px; color: var(--color-muted); }
+.command-palette-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 1px solid #daedfd1a;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+.command-palette-foot span { display: inline-flex; align-items: center; gap: 4px; }
+@media (forced-colors: active) {
+  .command-palette-option[aria-selected="true"] { outline: 2px solid Highlight; }
+}

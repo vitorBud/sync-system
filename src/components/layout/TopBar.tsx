@@ -4,13 +4,14 @@ import { closeWindow, dragWindow, macTitlebar, minimizeWindow, native, readMaxim
 import { Icon } from './Icon';
 import { SyncMark } from './SyncMark';
 
-export function TopBar({ title, showSearch, query, onQueryChange, onSearch, onError }: {
+export function TopBar({ title, showSearch, query, onQueryChange, onSearch, onError, onOpenCommands }: {
   title: string | undefined;
   showSearch: boolean;
   query: string;
   onQueryChange: (query: string) => void;
   onSearch: (event: FormEvent<HTMLFormElement>) => void;
   onError: (message: string) => void;
+  onOpenCommands: () => void;
 }) {
   const [maximized, setMaximized] = useState(false);
 
@@ -48,7 +49,7 @@ export function TopBar({ title, showSearch, query, onQueryChange, onSearch, onEr
 
   return <header className="topbar" onPointerDown={event => {
     if (!native || event.button !== 0 || !(event.target instanceof Element)) return;
-    if (!event.target.closest('form, .window-actions')) run(dragWindow, 'Não foi possível mover a janela.');
+    if (!event.target.closest('form, button, .window-actions')) run(dragWindow, 'Não foi possível mover a janela.');
   }}>
     <div className="topbar-brand">
       <SyncMark size={28} />
@@ -57,6 +58,10 @@ export function TopBar({ title, showSearch, query, onQueryChange, onSearch, onEr
     <div className="topbar-title">{title}</div>
 
     <div className="topbar-tools">
+      <button className="topbar-commands glass-surface" type="button" onClick={onOpenCommands}
+        aria-label="Central de comandos" aria-keyshortcuts={macTitlebar ? 'Meta+K' : 'Control+K'} title="Central de comandos">
+        <Icon name="list" /><span>Comandos</span><kbd aria-hidden="true">{macTitlebar ? '⌘K' : 'Ctrl K'}</kbd>
+      </button>
       {showSearch && <form className="topbar-search glass-surface" role="search" onSubmit={onSearch}>
         <Icon name="search" />
         <input type="search" aria-label="Buscar jogo ou guia" placeholder="Buscar jogo ou guia…"

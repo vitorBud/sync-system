@@ -6,9 +6,9 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 
 ## Situação atual
 
-- **Versão preparada para publicação:** 0.2.2, em 21/12/2026, com a nova interface. A 0.2.0 não foi distribuída.
-- **Ainda pendente:** checkpoints 2 a 5 e a validação física de Anywhere e Bridge, que seguem em correções após a 0.2.0.
-- **Base automatizada:** 41 testes no frontend e 76 no Rust, todos aprovados no Windows em 20/12/2026.
+- **Versão preparada para publicação:** 0.2.3, em 21/12/2026, com a central de comandos e parte do checkpoint 2. A 0.2.0 não foi distribuída.
+- **Ainda pendente:** o restante dos checkpoints 2 a 5 e a validação física de Anywhere e Bridge, que seguem em correções após a 0.2.0.
+- **Base automatizada:** 54 testes no frontend e 83 no Rust, todos aprovados no Windows em 21/12/2026. A partir da 0.2.3 eles rodam a cada alteração também num Mac Apple Silicon do GitHub.
 - **Validado em equipamento real, 20/12/2026:** busca compartilhada e envio de arquivo pedido pelo Memory, do Windows para o macOS, na LAN.
 - **Falta principal:** validação em computadores e redes reais do restante, como o sentido de macOS para Windows, revogação, Anywhere e Bridge.
 
@@ -43,10 +43,10 @@ Resolve D1, D2 e parte de D6. **Implementado e testado no Windows; validação f
 
 ### Checkpoint 2 · Inicialização e vida em segundo plano
 
-Resolve D5, D12 e D15 e mede D18.
+Resolve D5, D12 e D15 e mede D18. **D5 e D12 implementados na 0.2.3; validação física pendente.**
 
-- O Connect volta a tentar até a identidade estar pronta.
-- Início com o sistema em Configurações, com solução para o macOS.
+- O Connect volta a tentar até a identidade estar pronta. *(0.2.3)*
+- Início com o sistema em Configurações, com solução para o macOS. *(0.2.3)*
 - Suspensão, bloqueio, retomada e troca de rede validados.
 - Medição de CPU, memória, bateria e crescimento dos bancos.
 
@@ -70,8 +70,8 @@ Resolve D3 e D11.
 
 ### Checkpoint 5 · Preparação da versão
 
-- D7 corrigido, por ser um defeito pequeno e isolado.
-- Testes automáticos em cada alteração e execução real em Apple Silicon (D16).
+- D7 corrigido, por ser um defeito pequeno e isolado. *(0.2.3)*
+- Testes automáticos em cada alteração e execução real em Apple Silicon (D16). *(0.2.3, testes; a abertura do app instalado em Apple Silicon segue manual)*
 - Instalação limpa e atualização de 0.1.13 para 0.2.0.
 - Documentação alinhada e versão alterada somente com aprovação.
 

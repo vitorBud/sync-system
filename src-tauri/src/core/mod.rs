@@ -1,4 +1,5 @@
 pub mod automation;
+pub mod login_item;
 pub mod settings;
 
 use crate::integrations::power;

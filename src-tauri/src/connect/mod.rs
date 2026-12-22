@@ -40,20 +40,60 @@ pub(crate) fn setup(app: &App) {
         return;
     };
     tauri::async_runtime::spawn_blocking(move || {
-        let Ok((true, name)) = connect.stored_preferences() else {
-            return;
-        };
-        for _ in 0..30 {
-            if let Ok(id) = memory.installation_id() {
-                if connect.restore(&id, &name).is_err() {
-                    connect.temporarily_unavailable();
-                }
+        // Restauração persistente (D5): a identidade do Memory pode demorar no primeiro início,
+        // e a abertura do serviço pode falhar por algo passageiro, como a rede ainda subindo.
+        // O Connect tenta de novo com espera crescente, sem desistir. `restore` encerra sozinho
+        // quando o usuário desliga o Connect ou quando o serviço já está ativo.
+        let mut attempt = 0u32;
+        loop {
+            let Ok((true, name)) = connect.stored_preferences() else {
+                return;
+            };
+            let restored = memory
+                .installation_id()
+                .ok()
+                .is_some_and(|id| connect.restore(&id, &name).is_ok());
+            if restored {
                 return;
             }
-            thread::sleep(Duration::from_millis(100));
+            // Avisa só depois de alguns segundos, para não piscar um erro num início lento.
+            if attempt == RESTORE_NOTICE_AFTER {
+                connect.temporarily_unavailable();
+            }
+            thread::sleep(restore_delay(attempt));
+            attempt = attempt.saturating_add(1);
         }
-        connect.temporarily_unavailable();
     });
+}
+
+/// Tentativas rápidas antes de mostrar que o Connect está indisponível (cerca de 3 s).
+const RESTORE_NOTICE_AFTER: u32 = 14;
+
+/// Espera antes da próxima tentativa de restaurar o Connect: 100 ms nas primeiras,
+/// dobrando depois até 30 s.
+fn restore_delay(attempt: u32) -> Duration {
+    if attempt < 10 {
+        return Duration::from_millis(100);
+    }
+    let millis = 250u64.saturating_mul(1u64 << (attempt - 10).min(7));
+    Duration::from_millis(millis.min(30_000))
+}
+
+#[cfg(test)]
+mod restore_tests {
+    use super::{restore_delay, RESTORE_NOTICE_AFTER};
+    use std::time::Duration;
+
+    #[test]
+    fn restore_retries_quickly_then_backs_off_without_giving_up() {
+        assert_eq!(restore_delay(0), Duration::from_millis(100));
+        assert_eq!(restore_delay(9), Duration::from_millis(100));
+        assert!(restore_delay(11) > restore_delay(10));
+        assert_eq!(restore_delay(40), Duration::from_secs(30));
+        assert_eq!(restore_delay(u32::MAX), Duration::from_secs(30));
+        let before_notice: Duration = (0..RESTORE_NOTICE_AFTER).map(restore_delay).sum();
+        assert!(before_notice >= Duration::from_secs(2) && before_notice <= Duration::from_secs(5));
+    }
 }
 
 pub(crate) fn stop(app: &AppHandle) {
