@@ -26,7 +26,7 @@ jobs:
             os: windows-latest
           # Runner nativo Apple Silicon: os testes do Rust rodam em ARM64 de verdade.
           - label: macOS ARM64
-            os: macos-14
+            os: macos-15
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:

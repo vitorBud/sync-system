@@ -344,7 +344,7 @@ Checkpoint 1, em 20/12/2026, na branch `feat/anywhere-0.2.0`. As referências de
 | D5 | Corrigido na 0.2.3 | A restauração tenta de novo com espera crescente, sem limite, e avisa após cerca de 5 s. Teste do intervalo de espera. Início lento real pendente. |
 | D7 | Corrigido na 0.2.3 | Horário que cai entre duas verificações dispara, com janela de 10 minutos, e não dispara depois de uma suspensão longa. Cada regra roda numa linha própria. Quatro testes de agendamento. A hora local passou a vir do sistema no macOS. Execução real em macOS pendente. |
 | D12 | Corrigido na 0.2.3 | Opção em Configurações, com estado lido do registro no Windows e de um LaunchAgent no macOS. Abertura minimizada com `--login`. Testes do pacote `.app` e do plist. Conferido no Edge com dados simulados. Login real no Windows e no macOS pendente. |
-| D16 | Corrigido em parte na 0.2.3 | `ci.yml` roda build e testes a cada push e pull request no Windows x64 e no macOS 14 ARM64. A notarização segue fora do escopo. |
+| D16 | Corrigido em parte na 0.2.3 | `ci.yml` roda build e testes a cada push e pull request no Windows x64 e no macOS 15 ARM64. A notarização segue fora do escopo. |
 | Identidade visual e campo WebGL | Publicado na 0.2.2 | Paleta, fundo, logo, dock, ligação em Dispositivos e campo de sincronização conferidos no Edge com dados simulados em 20/12/2026, sem erros no console. Desempenho do shader, aparência no WebView2 e no WKWebView instalados, ícones gerados no instalador e na bandeja seguem pendentes. |
 
 Na suíte do Connect, 20 testes passaram. Os totais após as mudanças são 41 testes no frontend e 76 no Rust.
