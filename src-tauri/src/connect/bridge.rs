@@ -352,6 +352,7 @@ mod tests {
             address: "192.168.10.2:45000".into(),
             last_seen: None,
             private_endpoint: None,
+            previous: None,
         };
         store::remember(db, &peer).unwrap();
         peer

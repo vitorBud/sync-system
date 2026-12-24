@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon, type IconName } from '../../components/layout/Icon';
-import { availability, routeLabel, rustdeskConfigured, rustdeskStatus, type RemoteDevice } from '../../core/connectivity';
+import { deviceAvailability, routeLabel, rustdeskConfigured, rustdeskStatus, type RemoteDevice } from '../../core/connectivity';
 import type { Capability, Device, Settings } from '../../core/devices';
 import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { SensitiveInput, SensitiveValue } from '../../design-system/privacy/SensitiveValue';
@@ -12,6 +12,7 @@ import { AnywhereLocal, AnywherePeer } from '../connect/Anywhere';
 import { bridgeAvailable, BridgeWake } from '../connect/BridgeWake';
 import { connectApi, connectError, peerLabels, shareGapLabels, updateRequiredText, type Peer, type SyncDiagnostics } from '../connect/api';
 import { ShareDialog } from '../connect/ShareDialog';
+import { ConnectIdentity } from '../connect/ConnectIdentity';
 import { TransferList } from '../connect/TransferList';
 import { queuedText } from '../connect/transferText';
 import { useConnect } from '../connect/useConnect';
@@ -19,6 +20,7 @@ import { formatDateTime } from '../memory/time';
 import { computerSetup, setups, SetupIcon, type Setup } from '../overview/LocalSetup';
 import { ConnectivityDetails } from './ConnectivityDetails';
 import { SettingsEditor } from './SettingsEditor';
+import { RelinkDevice } from './RelinkDevice';
 import { useRemoteComputers } from './useRemoteComputers';
 
 const BridgePanel = lazy(async () => ({ default: (await import('../connect/BridgePanel')).BridgePanel }));
@@ -115,8 +117,9 @@ function SharedMemoryCard({ peer, busy, perform }: {
   </Card>;
 }
 
-export function RemoteDetail({ device, localSetup, wake, controlBusy, onWake, onEdit }: {
+export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy, onWake, onEdit }: {
   device: RemoteDevice;
+  candidates: readonly RemoteDevice[];
   localSetup?: Setup;
   wake?: { device: Device; action: Capability };
   controlBusy: boolean;
@@ -131,7 +134,7 @@ export function RemoteDetail({ device, localSetup, wake, controlBusy, onWake, on
   const [unpair, setUnpair] = useState(false);
   const { peer, computer } = device;
   const attempt = attempts[device.id];
-  const present = availability(peer, attempt);
+  const present = deviceAvailability(device, attempt);
   const online = peer?.state === 'online' && peer.operationsReady !== false;
   const canAccess = !!computer && !!remote?.clientInstalled && rustdeskConfigured(computer, remote.localId);
   const canBridge = !!peer && peer.state !== 'online' && bridgeAvailable(status);
@@ -178,6 +181,8 @@ export function RemoteDetail({ device, localSetup, wake, controlBusy, onWake, on
       </div>
       {attempt && <p role={attempt.state === 'failed' ? 'alert' : 'status'}
         className={'control-feedback' + (attempt.state === 'starting' ? ' motion-loading' : '')}>{attempt.message}</p>}
+      {device.successor ? <RelinkDevice peer={device.successor} known={computer} candidates={[]} />
+        : peer && !computer && <RelinkDevice peer={peer} candidates={candidates} />}
       {peer?.updateRequired && <p role="status" className="control-feedback">{updateRequiredText}</p>}
       <Message feedback={feedback} />
     </section>
@@ -289,7 +294,8 @@ export function LocalDetail({ setup, localDevice, shutdown, wake, settings, cont
       aside={status?.active && <button type="button" className="ui-button hub-quiet" disabled={busy}
         onClick={() => void perform(() => connectApi.enable(status.localName, false))}>Desativar</button>}>
       {!status && <p className="motion-loading" role="status">Consultando o Connect…</p>}
-      {status && !status.active && <form className="device-settings" onSubmit={event => {
+      {status && <ConnectIdentity status={status} name={chosenName} refresh={refresh} />}
+      {status && !status.active && status.identity !== 'lost' && <form className="device-settings" onSubmit={event => {
         event.preventDefault();
         void perform(() => connectApi.enable(chosenName.trim(), true));
       }}>

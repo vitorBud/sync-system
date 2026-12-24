@@ -37,6 +37,10 @@ export function saveRemoteComputer(draft: RemoteDraft) {
   return invoke<RemoteState['settings']>('save_remote_computer', { draft });
 }
 
+export function relinkRemoteComputer(deviceId: string, fingerprint: string) {
+  return invoke<RemoteState['settings']>('relink_remote_computer', { deviceId, fingerprint });
+}
+
 export function removeRemoteComputer(deviceId: string) {
   return invoke<RemoteState['settings']>('remove_remote_computer', { deviceId });
 }

@@ -105,6 +105,8 @@ pub(super) struct Nearby {
 struct PeerView {
     device_id: String,
     fingerprint: String,
+    /// Chave que o mesmo computador usava antes, para oferecer o cadastro que já existe.
+    previous_fingerprint: Option<String>,
     name: String,
     last_seen_at_utc_ms: Option<i64>,
     state: &'static str,
@@ -184,6 +186,7 @@ pub(crate) struct Status {
     transfer_history: Vec<TransferView>,
     file_requests: Vec<FileRequestView>,
     route_offers: Vec<RouteOfferView>,
+    identity: &'static str,
 }
 
 struct Reachability {
@@ -219,6 +222,8 @@ struct State {
     route_offers: HashMap<String, RouteOffer>,
     features: HashMap<String, Known>,
     paces: HashMap<String, deliveries::Pace>,
+    /// A chave deste computador não abre. Só uma pessoa decide criar outra.
+    identity_lost: bool,
     /// Última presença avisada aos outros módulos.
     announced: HashMap<String, bool>,
 }
@@ -334,6 +339,7 @@ impl Connect {
                 route_offers: HashMap::new(),
                 features: HashMap::new(),
                 paces: HashMap::new(),
+                identity_lost: false,
                 announced: HashMap::new(),
             }),
             memory,
@@ -369,10 +375,43 @@ impl Connect {
         test: bool,
         restore: bool,
     ) -> io::Result<()> {
-        self.enable_with(installation, name, test, restore, || {
-            let material = keys::load_or_create(&self.0.directory, installation)?;
-            Tls::new(&material)
+        self.enable_with(installation, name, test, restore, |installation, create| {
+            Tls::new(&keys::load(&self.0.directory, installation, create)?)
         })
+    }
+
+    /// Identidade já usada, para ligar o Connect mesmo com a Memória indisponível.
+    pub(super) fn installation(&self) -> Option<String> {
+        store::installation(&self.state().ok()?.db).ok()?
+    }
+
+    pub(super) fn note_memory(&self, id: &str) -> io::Result<()> {
+        store::note_memory(&self.state()?.db, id).map_err(io::Error::other)
+    }
+
+    pub(super) fn acknowledge_memory(&self) -> io::Result<()> {
+        store::acknowledge_memory(&self.state()?.db).map_err(io::Error::other)?;
+        self.changed();
+        Ok(())
+    }
+
+    /// Cria outra chave depois que a anterior se perdeu. Os outros computadores não reconhecem
+    /// a nova, então os pareamentos daqui também saem.
+    pub(super) fn reset_identity(&self) -> io::Result<()> {
+        let peers = {
+            let state = self.state()?;
+            if state.running.is_some() || !state.identity_lost {
+                return Err(denied());
+            }
+            store::peers(&state.db).map_err(io::Error::other)?
+        };
+        for peer in peers {
+            self.revoke(&peer.fingerprint)?;
+        }
+        keys::discard(&self.0.directory)?;
+        self.state()?.identity_lost = false;
+        self.changed();
+        Ok(())
     }
 
     fn enable_with(
@@ -381,7 +420,7 @@ impl Connect {
         name: &str,
         test: bool,
         restore: bool,
-        identity: impl FnOnce() -> io::Result<Tls>,
+        identity: impl FnOnce(&str, bool) -> io::Result<Tls>,
     ) -> io::Result<()> {
         if !protocol::valid_id(installation) || !protocol::valid_name(name) {
             return Err(denied());
@@ -398,7 +437,25 @@ impl Connect {
             }
             return Err(io::Error::other("disable Connect before changing its name"));
         }
-        let tls = identity()?;
+        // O Connect guarda a própria identidade: recriar a Memória não desfaz os pareamentos.
+        let saved = store::installation(&state.db).map_err(io::Error::other)?;
+        let installation = saved.as_deref().unwrap_or(installation);
+        let paired = !store::peers(&state.db)
+            .map_err(io::Error::other)?
+            .is_empty();
+        let tls = match identity(installation, !paired) {
+            Ok(tls) => tls,
+            Err(problem) => {
+                state.identity_lost = keys::is_lost(&problem);
+                drop(state);
+                self.changed();
+                return Err(problem);
+            }
+        };
+        state.identity_lost = false;
+        if saved.is_none() {
+            store::set_installation(&state.db, installation).map_err(io::Error::other)?;
+        }
         let ip = if test {
             Ipv4Addr::LOCALHOST
         } else {
@@ -471,6 +528,9 @@ impl Connect {
 
     pub(super) fn temporarily_unavailable(&self) {
         if let Ok(mut state) = self.state() {
+            if state.identity_lost {
+                return;
+            }
             state.issue = Some("Não foi possível preparar a identidade ou abrir o serviço local.");
         }
         self.changed();
@@ -517,6 +577,15 @@ impl Connect {
             && self.state().is_ok_and(|state| {
                 store::find(&state.db, fingerprint).is_ok_and(|peer| peer.is_some())
             })
+    }
+
+    /// O par respondeu há pouco com esta chave?
+    pub(super) fn responding(&self, fingerprint: &str) -> bool {
+        self.state().is_ok_and(|state| {
+            state.reach.get(fingerprint).is_some_and(|reach| {
+                reach.failures == 0 && reach.seen.is_some_and(|seen| seen.elapsed() < ONLINE_AGE)
+            })
+        })
     }
 
     pub(crate) fn status(&self) -> io::Result<Status> {
@@ -572,6 +641,7 @@ impl Connect {
                 Ok(PeerView {
                     device_id: peer.installation.clone(),
                     fingerprint: peer.fingerprint.clone(),
+                    previous_fingerprint: peer.previous.clone(),
                     name: peer.name.clone(),
                     last_seen_at_utc_ms: peer.last_seen,
                     state: status,
@@ -661,6 +731,13 @@ impl Connect {
                 .values()
                 .map(|offer| offer.view.clone())
                 .collect(),
+            identity: if state.identity_lost {
+                "lost"
+            } else if store::memory_recreated(&state.db).map_err(io::Error::other)? {
+                "kept"
+            } else {
+                "current"
+            },
         })
     }
 }

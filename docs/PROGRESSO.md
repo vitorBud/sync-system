@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 2, itens 1 a 3 implementados. Próximo: item 4, identidade (D14, D15).
+Etapa 2, itens 1 a 4 implementados. Próximo: item 5, índice (D17, D8).
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -61,7 +61,7 @@ Etapa 2, itens 1 a 3 implementados. Próximo: item 4, identidade (D14, D15).
 | 1. Anywhere simples (D4, D9, D10) | Implementado. Troca, recusa e teste de rota cobertos em loopback; redes reais: M2 |
 | 2. Bridge (D3, D11) | Implementado; equipamentos reais: A2, G3 e M3. O bloqueio de suspensão foi testado só no macOS |
 | 3. Transferências (D13) | Implementado. Queda, reinício do destino, bloco danificado, origem alterada, cancelamento e revogação cobertos em loopback; máquinas reais: T1 e T2 |
-| 4. Identidade (D14, D15) | Não iniciado |
+| 4. Identidade (D14, D15) | Implementado. Troca de chave, Memória recriada e chave perdida cobertas com bancos temporários; máquinas reais: I1. A perda da chave no DPAPI não foi executada |
 | 5. Índice (D17, D8) | Não iniciado |
 | 6. Autorização única de pasta | Não iniciado |
 | 7. Vida em segundo plano | Não iniciado |
@@ -90,6 +90,8 @@ Etapa 2, itens 1 a 3 implementados. Próximo: item 4, identidade (D14, D15).
 | 2 | A retomada confere bloco a bloco relendo os dois discos | Só o tamanho do parcial não prova que ele está íntegro depois de uma queda de energia. |
 | 2 | Caminhos soltos na janela ficam no Rust | A tela não pode pedir o envio de um caminho qualquer. |
 | 2 | Envios pausados expiram em 7 dias sem progresso | Evita arquivos incompletos esquecidos e um aceite sem prazo. |
+| 2 | O Connect guarda o próprio identificador de instalação | Recriar a Memória não pode desfazer pareamentos. |
+| 2 | Religar um cadastro sempre pede confirmação e não herda permissões | A mesma instalação anunciada com outra chave é um indício, não uma prova. |
 
 ## Dependências
 

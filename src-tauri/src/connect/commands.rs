@@ -36,6 +36,7 @@ pub(crate) enum ConnectError {
     ConnectUpdateRequired,
     ConnectTooLarge,
     ConnectQueueFull,
+    ConnectIdentityLost,
 }
 
 fn private_address(cause: ConnectError) -> ConnectError {
@@ -63,6 +64,9 @@ async fn call<T: Send + 'static>(
 
 impl From<std::io::Error> for ConnectError {
     fn from(error: std::io::Error) -> Self {
+        if super::keys::is_lost(&error) {
+            return ConnectError::ConnectIdentityLost;
+        }
         match error.kind() {
             std::io::ErrorKind::PermissionDenied => ConnectError::ConnectDenied,
             std::io::ErrorKind::AlreadyExists => ConnectError::ConnectPairInProgress,
@@ -276,13 +280,44 @@ pub(crate) async fn connect_set_enabled(
     let memory = memory.inner().clone();
     call(window, state, move |connect| {
         if enabled {
-            let id = memory
-                .installation_id()
-                .map_err(|_| std::io::Error::other("installation unavailable"))?;
+            let id = super::identity(&connect, &memory)
+                .ok_or_else(|| std::io::Error::other("installation unavailable"))?;
             connect.enable(&id, name.trim())?;
         } else {
             connect.stop(true)?;
         }
+        connect.status()
+    })
+    .await
+}
+
+/// A pessoa leu o aviso de que a Memória foi recriada.
+#[tauri::command]
+pub(crate) async fn connect_acknowledge_identity(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+) -> Result<()> {
+    call(window, state, move |connect| connect.acknowledge_memory()).await
+}
+
+/// Cria outra identidade quando a chave deste computador se perdeu, e liga o Connect com ela.
+#[tauri::command]
+pub(crate) async fn connect_reset_identity(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    memory: State<'_, MemoryService>,
+    name: String,
+    confirmed: bool,
+) -> Result<Status> {
+    let memory = memory.inner().clone();
+    call(window, state, move |connect| {
+        if !confirmed {
+            return Err(std::io::ErrorKind::PermissionDenied.into());
+        }
+        let id = super::identity(&connect, &memory)
+            .ok_or_else(|| std::io::Error::other("installation unavailable"))?;
+        connect.reset_identity()?;
+        connect.enable(&id, name.trim())?;
         connect.status()
     })
     .await

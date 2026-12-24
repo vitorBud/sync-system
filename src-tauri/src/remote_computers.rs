@@ -235,6 +235,28 @@ impl RemoteSettings {
     }
 }
 
+impl RemoteSettings {
+    /// Liga um cadastro à chave nova do mesmo computador e devolve a anterior. Nome, UUID,
+    /// RustDesk e tipo ficam como estão.
+    fn relink(&mut self, device_id: &str, fingerprint: &str) -> Result<Option<String>, String> {
+        if self.computers.iter().any(|computer| {
+            computer.device_id != device_id
+                && computer.connect_fingerprint.as_deref() == Some(fingerprint)
+        }) {
+            return Err("Este pareamento já pertence a outro cadastro.".into());
+        }
+        let computer = self
+            .computers
+            .iter_mut()
+            .find(|computer| computer.device_id == device_id)
+            .ok_or("O computador selecionado não está cadastrado.")?;
+        Ok(computer
+            .connect_fingerprint
+            .replace(fingerprint.to_owned())
+            .filter(|previous| previous != fingerprint))
+    }
+}
+
 pub struct RemoteComputersStore {
     path: PathBuf,
     storage: Mutex<()>,
@@ -451,6 +473,38 @@ pub fn save_remote_computer(
     Ok(settings)
 }
 
+/// Vincula um pareamento novo a um cadastro que já existe, depois da confirmação na tela. As
+/// permissões da chave antiga não passam para a nova.
+#[tauri::command]
+pub fn relink_remote_computer(
+    window: WebviewWindow,
+    store: State<'_, RemoteComputersStore>,
+    connect: State<'_, crate::connect::Managed>,
+    device_id: String,
+    fingerprint: String,
+) -> Result<RemoteSettings, String> {
+    main_window(&window)?;
+    if !connect.is_paired(&fingerprint) {
+        return Err("Escolha um dispositivo pareado no SYNC Connect.".into());
+    }
+    let _guard = store.lock()?;
+    let mut settings = store.load()?;
+    let previous = settings.relink(&device_id, &fingerprint)?;
+    if previous
+        .as_deref()
+        .is_some_and(|key| !connect.may_replace(key))
+    {
+        return Err(
+            "O computador deste cadastro está respondendo agora. Escolha outro cadastro.".into(),
+        );
+    }
+    store.save(&settings)?;
+    if previous.is_some_and(|key| !connect.retire(&key)) {
+        return Err("O cadastro foi vinculado, mas o pareamento antigo não pôde ser removido. Remova-o em Dispositivos.".into());
+    }
+    Ok(settings)
+}
+
 #[tauri::command]
 pub fn remove_remote_computer(
     window: WebviewWindow,
@@ -620,5 +674,36 @@ mod tests {
         assert_eq!(reopened.computers[1].name, "Notebook Avell");
         assert_eq!(reopened.computers[1].device_id, avell);
         assert_eq!(reopened.destination(&pc, None).unwrap(), "987654321");
+    }
+
+    #[test]
+    fn relinking_keeps_the_record_and_never_takes_a_key_from_another_computer() {
+        let mut settings = RemoteSettings::default();
+        let (old, new, other) = ("a".repeat(64), "b".repeat(64), "c".repeat(64));
+        for (name, key) in [("PC Gamer", &old), ("Avell", &other)] {
+            settings
+                .upsert(
+                    RemoteDraft {
+                        device_id: None,
+                        name: name.into(),
+                        rustdesk_id: None,
+                        kind: None,
+                        connect_fingerprint: Some(key.clone()),
+                    },
+                    None,
+                )
+                .unwrap();
+        }
+        let id = settings.computers[0].device_id.clone();
+        assert!(settings.relink(&id, &other).is_err());
+        assert!(settings.relink("desconhecido", &new).is_err());
+        assert_eq!(settings.relink(&id, &new).unwrap(), Some(old));
+        assert_eq!(settings.relink(&id, &new).unwrap(), None);
+        let computer = &settings.computers[0];
+        assert_eq!(
+            (&computer.device_id, &computer.name),
+            (&id, &"PC Gamer".to_owned())
+        );
+        assert_eq!(settings.computers.len(), 2);
     }
 }

@@ -30,6 +30,14 @@ O aceite vale só para aquele envio, com o mesmo título, quantidade e tamanho. 
 
 Um computador com a 0.2.3 continua recebendo até quatro arquivos de até 512 MiB cada, sem pastas nem retomada.
 
+## Identidade e troca de chave
+
+Cada computador tem uma chave própria e um identificador de instalação, guardado pelo Connect. Ele não depende mais da Memória: se ela for recriada, a identidade e os pareamentos continuam, e **Este computador** avisa que é preciso escolher de novo as pastas e os projetos compartilhados.
+
+Se a chave não puder ser aberta, o Connect fica desativado e explica o motivo, sem criar outra em silêncio. **Criar nova identidade** pede confirmação, remove os pareamentos deste computador e exige parear de novo.
+
+Quando um computador já cadastrado é pareado com outra chave, o cartão dele mostra **Confirme o novo pareamento**. Depois de **Revisar e vincular**, o cadastro mantém nome, tipo, RustDesk e despertar, e o pareamento antigo sai. As permissões antigas nunca passam para a chave nova. Se o SYNC não reconhecer a instalação, o pareamento novo oferece **Vincular a um cadastro**. Um cadastro cujo computador está respondendo não pode ser substituído.
+
 ## Arquitetura
 
 - `src-tauri/src/connect/{protocol,transport,keys,service}.rs` implementa descoberta passiva IPv4 por multicast UDP `239.255.93.81:44762` com TTL 1, negociação TLS 1.3 mútua com chaves Ed25519 e verificação do dispositivo pareado pelo SHA-256 da chave pública. O código de comparação vem do exportador TLS e do identificador da solicitação. A chave fica protegida com DPAPI no Windows e Keychain no macOS. O Connect começa desativado e não abre regras de firewall. [RFC 8446](https://www.rfc-editor.org/rfc/rfc8446.html#section-7.5) · [RFC 7250](https://www.rfc-editor.org/rfc/rfc7250.html) · [DPAPI](https://learn.microsoft.com/en-us/windows/win32/api/dpapi/nf-dpapi-cryptprotectdata) · [Keychain](https://developer.apple.com/documentation/security/keychain-services)

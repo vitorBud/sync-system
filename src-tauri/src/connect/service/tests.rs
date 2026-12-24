@@ -42,7 +42,7 @@ pub(super) fn peer_with_identity(
 ) -> Connect {
     let connect = Connect::open(directory.to_owned(), Arc::new(|| {}), memory, Events::default()).unwrap();
     connect
-        .enable_with(installation, name, true, false, identity)
+        .enable_with(installation, name, true, false, |_, _| identity())
         .unwrap();
     connect
 }
@@ -809,6 +809,7 @@ fn temporary_rejection_during_pairing_preserves_the_grant() {
         address: remote.address.to_string(),
         last_seen: None,
         private_endpoint: None,
+        previous: None,
     };
     let mut grant = Grant::default();
     grant.categories.insert(shared::Category::Applications);
@@ -1148,4 +1149,114 @@ fn a_private_route_is_exchanged_only_after_both_sides_agree() {
     assert_eq!(a.test_route(&b_key).unwrap(), RouteTest::NoAnswer);
     a.stop(false).unwrap();
     b.stop(false).unwrap();
+}
+
+fn material() -> Vec<u8> {
+    ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new())
+        .unwrap()
+        .as_ref()
+        .to_vec()
+}
+
+#[test]
+fn a_new_key_for_the_same_computer_points_to_the_old_one_without_its_permissions() {
+    let directory = tempfile::tempdir().unwrap();
+    let a = isolated_peer(&directory.path().join("a"), "MacBook");
+    let installation = Uuid::new_v4().to_string();
+    let open = |storage: &str| {
+        let key = material();
+        peer_with_identity(
+            &directory.path().join(storage),
+            "PC Gamer",
+            None,
+            &installation,
+            || Tls::new(&key),
+        )
+    };
+    let before = open("antes");
+    pair(&a, &before);
+    let old_key = key_of(&before);
+    let grant = Grant {
+        categories: [shared::Category::Device].into_iter().collect(),
+        ..Grant::default()
+    };
+    shared::save_grant(&mut a.state().unwrap().db, &old_key, &grant).unwrap();
+    before.stop(true).unwrap();
+
+    let after = open("depois");
+    let new_key = key_of(&after);
+    a.ask_pair(None, after.status().unwrap().address).unwrap();
+    let left = wait_for(|| a.status().unwrap().pairings.into_iter().next());
+    let right = wait_for(|| after.status().unwrap().pairings.into_iter().next());
+    let code = a.pairing_code(&left.id).unwrap();
+    a.decide(&left.id, Some(&code)).unwrap();
+    after.decide(&right.id, Some(&code)).unwrap();
+    wait_for(|| a.is_paired(&new_key).then_some(()));
+    let state = a.state().unwrap();
+    let peers = store::peers(&state.db).unwrap();
+    assert_eq!(peers.len(), 1);
+    assert_eq!(peers[0].previous.as_deref(), Some(old_key.as_str()));
+    assert_eq!(
+        shared::read_grant(&state.db, &new_key).unwrap().0,
+        Grant::default()
+    );
+}
+
+#[test]
+fn recreating_the_memory_keeps_the_connect_identity_and_says_so() {
+    let directory = tempfile::tempdir().unwrap();
+    let key = material();
+    let (first, second) = (Uuid::new_v4().to_string(), Uuid::new_v4().to_string());
+    let connect = peer_with_identity(directory.path(), "MacBook", None, &first, || Tls::new(&key));
+    connect.note_memory(&first).unwrap();
+    assert_eq!(connect.status().unwrap().identity, "current");
+    connect.stop(false).unwrap();
+
+    connect.note_memory(&second).unwrap();
+    connect
+        .enable_with(&second, "MacBook", true, false, |installation, _| {
+            assert_eq!(installation, first);
+            Tls::new(&key)
+        })
+        .unwrap();
+    let live = connect.state().unwrap().running.clone().unwrap();
+    assert_eq!(live.hello.installation, first);
+    assert_eq!(connect.status().unwrap().identity, "kept");
+    connect.acknowledge_memory().unwrap();
+    assert_eq!(connect.status().unwrap().identity, "current");
+    assert_eq!(connect.installation().unwrap(), first);
+}
+
+#[test]
+fn a_lost_key_is_never_replaced_without_a_decision() {
+    let directory = tempfile::tempdir().unwrap();
+    let a = isolated_peer(&directory.path().join("a"), "MacBook");
+    let b = isolated_peer(&directory.path().join("b"), "PC Gamer");
+    pair(&a, &b);
+    let other = key_of(&b);
+    // Com o serviço funcionando não há o que recuperar.
+    assert!(a.reset_identity().is_err());
+    a.stop(false).unwrap();
+    assert!(a.reset_identity().is_err());
+
+    let id = a.installation().unwrap();
+    let failure = a.enable_with(&id, "MacBook", true, false, |_, create| {
+        assert!(!create);
+        Err(io::Error::other(keys::Lost))
+    });
+    assert!(keys::is_lost(&failure.unwrap_err()));
+    a.temporarily_unavailable();
+    let status = a.status().unwrap();
+    assert_eq!((status.identity, status.issue), ("lost", None));
+    assert!(a.is_paired(&other));
+
+    a.reset_identity().unwrap();
+    assert!(!a.is_paired(&other));
+    let key = material();
+    a.enable_with(&id, "MacBook", true, false, |installation, create| {
+        assert!(create && installation == id);
+        Tls::new(&key)
+    })
+    .unwrap();
+    assert_eq!(a.status().unwrap().identity, "current");
 }

@@ -44,7 +44,7 @@ Resolve D1, D2 e parte de D6. **Implementado e testado no Windows; validação f
 
 ### Checkpoint 2 · Inicialização e vida em segundo plano
 
-Resolve D5, D12 e D15 e mede D18. **D5 e D12 implementados na 0.2.3; validação física pendente.**
+Resolve D5, D12 e D15 e mede D18. **D5 e D12 implementados na 0.2.3 e D15 na `feat/sync-1.0`; validação física pendente.**
 
 - O Connect volta a tentar até a identidade estar pronta. *(0.2.3)*
 - Início com o sistema em Configurações, com solução para o macOS. *(0.2.3)*
@@ -85,7 +85,7 @@ Resolve D3 e D11.
 - [ ] A atualização preservou dispositivos, histórico, pareamentos e permissões nos dois sistemas.
 - [ ] As limitações estão claras: depende de rede privada externa, sem relay próprio.
 
-Relay próprio ou auto-hospedável, discos fora da pasta do usuário (D17) e recuperação do vínculo após troca de chave (D14) podem ficar para depois, desde que informados. A retomada de transferências (D13) está implementada na `feat/sync-1.0`, com validação física pendente.
+Relay próprio ou auto-hospedável, discos fora da pasta do usuário (D17) podem ficar para depois, desde que informados. A retomada de transferências (D13) e a recuperação do vínculo após troca de chave (D14) estão implementadas na `feat/sync-1.0`, com validação física pendente.
 
 ## 0.3.0 · SYNC Assistant
 

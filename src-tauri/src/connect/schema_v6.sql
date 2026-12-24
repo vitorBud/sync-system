@@ -43,3 +43,10 @@ ALTER TABLE connect_transfers ADD COLUMN items INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE connect_transfers ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE connect_transfers ADD COLUMN offer TEXT;
 ALTER TABLE connect_transfers ADD COLUMN sources TEXT;
+-- Chave anterior do mesmo computador, para religar o cadastro depois de um novo pareamento.
+ALTER TABLE connect_peers ADD COLUMN previous TEXT;
+-- Identidade usada pelo Connect. Ela não muda quando a Memória é recriada.
+ALTER TABLE connect_settings ADD COLUMN installation TEXT;
+-- Identidade da Memória vista agora e a última que a pessoa reconheceu na tela.
+ALTER TABLE connect_settings ADD COLUMN memory_now TEXT;
+ALTER TABLE connect_settings ADD COLUMN memory_seen TEXT;

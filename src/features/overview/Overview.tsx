@@ -4,7 +4,7 @@ import { hideSensitiveValues } from '../../design-system/privacy/visibility';
 import { maskedText } from '../../design-system/privacy/textPatterns';
 import { Dialog, DialogDismiss, type CloseDialog } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
-import { availability, projectDevices, rustdeskConfigured, type ConnectionAttempt } from '../../core/connectivity';
+import { deviceAvailability, projectDevices, rustdeskConfigured, type ConnectionAttempt } from '../../core/connectivity';
 import { SyncOrb, type OrbFrame } from '../../components/SyncOrb/SyncOrb';
 import { BASE_RADIUS, SHELL_ASPECT } from '../../components/SyncOrb/fieldMotion';
 import { native } from '../../platform/window';
@@ -25,6 +25,7 @@ type DiagramDevice = {
   id: string | null;
   setup?: Setup;
   peer?: Peer;
+  successor?: Peer;
   label: string;
   attempt?: ConnectionAttempt;
 };
@@ -38,7 +39,7 @@ function DeviceButton({ device, selected, detailsId, onSelect, position, buttonR
   position?: { x: number; y: number };
 }) {
   const local = device.id === null;
-  const current = availability(device.peer, device.attempt);
+  const current = deviceAvailability({ ...device, id: device.id ?? 'local' }, device.attempt);
   const style = position ? { '--device-x': `${position.x}%`, '--device-y': `${position.y}%` } as CSSProperties : undefined;
 
   return <button className="ecosystem-device glass-surface" type="button" style={style} ref={buttonRef} data-local={local || undefined}

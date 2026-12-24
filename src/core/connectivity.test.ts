@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { availability, deviceLabel, projectDevices, rustdeskConfigured, rustdeskStatus } from './connectivity.ts';
+import { availability, deviceAvailability, deviceLabel, projectDevices, relinkCandidates, rustdeskConfigured, rustdeskStatus } from './connectivity.ts';
 import type { RemoteComputer } from '../features/controls/api.ts';
 import type { Peer } from '../features/connect/api.ts';
 
@@ -59,4 +59,23 @@ test('IDs, endereços e rótulos técnicos legados ficam fora dos títulos dos c
     assert.equal(deviceLabel(name), 'Computador cadastrado');
   }
   assert.equal(deviceLabel('MacBook Air M1'), 'MacBook Air M1');
+});
+
+test('uma troca de chave conhecida não cria outro cartão nem herda a presença antes da confirmação', () => {
+  const renewed: Peer = { ...fixture, fingerprint: 'b'.repeat(64), previousFingerprint: pc.connectFingerprint };
+  const [device, ...others] = projectDevices([pc, avell], [renewed]);
+  assert.deepEqual(others.map(item => item.id), [avell.deviceId]);
+  assert.equal(device.peer, undefined);
+  assert.equal(device.successor, renewed);
+  assert.equal(deviceAvailability(device).state, 'unavailable');
+  const linked = projectDevices([{ ...pc, connectFingerprint: renewed.fingerprint }, avell], [renewed]);
+  assert.equal(linked[0].peer, renewed);
+  assert.equal(linked[0].successor, undefined);
+  assert.equal(linked.length, 2);
+});
+
+test('só um cadastro que não está respondendo pode receber outro pareamento', () => {
+  const stranger: Peer = { ...fixture, deviceId: '7f0f0d1e-13b4-4b89-9a55-5a7a3a6f1d10', fingerprint: 'c'.repeat(64) };
+  const devices = projectDevices([pc, avell], [fixture, stranger]);
+  assert.deepEqual(relinkCandidates(devices).map(item => item.id), [avell.deviceId]);
 });

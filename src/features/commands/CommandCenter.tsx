@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from 'react';
 import { navigation, type PanelView } from '../../components/layout/navigation';
-import { availability, projectDevices } from '../../core/connectivity';
+import { deviceAvailability, projectDevices } from '../../core/connectivity';
 import { hideSensitiveValues } from '../../design-system/privacy/visibility';
 import { actionCount, pendingActions } from '../connect/pending';
 import { useConnect } from '../connect/useConnect';
@@ -42,7 +42,7 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenGuide,
         run: () => onOpenDevices({ type: 'select', id: 'local' }) },
       ...devices.map(device => ({
         id: 'device:' + device.id, label: device.label, group: 'Computadores' as const, icon: 'devices' as const,
-        hint: availability(device.peer).label, run: () => onOpenDevices({ type: 'select', id: device.id }),
+        hint: deviceAvailability(device).label, run: () => onOpenDevices({ type: 'select', id: device.id }),
       })),
       ...devices.filter(device => device.peer?.state === 'online').map(device => ({
         id: 'send:' + device.id, label: `Enviar arquivos para ${device.label}`, group: 'Ações' as const, icon: 'send' as const,

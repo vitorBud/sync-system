@@ -22,7 +22,7 @@ use tauri::{App, AppHandle, Emitter, Manager};
 
 use crate::{
     core::{backup::Copy, events::Events},
-    memory::service::MemoryService,
+    memory::{models::MemoryError, service::MemoryService},
 };
 use commands::ConnectError;
 use service::Connect;
@@ -37,6 +37,18 @@ pub(crate) struct Managed {
 impl Managed {
     fn get(&self) -> Option<Connect> {
         self.connect.read().ok()?.clone()
+    }
+
+    /// Uma chave antiga que ainda responde é de outro computador, e não pode ser substituída.
+    pub(crate) fn may_replace(&self, previous: &str) -> bool {
+        self.get()
+            .is_none_or(|connect| !connect.responding(previous))
+    }
+
+    /// Encerra o pareamento antigo de um cadastro que passou a usar outra chave.
+    pub(crate) fn retire(&self, previous: &str) -> bool {
+        self.get()
+            .is_none_or(|connect| !connect.is_paired(previous) || connect.revoke(previous).is_ok())
     }
 
     pub(crate) fn is_paired(&self, fingerprint: &str) -> bool {
@@ -127,10 +139,8 @@ fn start(app: &AppHandle) {
             let Ok((true, name)) = connect.stored_preferences() else {
                 return;
             };
-            let restored = memory
-                .installation_id()
-                .ok()
-                .is_some_and(|id| connect.restore(&id, &name).is_ok());
+            let restored =
+                identity(&connect, &memory).is_some_and(|id| connect.restore(&id, &name).is_ok());
             if restored {
                 return;
             }
@@ -142,6 +152,19 @@ fn start(app: &AppHandle) {
             attempt = attempt.saturating_add(1);
         }
     });
+}
+
+/// Identidade para ligar o Connect. A Memória só faz falta na primeira vez; depois disso, uma
+/// Memória com problema não desliga os pareamentos.
+fn identity(connect: &Connect, memory: &MemoryService) -> Option<String> {
+    match memory.installation_id() {
+        Ok(id) => {
+            let _ = connect.note_memory(&id);
+            Some(id)
+        }
+        Err(MemoryError::Initializing) => None,
+        Err(_) => connect.installation(),
+    }
 }
 
 /// Tentativas rápidas antes de mostrar que o Connect está indisponível (cerca de 3 s).

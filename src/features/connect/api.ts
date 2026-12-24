@@ -8,7 +8,7 @@ export const peerLabels = {
 
 export type Peer = {
   deviceId: string;
-  fingerprint: string; name: string; lastSeenAtUtcMs: number | null;
+  fingerprint: string; previousFingerprint?: string | null; name: string; lastSeenAtUtcMs: number | null;
   state: keyof typeof peerLabels;
   route?: 'local' | 'private' | null;
   privateEndpoint?: string | null;
@@ -59,6 +59,8 @@ export type ConnectStatus = {
   transfers: Transfer[]; transferHistory: Transfer[];
   fileRequests: FileRequest[];
   routeOffers?: RouteOffer[];
+  /** `kept`: a Memória foi recriada e o Connect manteve a identidade. `lost`: a chave não abre. */
+  identity?: 'current' | 'kept' | 'lost';
   privateListener?: string | null;
   privateListenerReady?: boolean;
   privateListenerIssue?: string | null;
@@ -121,6 +123,8 @@ export const connectApi = {
   requestWake: (relay: string, target: string) => invoke<WakeReceipt>('connect_request_bridge_wake', { relay, target, confirmed: true }),
   checkNow: (fingerprint: string) => invoke<void>('connect_check_now', { fingerprint }),
   enable: (name: string, enabled: boolean) => invoke<ConnectStatus>('connect_set_enabled', { name, enabled }),
+  acknowledgeIdentity: () => invoke<void>('connect_acknowledge_identity'),
+  resetIdentity: (name: string) => invoke<ConnectStatus>('connect_reset_identity', { name, confirmed: true }),
   pair: (fingerprint: string | null, address: string | null) => invoke<void>('connect_pair', { fingerprint, address }),
   decide: (pairingId: string, code: string | null) => invoke<void>('connect_decide', { pairingId, code }),
   pairingCode: (pairingId: string) => invoke<string>('connect_pairing_code', { pairingId }),
@@ -159,6 +163,7 @@ export function connectError(cause: unknown) {
     : cause === 'connectTooLarge' ? 'O envio passa do limite de 20 mil itens, 1 TiB por arquivo ou 4 TiB no total. Divida em partes.'
     : cause === 'connectQueueFull' ? 'A fila de envios está cheia. Aguarde ou cancele um envio.'
     : cause === 'connectFileMissing' ? 'O arquivo ou a pasta foi movido ou removido.'
+    : cause === 'connectIdentityLost' ? 'A chave deste computador no Connect não está disponível. Veja as opções em Dispositivos, em Este computador.'
     : cause === 'storageUnavailable' ? 'O armazenamento local do Connect está indisponível.'
     : 'O Connect não conseguiu concluir a operação.';
 }

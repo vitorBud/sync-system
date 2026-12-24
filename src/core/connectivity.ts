@@ -2,7 +2,9 @@ import type { RemoteComputer, RemoteState } from '../features/controls/api.ts';
 import type { Peer } from '../features/connect/api.ts';
 import { maskedText } from '../design-system/privacy/textPatterns.ts';
 
-export type RemoteDevice = { id: string; label: string; computer?: RemoteComputer; peer?: Peer };
+export type RemoteDevice = { id: string; label: string; computer?: RemoteComputer; peer?: Peer;
+  /** Novo pareamento do mesmo computador, com outra chave, à espera de confirmação. */
+  successor?: Peer };
 export type ConnectionAttempt = { state: 'starting' | 'handedOff' | 'failed'; message: string };
 
 export function isDeviceLabel(name: string) {
@@ -25,7 +27,12 @@ export function projectDevices(computers: readonly RemoteComputer[], peers: read
   const devices: RemoteDevice[] = computers.map(computer => {
     const fingerprint = computer.connectFingerprint;
     if (fingerprint) linked.add(fingerprint);
-    return { id: computer.deviceId, label: deviceLabel(computer.name), computer, peer: fingerprint ? byKey.get(fingerprint) : undefined };
+    const peer = fingerprint ? byKey.get(fingerprint) : undefined;
+    // Não vira um segundo cartão, mas também não herda nada antes da confirmação.
+    const successor = fingerprint && !peer ? peers.find(item => item.previousFingerprint === fingerprint
+      && !computers.some(other => other.connectFingerprint === item.fingerprint)) : undefined;
+    if (successor) linked.add(successor.fingerprint);
+    return { id: computer.deviceId, label: deviceLabel(computer.name), computer, peer, ...(successor && { successor }) };
   });
   const unmatched = peers.filter(peer => !linked.has(peer.fingerprint))
     .sort((a, b) => a.deviceId.localeCompare(b.deviceId));
@@ -40,6 +47,18 @@ export function availability(peer: Peer | undefined, attempt?: ConnectionAttempt
   if (peer?.state === 'identityChanged' || peer?.state === 'trustRevoked') return { state: 'unavailable', label: 'Verifique o pareamento' } as const;
   if (peer?.lastSeenAtUtcMs != null) return { state: 'unknown', label: 'Sem comunicação recente' } as const;
   return { state: 'unknown', label: 'Disponibilidade desconhecida' } as const;
+}
+
+/** Estado de um cartão, incluindo o pareamento novo que ainda precisa ser confirmado. */
+export function deviceAvailability(device: RemoteDevice, attempt?: ConnectionAttempt) {
+  return device.successor && attempt?.state !== 'starting'
+    ? { state: 'unavailable', label: 'Confirme o novo pareamento' } as const
+    : availability(device.peer, attempt);
+}
+
+/** Cadastros que podem ser o mesmo computador de um pareamento sem cadastro. */
+export function relinkCandidates(devices: readonly RemoteDevice[]) {
+  return devices.filter(device => device.computer && !device.successor && device.peer?.state !== 'online');
 }
 
 export function routeLabel(route: Peer['route']) {

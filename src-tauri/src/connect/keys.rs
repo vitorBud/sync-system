@@ -1,12 +1,37 @@
 use std::{io, path::Path};
 use zeroize::Zeroizing;
 
-pub(super) fn load_or_create(
+/// A chave existe, mas não abre, ou sumiu com computadores ainda pareados. Só uma pessoa decide
+/// criar outra, porque isso exige parear de novo.
+#[derive(Debug)]
+pub(super) struct Lost;
+
+impl std::fmt::Display for Lost {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("the Connect identity is not available")
+    }
+}
+impl std::error::Error for Lost {}
+
+pub(super) fn is_lost(error: &io::Error) -> bool {
+    error.get_ref().is_some_and(|cause| cause.is::<Lost>())
+}
+
+fn lost() -> io::Error {
+    io::Error::other(Lost)
+}
+
+/// Abre a chave deste computador. `create` só é verdadeiro quando não há pareamento a perder.
+pub(super) fn load(
     directory: &Path,
     installation: &str,
+    create: bool,
 ) -> io::Result<Zeroizing<Vec<u8>>> {
     if let Some(key) = platform::load(directory, installation)? {
         return Ok(key);
+    }
+    if !create {
+        return Err(lost());
     }
     let document =
         ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new())
@@ -14,6 +39,11 @@ pub(super) fn load_or_create(
     platform::save(directory, installation, document.as_ref())?;
     platform::load(directory, installation)?
         .ok_or_else(|| io::Error::other("identity did not persist"))
+}
+
+/// Retira uma chave que não abre mais, para outra poder ser criada.
+pub(super) fn discard(directory: &Path) -> io::Result<()> {
+    platform::discard(directory)
 }
 
 #[cfg(windows)]
@@ -111,7 +141,17 @@ mod platform {
         if !metadata.is_file() || metadata.file_attributes() & 0x400 != 0 || metadata.len() > 8192 {
             return Err(io::Error::other("invalid protected identity"));
         }
-        dpapi(&fs::read(path)?, installation, false).map(Some)
+        // O arquivo está íntegro no disco, mas foi protegido para outra identidade ou conta.
+        dpapi(&fs::read(path)?, installation, false)
+            .map(Some)
+            .map_err(|_| lost())
+    }
+
+    pub(super) fn discard(directory: &Path) -> io::Result<()> {
+        match fs::remove_file(directory.join("connect-key.dpapi")) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        }
     }
 
     pub(super) fn save(directory: &Path, installation: &str, key: &[u8]) -> io::Result<()> {
@@ -190,6 +230,11 @@ mod platform {
             .ok_or_else(|| io::Error::other("invalid keychain identity"))
     }
 
+    /// No macOS a chave só é dada como perdida quando não está mais no chaveiro.
+    pub(super) fn discard(_: &Path) -> io::Result<()> {
+        Ok(())
+    }
+
     pub(super) fn save(_: &Path, installation: &str, key: &[u8]) -> io::Result<()> {
         let status = unsafe {
             SecKeychainAddGenericPassword(
@@ -225,5 +270,8 @@ mod platform {
             io::ErrorKind::Unsupported,
             "credential store unavailable",
         ))
+    }
+    pub(super) fn discard(_: &Path) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
     }
 }

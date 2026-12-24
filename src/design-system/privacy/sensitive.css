@@ -1,4 +1,5 @@
-.sensitive-value { display: inline-flex; align-items: center; gap: .2em; max-width: 100%; vertical-align: middle; }
+/* `relative` prende o texto acessível ao valor: solto, ele estica a janela para além da área que rola. */
+.sensitive-value { position: relative; display: inline-flex; align-items: center; gap: .2em; max-width: 100%; vertical-align: middle; }
 .sensitive-value > span { min-width: 0; overflow-wrap: anywhere; }
 .sensitive-mask { font-variant-numeric: tabular-nums; letter-spacing: .035em; }
 .sensitive-revealed { animation: sensitive-reveal var(--motion-fast-duration) var(--ease-enter) backwards; }

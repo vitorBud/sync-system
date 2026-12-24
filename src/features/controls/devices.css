@@ -113,6 +113,18 @@ button.hub-row:hover:not(:disabled) { background: var(--surface-hover); }
     var(--glass-sheen);
 }
 .hub-hero > :is(.control-feedback, .hub-hero-note) { grid-column: 1 / -1; }
+.hub-relink {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  color: var(--color-muted);
+}
+.hub-relink > p { flex: 1 1 260px; margin: 0; line-height: 1.45; }
+.hub-relink strong { color: var(--color-text); font-weight: var(--font-medium); }
+.hub-relink[data-known] { padding: 12px 14px; border: 1px solid var(--glass-edge-active); border-radius: var(--radius-control); background: var(--surface-hover); }
 .hub-hero-note { margin: -4px 0 0; color: var(--color-muted); font-size: 12px; }
 .hub-hero-identity { display: flex; align-items: center; gap: 16px; min-width: 0; }
 

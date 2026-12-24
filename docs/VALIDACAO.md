@@ -100,6 +100,11 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 3. Receba num pendrive exFAT no Mac. **Esperado:** o arquivo aparece com o nome certo.
 4. Durante um envio pausado, cancele de um lado. **Esperado:** o arquivo `.sync-partial-…` some da pasta de destino do outro na próxima conexão.
 
+### I1. Computador reinstalado (Avell e MacBook)
+1. No Avell, com os dois pareados e o cadastro vinculado, abra o SYNC com outra conta do Windows e pareie de novo com o Mac.
+2. No Mac, abra Dispositivos. **Esperado:** o pareamento novo oferece "Vincular a um cadastro", ou o próprio cartão do Avell pede a confirmação.
+3. Desligue o SYNC da conta antiga e vincule ao cadastro do Avell. **Esperado:** um só cartão, com o mesmo nome, RustDesk e despertar, e nenhuma pasta compartilhada até você escolher de novo.
+
 ## Resultados
 
 | Data | Roteiro | Versões | Computadores | Resultado |

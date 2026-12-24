@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { native } from '../../platform/window';
 import type { ConnectionAttempt } from '../../core/connectivity';
 import { maskedText } from '../../design-system/privacy/textPatterns';
-import { connectRemoteComputer, probeLocalRustDesk, readRemoteComputers, removeRemoteComputer, saveRemoteComputer, type RemoteDraft, type RemoteState } from './api';
+import { connectRemoteComputer, probeLocalRustDesk, readRemoteComputers, relinkRemoteComputer, removeRemoteComputer, saveRemoteComputer, type RemoteDraft, type RemoteState } from './api';
 
 type Directory = {
   remote?: RemoteState; loading: boolean; error: string; busy: boolean;
@@ -10,6 +10,7 @@ type Directory = {
   refresh: (probe?: boolean) => Promise<void>;
   save: (draft: RemoteDraft) => Promise<void>;
   remove: (id: string) => Promise<void>;
+  relink: (id: string, fingerprint: string) => Promise<void>;
   connect: (id: string) => Promise<void>;
 };
 const Remote = createContext<Directory | undefined>(undefined);
@@ -94,6 +95,7 @@ export function RemoteComputersProvider({ children }: { children: ReactNode }) {
 
   return <Remote.Provider value={{ remote, loading, error, busy, attempts, refresh, connect,
     save: draft => edit(() => saveRemoteComputer(draft)), remove: id => edit(() => removeRemoteComputer(id)),
+    relink: (id, fingerprint) => edit(() => relinkRemoteComputer(id, fingerprint)),
   }}>{children}</Remote.Provider>;
 }
 

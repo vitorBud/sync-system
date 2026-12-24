@@ -258,6 +258,7 @@ impl Connect {
                     address: address.to_string(),
                     last_seen: Some(now_ms()),
                     private_endpoint: None,
+                    previous: None,
                 },
             )
             .map_err(io::Error::other)?;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
-import { availability, projectDevices } from '../../core/connectivity';
+import { deviceAvailability, projectDevices, relinkCandidates } from '../../core/connectivity';
 import type { Device, Settings } from '../../core/devices';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { connectApi, connectError } from '../connect/api';
@@ -116,7 +116,7 @@ export function Controls({ onOpenGuide, entry }: {
         </button>
         {devices.length > 0 && <p className="hub-group">Seus computadores</p>}
         {devices.map(device => {
-          const present = availability(device.peer);
+          const present = deviceAvailability(device);
           const setup = setups.find(item => item.id === device.computer?.kind) ?? computerSetup(device.label);
           return <button key={device.id} type="button" className="hub-row" aria-current={current?.id === device.id || undefined}
             onClick={() => setSelected(device.id)}>
@@ -148,7 +148,7 @@ export function Controls({ onOpenGuide, entry }: {
           onIdentify={() => setIdentifying(true)} onShutdown={() => { controlCenter.clearMessages(); if (localDevice) setShutdown(localDevice); }}
           onWake={wakeNow} onSaveSettings={value => controlCenter.saveSettings(value)}
           onRefresh={() => void controlCenter.refresh()} onGuide={onOpenGuide} />
-          : current && <RemoteDetail key={current.id} device={current} localSetup={localSetup}
+          : current && <RemoteDetail key={current.id} device={current} localSetup={localSetup} candidates={relinkCandidates(devices)}
             wake={current.computer && current.computer.deviceId === wakeTargetId ? wake : undefined}
             controlBusy={busy !== null} onWake={wakeNow}
             onEdit={() => setDraft(current.computer ?? { ...emptyDraft, connectFingerprint: current.peer?.fingerprint ?? null })} />}

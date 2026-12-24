@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { availability, rustdeskStatus, type ConnectionAttempt, type RemoteDevice } from '../../core/connectivity';
+import { deviceAvailability, rustdeskStatus, type ConnectionAttempt, type RemoteDevice } from '../../core/connectivity';
 import type { Device } from '../../core/devices';
 import { formatDateTime } from '../memory/time';
 import type { RemoteState } from './api';
@@ -9,7 +9,7 @@ export function ConnectivityDetails({ device, remote, attempt, wake }: {
 }) {
   const [copy, setCopy] = useState('');
   const peer = device.peer;
-  const present = availability(peer, attempt);
+  const present = deviceAvailability(device, attempt);
   const evidence = peer?.state === 'online'
     ? 'O Connect confirmou comunicação pela rota da rede local.'
     : 'Sem confirmação de uma rota local até este dispositivo.';

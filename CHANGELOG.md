@@ -17,6 +17,9 @@
 - Envio de pastas, vários arquivos com um só aceite, fila por computador e arrastar e soltar na janela. O limite de quatro arquivos de 512 MiB deu lugar a 20 mil itens por envio e 1 TiB por arquivo, com checagem de espaço no destino.
 - Um envio que não deu certo pode ser refeito pelo histórico com "Enviar de novo".
 - Receber arquivos em discos exFAT no macOS deixou de depender de um recurso que esse formato não tem.
+- Um computador reinstalado e pareado de novo volta para o cadastro que já existia, depois da sua confirmação, em vez de criar outro cartão. As permissões antigas não passam para a chave nova.
+- Recriar a Memória não desfaz mais os pareamentos. Se a chave do Connect se perder, o SYNC explica o que houve e só cria outra com a sua confirmação.
+- A tela não sobe mais inteira, com a barra superior e o dock, ao focar um item no fim de uma lista com dados ocultos.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

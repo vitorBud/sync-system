@@ -21,6 +21,8 @@ pub(super) struct Peer {
     pub(super) address: String,
     pub(super) last_seen: Option<i64>,
     pub(super) private_endpoint: Option<String>,
+    /// Chave que o mesmo computador usava antes do último pareamento.
+    pub(super) previous: Option<String>,
 }
 
 pub(super) fn open(directory: &Path) -> io::Result<Connection> {
@@ -181,6 +183,48 @@ pub(super) fn set_enabled(db: &Connection, enabled: bool, name: &str) -> rusqlit
     .map(|_| ())
 }
 
+/// Identidade que o Connect já usa neste computador.
+pub(super) fn installation(db: &Connection) -> rusqlite::Result<Option<String>> {
+    db.query_row(
+        "SELECT installation FROM connect_settings WHERE singleton=1",
+        [],
+        |row| row.get(0),
+    )
+}
+
+pub(super) fn set_installation(db: &Connection, installation: &str) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE connect_settings SET installation=?1 WHERE singleton=1",
+        [installation],
+    )
+    .map(|_| ())
+}
+
+/// Registra a identidade atual da Memória. A primeira vista já conta como reconhecida.
+pub(super) fn note_memory(db: &Connection, id: &str) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE connect_settings SET memory_now=?1,memory_seen=coalesce(memory_seen,?1) WHERE singleton=1",
+        [id],
+    )
+    .map(|_| ())
+}
+
+pub(super) fn memory_recreated(db: &Connection) -> rusqlite::Result<bool> {
+    db.query_row(
+        "SELECT memory_now IS NOT memory_seen FROM connect_settings WHERE singleton=1",
+        [],
+        |row| row.get(0),
+    )
+}
+
+pub(super) fn acknowledge_memory(db: &Connection) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE connect_settings SET memory_seen=memory_now WHERE singleton=1",
+        [],
+    )
+    .map(|_| ())
+}
+
 fn peer(row: &rusqlite::Row<'_>) -> rusqlite::Result<Peer> {
     Ok(Peer {
         fingerprint: row.get(0)?,
@@ -189,17 +233,18 @@ fn peer(row: &rusqlite::Row<'_>) -> rusqlite::Result<Peer> {
         address: row.get(3)?,
         last_seen: row.get(4)?,
         private_endpoint: row.get(5)?,
+        previous: row.get(6)?,
     })
 }
 
 pub(super) fn peers(db: &Connection) -> rusqlite::Result<Vec<Peer>> {
-    let mut stmt = db.prepare_cached("SELECT fingerprint,installation,name,address,last_seen,private_endpoint FROM connect_peers ORDER BY name,fingerprint LIMIT 32")?;
+    let mut stmt = db.prepare_cached("SELECT fingerprint,installation,name,address,last_seen,private_endpoint,previous FROM connect_peers ORDER BY name,fingerprint LIMIT 32")?;
     let rows = stmt.query_map([], peer)?;
     rows.collect()
 }
 
 pub(super) fn find(db: &Connection, fingerprint: &str) -> rusqlite::Result<Option<Peer>> {
-    db.query_row("SELECT fingerprint,installation,name,address,last_seen,private_endpoint FROM connect_peers WHERE fingerprint=?1", [fingerprint], peer).optional()
+    db.query_row("SELECT fingerprint,installation,name,address,last_seen,private_endpoint,previous FROM connect_peers WHERE fingerprint=?1", [fingerprint], peer).optional()
 }
 
 pub(super) fn private_listener(db: &Connection) -> rusqlite::Result<Option<String>> {
@@ -259,10 +304,13 @@ pub(super) fn remember(db: &mut Connection, value: &Peer) -> rusqlite::Result<()
     if find(&tx, &value.fingerprint)?.is_some_and(|old| old.installation != value.installation) {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    tx.execute(
-        "DELETE FROM connect_peers WHERE installation=?1 AND fingerprint<>?2",
-        params![value.installation, value.fingerprint],
-    )?;
+    let previous: Option<String> = tx
+        .query_row(
+            "DELETE FROM connect_peers WHERE installation=?1 AND fingerprint<>?2 RETURNING fingerprint",
+            params![value.installation, value.fingerprint],
+            |row| row.get(0),
+        )
+        .optional()?;
     if find(&tx, &value.fingerprint)?.is_none()
         && tx.query_row("SELECT count(*) FROM connect_peers", [], |row| {
             row.get::<_, usize>(0)
@@ -271,9 +319,9 @@ pub(super) fn remember(db: &mut Connection, value: &Peer) -> rusqlite::Result<()
         return Err(rusqlite::Error::InvalidQuery);
     }
     tx.execute(
-        "INSERT INTO connect_peers(fingerprint,installation,name,address,last_seen) VALUES (?1,?2,?3,?4,?5)
+        "INSERT INTO connect_peers(fingerprint,installation,name,address,last_seen,previous) VALUES (?1,?2,?3,?4,?5,?6)
          ON CONFLICT(fingerprint) DO UPDATE SET name=excluded.name,address=excluded.address,last_seen=excluded.last_seen",
-        params![value.fingerprint, value.installation, value.name, value.address, value.last_seen],
+        params![value.fingerprint, value.installation, value.name, value.address, value.last_seen, previous],
     )?;
     tx.execute(
         "DELETE FROM connect_inbox WHERE peer=?1",
