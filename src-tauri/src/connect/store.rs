@@ -4,7 +4,7 @@ use std::{fs, io, path::Path};
 use crate::core::backup::Source;
 
 const APP_ID: i32 = 0x5359434e;
-const SCHEMA_VERSION: i32 = 4;
+const SCHEMA_VERSION: i32 = 5;
 pub(super) const COPIES: Source = Source {
     name: "connect",
     file: "connect.sqlite3",
@@ -118,6 +118,12 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
         tx.execute_batch(include_str!("schema_v4.sql"))
             .map_err(io::Error::other)?;
         tx.pragma_update(None, "user_version", 4)
+            .map_err(io::Error::other)?;
+    }
+    if version < 5 {
+        tx.execute_batch(include_str!("schema_v5.sql"))
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "user_version", 5)
             .map_err(io::Error::other)?;
     }
     tx.commit().map_err(io::Error::other)?;

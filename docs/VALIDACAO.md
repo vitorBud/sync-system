@@ -36,7 +36,9 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 1. Ative o Bridge, cadastre o PC Gamer e autorize somente o MacBook.
 2. Peça o despertar pelo MacBook. Depois, retire a autorização e peça de novo.
 3. **Esperado:** o primeiro pedido é enviado, e o segundo é recusado com o motivo.
-4. Repita com cabo e Wi-Fi ligados na mesma rede.
+4. Repita com cabo e Wi-Fi ligados na mesma rede. **Esperado:** o pedido é recusado com esse motivo. Escolha a placa em SYNC Bridge e repita: o pacote é enviado.
+5. Adiante o relógio do MacBook em cinco minutos e peça de novo. **Esperado:** a recusa cita os relógios. Volte o relógio ao automático.
+6. Ligue "Manter acordado na tomada" e deixe o Avell parado além do tempo de suspensão. **Esperado:** ele continua acordado na tomada e suspende normalmente na bateria.
 
 ### A3. Revogação
 1. Pareie com o MacBook, compartilhe uma pasta e confirme a busca.
@@ -51,7 +53,7 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 3. Confira a rolagem no trackpad, o modo de movimento reduzido e o bloqueio de tela, que deve ocultar dados sensíveis.
 
 ### M2. Hotspot
-1. Em casa, configure a rota privada com o PC Gamer.
+1. Em casa, com a VPN ligada nos dois, use "Usar fora de casa" no cartão do PC Gamer e aceite o pedido nele. **Esperado:** o teste diz que a rota está pronta. Se não responder, confira o firewall do Windows para a rede da VPN.
 2. Conecte o MacBook ao hotspot do celular.
 3. Pesquise, peça um arquivo e confira a rota mostrada.
 4. Volte ao Wi-Fi de casa.

@@ -8,7 +8,27 @@ impl Connect {
     }
 
     pub(in crate::connect) fn set_bridge_enabled(&self, enabled: bool) -> io::Result<()> {
-        bridge::set_enabled(&self.state()?.db, enabled).map_err(io::Error::other)
+        let state = self.state()?;
+        bridge::set_enabled(&state.db, enabled).map_err(io::Error::other)?;
+        self.refresh_awake(&state);
+        Ok(())
+    }
+
+    pub(in crate::connect) fn set_bridge_options(
+        &self,
+        keep_awake: bool,
+        link: Option<&str>,
+    ) -> io::Result<()> {
+        let state = self.state()?;
+        bridge::set_options(&state.db, keep_awake, link)?;
+        self.refresh_awake(&state);
+        Ok(())
+    }
+
+    /// Mantém o computador acordado só enquanto o Connect e o Bridge estão ligados.
+    pub(super) fn refresh_awake(&self, state: &State) {
+        let wanted = state.running.is_some() && bridge::wants_awake(&state.db).unwrap_or(false);
+        self.0.awake.set(wanted);
     }
 
     pub(in crate::connect) fn save_bridge_target(&self, target: bridge::Target) -> io::Result<()> {

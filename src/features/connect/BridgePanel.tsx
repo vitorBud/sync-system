@@ -64,6 +64,26 @@ export function BridgePanel({ peers }: { peers: Peer[] }) {
           {status.enabled ? 'Desativar Bridge neste computador' : 'Ativar Bridge neste computador'}
         </button>
       </div>
+      {status.enabled && <>
+        <p>O Bridge para de responder se este computador suspender.</p>
+        <div className="setting-row">
+          <div><strong id="bridge-awake">Manter acordado na tomada</strong>
+            <p id="bridge-awake-help">Evita a suspensão por inatividade enquanto o SYNC está aberto. Na bateria, ao fechar a tampa ou ao suspender pelo menu, o computador dorme normalmente.</p></div>
+          <button className="switch" type="button" role="switch" aria-checked={status.keepAwake} aria-labelledby="bridge-awake"
+            aria-describedby="bridge-awake-help" disabled={busy}
+            onClick={() => void update(() => connectApi.bridgeOptions(!status.keepAwake, status.link))}><span /></button>
+        </div>
+        {(status.links.length > 1 || status.link) && <div className="setting-row">
+          <div><label htmlFor="bridge-link"><strong>Placa de rede</strong></label>
+            <p id="bridge-link-help">Usada quando cabo e Wi-Fi estão na mesma rede.</p></div>
+          <select id="bridge-link" className="orb-motion-select" value={status.link ?? ''} disabled={busy} aria-describedby="bridge-link-help"
+            onChange={event => void update(() => connectApi.bridgeOptions(status.keepAwake, event.target.value || null), 'Placa de rede salva.')}>
+            <option value="">Automática</option>
+            {status.links.map(link => <option key={link.id} value={link.id}>{link.label || 'Placa sem nome'}</option>)}
+            {status.link && !status.links.some(link => link.id === status.link) && <option value={status.link}>Placa salva, desconectada agora</option>}
+          </select>
+        </div>}
+      </>}
       {peers.length < 2 ? <p>Pareie o destino e quem vai pedir o despertar antes de configurar um destino.</p> : <>
         <h4>Destinos do despertar</h4>
         <ul className="connect-list">{peers.map(item => <li key={item.deviceId} className="connect-choice">

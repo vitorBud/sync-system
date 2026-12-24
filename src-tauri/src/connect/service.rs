@@ -14,7 +14,7 @@ use std::{
 
 use crate::{
     core::events::{Event, Events, RequestKind},
-    integrations::{network, power},
+    integrations::{awake::Awake, network, power},
     memory::service::MemoryService,
 };
 use rusqlite::Connection;
@@ -226,6 +226,7 @@ struct Inner {
     events: Events,
     memory: Option<MemoryService>,
     transfers: Book,
+    awake: Awake,
 }
 
 #[derive(Clone)]
@@ -333,6 +334,7 @@ impl Connect {
             }),
             memory,
             transfers: Book::default(),
+            awake: Awake::default(),
         })))
     }
 
@@ -434,6 +436,7 @@ impl Connect {
             let _ = store::set_enabled(&state.db, false, name);
             return Err(error());
         }
+        self.refresh_awake(&state);
         drop(state);
         self.changed();
         Ok(())
@@ -480,6 +483,7 @@ impl Connect {
             live.disconnect(None);
         }
         self.0.transfers.cancel(None, None);
+        self.refresh_awake(&state);
         state.nearby.clear();
         state.private_listener_bound = None;
         state.private_listener_issue = None;

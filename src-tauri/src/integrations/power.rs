@@ -1,3 +1,4 @@
+use super::network::Link;
 use serde::Serialize;
 use std::net::{Ipv4Addr, UdpSocket};
 
@@ -114,18 +115,41 @@ pub(crate) fn bridge_destination(mac: &str, broadcast: &str) -> Result<Ipv4Addr,
     Ok(target)
 }
 
-fn bridge_interface(target: Ipv4Addr, interfaces: &[(Ipv4Addr, u8)]) -> Option<Ipv4Addr> {
-    let target = u32::from(target);
-    let mut links = interfaces.iter().filter_map(|&(source, bits)| {
-        let mask = super::network::prefix_mask(bits)?;
-        (bits < 31 && source.is_private() && u32::from(source) | !mask == target).then_some(source)
-    });
-    let source = links.next()?;
-    links.all(|other| other == source).then_some(source)
+/// Por onde o Bridge envia o pacote até a rede do destino.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum BridgePath {
+    Source(Ipv4Addr),
+    /// Cabo e Wi-Fi na mesma rede, sem uma escolha salva que resolva.
+    Ambiguous,
+    Missing,
 }
 
-pub(crate) fn bridge_path(target: Ipv4Addr) -> Option<Ipv4Addr> {
-    bridge_interface(target, &super::network::ipv4_interfaces()?)
+fn bridge_interface(target: Ipv4Addr, links: &[Link], preferred: Option<&str>) -> BridgePath {
+    let target = u32::from(target);
+    let matching: Vec<_> = links
+        .iter()
+        .filter(|link| {
+            super::network::prefix_mask(link.bits).is_some_and(|mask| {
+                link.bits < 31 && link.ip.is_private() && u32::from(link.ip) | !mask == target
+            })
+        })
+        .collect();
+    match matching.as_slice() {
+        [] => BridgePath::Missing,
+        [first, rest @ ..] if rest.iter().all(|link| link.ip == first.ip) => {
+            BridgePath::Source(first.ip)
+        }
+        _ => matching
+            .iter()
+            .find(|link| !link.id.is_empty() && preferred == Some(link.id.as_str()))
+            .map_or(BridgePath::Ambiguous, |link| BridgePath::Source(link.ip)),
+    }
+}
+
+pub(crate) fn bridge_path(target: Ipv4Addr, preferred: Option<&str>) -> BridgePath {
+    super::network::lan_links().map_or(BridgePath::Missing, |links| {
+        bridge_interface(target, &links, preferred)
+    })
 }
 
 pub(crate) fn wake_from_bridge(
@@ -225,12 +249,32 @@ mod tests {
     #[test]
     fn bridge_uses_exact_broadcast_and_rejects_ambiguous_interfaces() {
         let target = Ipv4Addr::new(192, 168, 10, 255);
-        let home = (Ipv4Addr::new(192, 168, 10, 10), 24);
-        let other = (Ipv4Addr::new(192, 168, 10, 11), 24);
-        assert_eq!(bridge_interface(target, &[home]), Some(home.0));
-        assert_eq!(bridge_interface(target, &[home, other]), None);
-        assert_eq!(bridge_interface(home.0, &[home]), None);
-        assert_eq!(bridge_interface(target, &[(home.0, 16)]), None);
+        let link = |last, bits, id: &str| Link {
+            ip: Ipv4Addr::new(192, 168, 10, last),
+            bits,
+            id: id.into(),
+            label: id.into(),
+        };
+        let (cable, wifi) = (link(10, 24, "cabo"), link(11, 24, "wifi"));
+        let both = [cable.clone(), wifi.clone()];
+        let find = |links: &[Link], preferred| bridge_interface(target, links, preferred);
+        assert_eq!(
+            find(std::slice::from_ref(&cable), None),
+            BridgePath::Source(cable.ip)
+        );
+        assert_eq!(find(&both, None), BridgePath::Ambiguous);
+        assert_eq!(find(&both, Some("wifi")), BridgePath::Source(wifi.ip));
+        assert_eq!(find(&both, Some("outra")), BridgePath::Ambiguous);
+        // Com a placa escolhida desligada, a única que resta ainda serve.
+        assert_eq!(
+            find(std::slice::from_ref(&cable), Some("wifi")),
+            BridgePath::Source(cable.ip)
+        );
+        assert_eq!(
+            bridge_interface(cable.ip, std::slice::from_ref(&cable), None),
+            BridgePath::Missing
+        );
+        assert_eq!(find(&[link(10, 16, "cabo")], None), BridgePath::Missing);
         assert!(bridge_destination("02:11:22:33:44:55", "255.255.255.255").is_err());
     }
 }

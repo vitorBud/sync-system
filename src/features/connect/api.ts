@@ -58,11 +58,11 @@ export type ConnectStatus = {
 };
 
 export type BridgeTarget = { fingerprint: string; mac: string; broadcast: string; requesters: string[] };
-export type BridgeStatus = { enabled: boolean; targets: BridgeTarget[]; history: {
+export type BridgeStatus = { enabled: boolean; keepAwake: boolean; link: string | null; links: { id: string; label: string }[]; targets: BridgeTarget[]; history: {
   id: string; requester: string; target: string; atUtcMs: number; result: 'received' | 'sent' | 'failed';
 }[] };
-export type BridgeAvailability = 'ready' | 'denied' | 'noLocalLink';
-export type WakeReceipt = { received: boolean; outcome: 'sent' | 'denied' | 'noLocalLink' | 'duplicate' | 'rateLimited' | 'failed' | 'unconfirmed' };
+export type BridgeAvailability = 'ready' | 'denied' | 'noLocalLink' | 'ambiguousLink';
+export type WakeReceipt = { received: boolean; outcome: 'sent' | 'denied' | 'noLocalLink' | 'duplicate' | 'rateLimited' | 'failed' | 'unconfirmed' | 'ambiguousLink' | 'clockSkew' };
 
 export const shareLabels = {
   files: 'Metadados de arquivos', projects: 'Projetos', applications: 'Aplicativos instalados',
@@ -107,6 +107,7 @@ export const connectApi = {
   testRoute: (fingerprint: string) => invoke<RouteTest>('connect_test_route', { fingerprint }),
   bridgeStatus: () => invoke<BridgeStatus>('connect_bridge_status'),
   enableBridge: (enabled: boolean) => invoke<void>('connect_enable_bridge', { enabled }),
+  bridgeOptions: (keepAwake: boolean, link: string | null) => invoke<void>('connect_bridge_options', { keepAwake, link }),
   saveBridgeTarget: (target: BridgeTarget) => invoke<void>('connect_save_bridge_target', { target }),
   removeBridgeTarget: (target: string) => invoke<void>('connect_remove_bridge_target', { target }),
   checkBridge: (relay: string, target: string) => invoke<BridgeAvailability>('connect_check_bridge', { relay, target }),

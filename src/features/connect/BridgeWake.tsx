@@ -10,10 +10,13 @@ const availabilityText: Record<BridgeAvailability, string> = {
   ready: 'Bridge disponível e autorizado para este destino.',
   denied: 'Ative o Bridge no computador de casa e conceda permissão para este destino.',
   noLocalLink: 'O Bridge não encontrou a rede local do destino. Confira o broadcast cadastrado.',
+  ambiguousLink: 'O Bridge está na rede do destino por cabo e Wi-Fi ao mesmo tempo. No computador de casa, escolha a placa de rede em SYNC Bridge.',
 };
 const wakeText: Record<WakeReceipt['outcome'], string> = {
   sent: 'O Bridge recebeu a solicitação e enviou o pacote. Aguardando o Connect do destino…',
-  denied: 'O Bridge recebeu a solicitação, mas a permissão está indisponível.',
+  denied: 'O Bridge recusou: ele está desativado ou este computador não tem permissão para este destino. Confira em SYNC Bridge, no computador de casa.',
+  ambiguousLink: 'O pacote não foi enviado: o Bridge está na rede do destino por cabo e Wi-Fi ao mesmo tempo. No computador de casa, escolha a placa de rede em SYNC Bridge.',
+  clockSkew: 'O pacote não foi enviado: os relógios dos dois computadores estão diferentes. Ative a data e hora automáticas nos dois e tente de novo.',
   noLocalLink: 'O Bridge recebeu a solicitação, mas está sem acesso à rede local do destino.',
   duplicate: 'O Bridge já recebeu esta solicitação.',
   rateLimited: 'O Bridge limitou as tentativas. Aguarde um minuto antes de repetir.',
@@ -49,6 +52,7 @@ export function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => v
   const [message, setMessage] = useState('');
   const [pending, setPending] = useState<{ since: number; access?: string }>();
   const [openedAccess, setOpenedAccess] = useState<string>();
+  const [sent, setSent] = useState(false);
   const operation = useRef(0);
   const accessStarted = useRef(false);
   const livePeer = status?.peers.find(peer => peer.fingerprint === target.fingerprint);
@@ -61,7 +65,7 @@ export function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => v
     const interval = window.setInterval(check, 4000);
     const deadline = window.setTimeout(() => {
       setPending(undefined);
-      setMessage('O pacote foi enviado. O destino ainda está sem comunicação confirmada.');
+      setMessage('O pacote foi enviado, mas o destino ainda não respondeu ao SYNC.');
     }, 90_000);
     return () => { window.clearInterval(interval); window.clearTimeout(deadline); };
   }, [pending, target.fingerprint]);
@@ -69,6 +73,7 @@ export function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => v
   useEffect(() => {
     if (!pending || livePeer?.state !== 'online' || (livePeer.lastSeenAtUtcMs ?? 0) < pending.since) return;
     setPending(undefined);
+    setSent(false);
     setMessage('O destino respondeu ao SYNC Connect.');
     if (pending.access && pending.access === accessId && !accessStarted.current) {
       accessStarted.current = true;
@@ -86,6 +91,7 @@ export function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => v
     setBusy(true);
     setMessage('');
     setOpenedAccess(undefined);
+    setSent(false);
     accessStarted.current = false;
     try {
       if (!wake) {
@@ -98,6 +104,7 @@ export function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => v
         if (operation.current !== run) return;
         setMessage(wakeText[receipt.outcome]);
         if (receipt.received && receipt.outcome === 'sent') {
+          setSent(true);
           setPending({ since: Date.now(), access: openAfter ? accessId : undefined });
         }
       }
@@ -136,6 +143,14 @@ export function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => v
     </div>
     {busy && <p role="status" className="motion-loading">Aguardando resposta do Bridge…</p>}
     {message && <p role="status">{message}</p>}
+    {sent && accessId && !openedAccess && <div className="connect-choice">
+      <p>O SYNC só responde depois do login. Se o computador já ligou e está na tela de entrada, tente pelo RustDesk.</p>
+      <button type="button" className="ui-button" disabled={remoteBusy} onClick={() => {
+        accessStarted.current = true;
+        setOpenedAccess(accessId);
+        void connect(accessId).catch(() => setMessage('Não foi possível abrir o RustDesk.'));
+      }}>Abrir o RustDesk agora</button>
+    </div>}
     {openedAccess && attempts[openedAccess] && <p role="status">{attempts[openedAccess].message}</p>}
   </Dialog>;
 }

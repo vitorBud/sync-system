@@ -123,6 +123,7 @@ pub fn run() {
         connect::commands::connect_test_route,
         connect::commands::connect_bridge_status,
         connect::commands::connect_enable_bridge,
+        connect::commands::connect_bridge_options,
         connect::commands::connect_save_bridge_target,
         connect::commands::connect_remove_bridge_target,
         connect::commands::connect_check_bridge,

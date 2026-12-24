@@ -151,13 +151,18 @@ impl Connect {
                     bridge::availability(&state.db, &channel.fingerprint, &target)
                         .map_err(io::Error::other)?
                 };
+                let availability = if channel.features {
+                    availability
+                } else {
+                    availability.for_legacy()
+                };
                 channel.send(&Frame::new(id, Reply::BridgeStatus { availability }))
             }
             Operation::BridgeWake {
                 target,
                 issued_at_utc_ms,
             } => {
-                if !protocol::valid_id(&target) || !bridge::fresh(issued_at_utc_ms, now_ms()) {
+                if !protocol::valid_id(&target) {
                     return Err(denied());
                 }
                 {
@@ -181,6 +186,11 @@ impl Connect {
                     .map_err(io::Error::other)?
                 };
                 self.changed();
+                let outcome = if channel.features {
+                    outcome
+                } else {
+                    outcome.for_legacy()
+                };
                 channel.send(&Frame::new(id, Reply::BridgeWake { outcome }))
             }
             Operation::RouteOffer { endpoint } => {

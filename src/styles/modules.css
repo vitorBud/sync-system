@@ -236,6 +236,7 @@
 
 .automation-preferences[open] .module-summary { margin-bottom: 12px; }
 .setting-row, .inline-interval { padding: 9px 0; border-top: 1px solid var(--glass-edge); }
+.setting-row > div { flex: 1 1 150px; min-width: 0; }
 .inline-interval input { width: 90px; }
 .switch {
   flex: none;

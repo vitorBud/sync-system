@@ -177,6 +177,19 @@ pub(crate) async fn connect_enable_bridge(
 }
 
 #[tauri::command]
+pub(crate) async fn connect_bridge_options(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    keep_awake: bool,
+    link: Option<String>,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.set_bridge_options(keep_awake, link.as_deref())
+    })
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn connect_save_bridge_target(
     window: WebviewWindow,
     state: State<'_, Managed>,

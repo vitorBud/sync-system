@@ -56,12 +56,29 @@ fn tunnel_name(name: &str) -> bool {
             })
 }
 
-pub(crate) fn ipv4_interfaces() -> Option<Vec<(Ipv4Addr, u8)>> {
+/// Uma placa com o endereço dela. `id` não muda com o IP nem com a rede.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Link {
+    pub(crate) ip: Ipv4Addr,
+    pub(crate) bits: u8,
+    pub(crate) id: String,
+    pub(crate) label: String,
+}
+
+pub(crate) fn lan_links() -> Option<Vec<Link>> {
     interfaces(true)
 }
 
+pub(crate) fn ipv4_interfaces() -> Option<Vec<(Ipv4Addr, u8)>> {
+    addresses(interfaces(true)?)
+}
+
 pub(crate) fn active_ipv4() -> Option<Vec<(Ipv4Addr, u8)>> {
-    interfaces(false)
+    addresses(interfaces(false)?)
+}
+
+fn addresses(links: Vec<Link>) -> Option<Vec<(Ipv4Addr, u8)>> {
+    Some(links.into_iter().map(|link| (link.ip, link.bits)).collect())
 }
 
 /// Texto UTF-16 terminado em zero, limitado para nunca ler sem fim.
@@ -77,7 +94,7 @@ unsafe fn wide(text: *const u16) -> String {
 }
 
 #[cfg(windows)]
-fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
+fn interfaces(lan: bool) -> Option<Vec<Link>> {
     use windows_sys::Win32::{
         Foundation::{ERROR_BUFFER_OVERFLOW, ERROR_NO_DATA, NO_ERROR},
         NetworkManagement::{
@@ -144,10 +161,18 @@ fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
                     if let Some(socket) = address.Address.lpSockaddr.cast::<SOCKADDR_IN>().as_ref()
                     {
                         if socket.sin_family == AF_INET {
-                            interfaces.push((
-                                Ipv4Addr::from(socket.sin_addr.S_un.S_addr.to_ne_bytes()),
-                                address.OnLinkPrefixLength,
-                            ));
+                            interfaces.push(Link {
+                                ip: Ipv4Addr::from(socket.sin_addr.S_un.S_addr.to_ne_bytes()),
+                                bits: address.OnLinkPrefixLength,
+                                id: if current.AdapterName.is_null() {
+                                    String::new()
+                                } else {
+                                    std::ffi::CStr::from_ptr(current.AdapterName.cast())
+                                        .to_string_lossy()
+                                        .into_owned()
+                                },
+                                label: wide(current.FriendlyName),
+                            });
                         }
                     }
                 }
@@ -159,7 +184,7 @@ fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
 }
 
 #[cfg(target_os = "macos")]
-fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
+fn interfaces(lan: bool) -> Option<Vec<Link>> {
     let mut list = std::ptr::null_mut();
     if unsafe { libc::getifaddrs(&mut list) } != 0 {
         return None;
@@ -200,10 +225,19 @@ fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
             let bytes =
                 std::slice::from_raw_parts(link.ifa_netmask.cast::<u8>().add(offset), end - offset);
             let prefix = bytes.iter().map(|octet| octet.count_ones() as u8).sum();
-            links.push((
-                Ipv4Addr::from(address.sin_addr.s_addr.to_ne_bytes()),
-                prefix,
-            ));
+            let name = if link.ifa_name.is_null() {
+                String::new()
+            } else {
+                std::ffi::CStr::from_ptr(link.ifa_name)
+                    .to_string_lossy()
+                    .into_owned()
+            };
+            links.push(Link {
+                ip: Ipv4Addr::from(address.sin_addr.s_addr.to_ne_bytes()),
+                bits: prefix,
+                id: name.clone(),
+                label: name,
+            });
         }
         if !list.is_null() {
             libc::freeifaddrs(list);
@@ -213,7 +247,7 @@ fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]
-fn interfaces(_: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
+fn interfaces(_: bool) -> Option<Vec<Link>> {
     None
 }
 

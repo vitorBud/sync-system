@@ -3,7 +3,10 @@ use std::{collections::HashSet, io, net::Ipv4Addr};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
-use crate::integrations::power;
+use crate::integrations::{
+    network,
+    power::{self, BridgePath},
+};
 
 use super::{protocol, store};
 
@@ -24,8 +27,19 @@ pub(crate) struct Target {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Status {
     enabled: bool,
+    keep_awake: bool,
+    /// Placa preferida quando mais de uma alcança a rede do destino.
+    link: Option<String>,
+    links: Vec<LinkChoice>,
     targets: Vec<Target>,
     history: Vec<History>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LinkChoice {
+    id: String,
+    label: String,
 }
 
 #[derive(Serialize)]
@@ -44,6 +58,17 @@ pub(crate) enum Availability {
     Ready,
     Denied,
     NoLocalLink,
+    AmbiguousLink,
+}
+
+impl Availability {
+    /// A 0.2.3 não conhece os motivos novos e recusaria a resposta inteira.
+    pub(super) fn for_legacy(self) -> Self {
+        match self {
+            Self::AmbiguousLink => Self::NoLocalLink,
+            other => other,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -56,6 +81,19 @@ pub(crate) enum Outcome {
     RateLimited,
     Failed,
     Unconfirmed,
+    AmbiguousLink,
+    /// Os relógios dos dois computadores diferem mais que a janela do pedido.
+    ClockSkew,
+}
+
+impl Outcome {
+    pub(super) fn for_legacy(self) -> Self {
+        match self {
+            Self::AmbiguousLink => Self::NoLocalLink,
+            Self::ClockSkew => Self::Denied,
+            other => other,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -65,11 +103,20 @@ pub(crate) struct Receipt {
 }
 
 pub(super) fn status(db: &Connection) -> rusqlite::Result<Status> {
-    let enabled = db.query_row(
-        "SELECT enabled FROM connect_bridge WHERE singleton=1",
+    let (enabled, keep_awake, link) = db.query_row(
+        "SELECT enabled,keep_awake,link FROM connect_bridge WHERE singleton=1",
         [],
-        |row| row.get(0),
+        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
     )?;
+    let mut links: Vec<LinkChoice> = Vec::new();
+    for link in network::lan_links().unwrap_or_default() {
+        if link.ip.is_private() && !links.iter().any(|known| known.id == link.id) {
+            links.push(LinkChoice {
+                id: link.id,
+                label: link.label,
+            });
+        }
+    }
     let mut targets = db.prepare_cached(
         "SELECT target,mac,broadcast FROM connect_bridge_targets ORDER BY target LIMIT 32",
     )?;
@@ -93,6 +140,9 @@ pub(super) fn status(db: &Connection) -> rusqlite::Result<Status> {
         .collect::<rusqlite::Result<_>>()?;
     Ok(Status {
         enabled,
+        keep_awake,
+        link,
+        links,
         targets,
         history,
     })
@@ -104,6 +154,39 @@ pub(super) fn set_enabled(db: &Connection, enabled: bool) -> rusqlite::Result<()
         [enabled],
     )?;
     Ok(())
+}
+
+/// Se o Bridge está ligado e deve manter este computador acordado.
+pub(super) fn wants_awake(db: &Connection) -> rusqlite::Result<bool> {
+    db.query_row(
+        "SELECT enabled=1 AND keep_awake=1 FROM connect_bridge WHERE singleton=1",
+        [],
+        |row| row.get(0),
+    )
+}
+
+pub(super) fn set_options(
+    db: &Connection,
+    keep_awake: bool,
+    link: Option<&str>,
+) -> io::Result<()> {
+    if link.is_some_and(|id| id.is_empty() || id.len() > 128 || id.chars().any(char::is_control)) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    db.execute(
+        "UPDATE connect_bridge SET keep_awake=?1,link=?2 WHERE singleton=1",
+        params![keep_awake, link],
+    )
+    .map(|_| ())
+    .map_err(io::Error::other)
+}
+
+fn preferred_link(db: &Connection) -> rusqlite::Result<Option<String>> {
+    db.query_row(
+        "SELECT link FROM connect_bridge WHERE singleton=1",
+        [],
+        |row| row.get(0),
+    )
 }
 
 pub(super) fn save(db: &mut Connection, target: Target) -> io::Result<()> {
@@ -174,15 +257,14 @@ pub(super) fn availability(
     let Some((_, mac, broadcast)) = permitted(db, requester, installation)? else {
         return Ok(Availability::Denied);
     };
+    let link = preferred_link(db)?;
     Ok(
-        if power::bridge_destination(&mac, &broadcast)
-            .ok()
-            .and_then(power::bridge_path)
-            .is_some()
+        match power::bridge_destination(&mac, &broadcast)
+            .map(|target| power::bridge_path(target, link.as_deref()))
         {
-            Availability::Ready
-        } else {
-            Availability::NoLocalLink
+            Ok(BridgePath::Source(_)) => Availability::Ready,
+            Ok(BridgePath::Ambiguous) => Availability::AmbiguousLink,
+            Ok(BridgePath::Missing) | Err(_) => Availability::NoLocalLink,
         },
     )
 }
@@ -198,16 +280,17 @@ pub(super) fn wake(
     id: &str,
     issued: i64,
     now: i64,
-    find_source: impl FnOnce(Ipv4Addr) -> Option<Ipv4Addr>,
+    find_source: impl FnOnce(Ipv4Addr, Option<&str>) -> BridgePath,
     send: impl FnOnce(&str, Ipv4Addr, Ipv4Addr) -> Result<(), String>,
 ) -> rusqlite::Result<Outcome> {
-    if !fresh(issued, now) {
-        return Ok(Outcome::Denied);
-    }
     let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let Some((target, mac, broadcast)) = permitted(&tx, requester, installation)? else {
         return Ok(Outcome::Denied);
     };
+    // Só quem tem permissão fica sabendo que o motivo é o relógio.
+    if !fresh(issued, now) {
+        return Ok(Outcome::ClockSkew);
+    }
     if tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM connect_bridge_history WHERE id=?1)",
         [id],
@@ -233,13 +316,15 @@ pub(super) fn wake(
     tx.commit()?;
     // The service holds its policy lock through the local send. Reserving the
     // request first prevents an uncertain result from becoming a second send.
-    let outcome = match power::bridge_destination(&mac, &broadcast)
-        .ok()
-        .and_then(|destination| find_source(destination).map(|source| (destination, source)))
-    {
-        Some((destination, source)) if send(&mac, destination, source).is_ok() => Outcome::Sent,
-        Some(_) => Outcome::Failed,
-        None => Outcome::NoLocalLink,
+    let link = preferred_link(db)?;
+    let outcome = match power::bridge_destination(&mac, &broadcast) {
+        Err(_) => Outcome::NoLocalLink,
+        Ok(destination) => match find_source(destination, link.as_deref()) {
+            BridgePath::Source(source) if send(&mac, destination, source).is_ok() => Outcome::Sent,
+            BridgePath::Source(_) => Outcome::Failed,
+            BridgePath::Ambiguous => Outcome::AmbiguousLink,
+            BridgePath::Missing => Outcome::NoLocalLink,
+        },
     };
     let result = if outcome == Outcome::Sent {
         "sent"
@@ -297,7 +382,13 @@ mod tests {
                 id,
                 issued,
                 now,
-                |_| link.then_some(Ipv4Addr::new(192, 168, 10, 5)),
+                |_, _| {
+                    if link {
+                        BridgePath::Source(Ipv4Addr::new(192, 168, 10, 5))
+                    } else {
+                        BridgePath::Ambiguous
+                    }
+                },
                 |mac, target, source| {
                     assert_eq!(mac, "02:11:22:33:44:55");
                     assert_eq!(target, Ipv4Addr::new(192, 168, 10, 255));
@@ -323,8 +414,14 @@ mod tests {
         );
         assert_eq!(
             send(&mut db, &requester.fingerprint, &id, now - 100_000, true),
+            Outcome::ClockSkew
+        );
+        // Sem permissão, o motivo não revela nada sobre o Bridge.
+        assert_eq!(
+            send(&mut db, &other.fingerprint, &id, now - 100_000, true),
             Outcome::Denied
         );
+        assert_eq!(sends.get(), 0);
         assert_eq!(
             send(&mut db, &requester.fingerprint, &id, now, true),
             Outcome::Sent
@@ -343,8 +440,10 @@ mod tests {
                 now,
                 false
             ),
-            Outcome::NoLocalLink
+            Outcome::AmbiguousLink
         );
+        assert_eq!(Outcome::AmbiguousLink.for_legacy(), Outcome::NoLocalLink);
+        assert_eq!(Outcome::ClockSkew.for_legacy(), Outcome::Denied);
         assert_eq!(
             send(
                 &mut db,

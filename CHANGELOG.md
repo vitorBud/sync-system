@@ -10,6 +10,9 @@
 - As automações não consultam mais o sistema em intervalo fixo quando não há nada para acompanhar. Uma falha ao ler os programas abertos deixou de ser entendida como "jogo fechado".
 - "Usar fora de casa" configura a rota privada em poucos passos: o SYNC encontra o endereço da sua VPN e uma porta livre, troca os dados com o outro computador depois de um aceite em cada lado e testa a rota.
 - A porta do Connect na rede local fica igual entre reinícios. Uma VPN não é mais confundida com a rede da casa.
+- O Bridge diz por que não enviou o despertar: permissão, relógios diferentes, limite de tentativas ou cabo e Wi-Fi na mesma rede. Nesse último caso, dá para escolher e salvar a placa.
+- O computador que serve de Bridge pode ficar acordado enquanto está na tomada, se você ligar a opção.
+- Depois de enviar um despertar, você pode abrir o RustDesk sem esperar o SYNC do destino, que só responde após o login.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

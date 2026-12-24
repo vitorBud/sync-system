@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 2, no início.
+Etapa 2, itens 1 e 2 implementados. Próximo: item 3, transferências com retomada (D13).
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -54,6 +54,22 @@ Etapa 2, no início.
 
 **Não executado:** o código exclusivo do Windows, incluindo a nova leitura de processos (`CreateToolhelp32Snapshot`).
 
+## Etapa 2. Anywhere, Bridge e estabilidade
+
+| Item | Situação |
+| --- | --- |
+| 1. Anywhere simples (D4, D9, D10) | Implementado. Troca, recusa e teste de rota cobertos em loopback; redes reais: M2 |
+| 2. Bridge (D3, D11) | Implementado; equipamentos reais: A2, G3 e M3. O bloqueio de suspensão foi testado só no macOS |
+| 3. Transferências (D13) | Não iniciado |
+| 4. Identidade (D14, D15) | Não iniciado |
+| 5. Índice (D17, D8) | Não iniciado |
+| 6. Autorização única de pasta | Não iniciado |
+| 7. Vida em segundo plano | Não iniciado |
+| 8. Medição (D18) | Não iniciado |
+| 9. Memória mais útil | Não iniciado |
+| 10. Git | Não iniciado |
+| 11. Configuração inicial guiada | Não iniciado |
+
 ## Decisões
 
 | Etapa | Decisão | Motivo |
@@ -66,6 +82,10 @@ Etapa 2, no início.
 | 1 | A revogação acontece antes da limpeza das cópias | Uma falha ao apagar um arquivo não pode impedir uma revogação. |
 | 1 | Sem o registro local, uma ação sensível só roda por confirmação na tela | Nada sensível acontece sozinho sem deixar rastro. |
 | 1 | As regras do formato novo, na etapa 4, ficam em outro arquivo | A 0.2.3 apaga, ao salvar, regras que não entende. |
+| 2 | Trocar rotas só pela rede local, com um gesto em cada lado | O par já está autenticado ali. Uma oferta pela rede privada permitiria mudar a rota a distância. |
+| 2 | O endereço local de um par só é discado na mesma rede | Fora dela, uma VPN poderia levar a conexão a outra máquina com o mesmo endereço. |
+| 2 | Motivos novos do Bridge só vão para quem negociou `sync-connect/2` | A 0.2.3 recusaria a resposta inteira. Ela recebe o motivo antigo mais próximo. |
+| 2 | "Relógio diferente" só é informado a quem tem permissão | Sem isso, qualquer par saberia que o destino existe. |
 
 ## Dependências
 
@@ -75,3 +95,4 @@ Etapa 2, no início.
 | 1 | Recurso `backup` do `rusqlite` | Cópia consistente de um banco aberto, pela API do próprio SQLite. |
 | 1 | `tauri-plugin-notification` 2.8.1 (Apache-2.0 ou MIT) | Notificações nativas nos dois sistemas, pelo plugin oficial. Usado só no Rust, sem permissão para o frontend. |
 | 1 | Recurso `Win32_System_Diagnostics_ToolHelp` do `windows-sys` | Lista processos sem abrir o `tasklist` a cada verificação. |
+| 2 | Recurso `Win32_System_Power` do `windows-sys` | Pedir ao Windows para não suspender e ler se há tomada. No macOS é usado o `caffeinate` do sistema. |
