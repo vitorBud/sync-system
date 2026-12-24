@@ -85,7 +85,7 @@ Resolve D3 e D11.
 - [ ] A atualização preservou dispositivos, histórico, pareamentos e permissões nos dois sistemas.
 - [ ] As limitações estão claras: depende de rede privada externa, sem relay próprio.
 
-Relay próprio ou auto-hospedável, retomada de transferências (D13), discos fora da pasta do usuário (D17) e recuperação do vínculo após troca de chave (D14) podem ficar para depois, desde que informados.
+Relay próprio ou auto-hospedável, discos fora da pasta do usuário (D17) e recuperação do vínculo após troca de chave (D14) podem ficar para depois, desde que informados. A retomada de transferências (D13) está implementada na `feat/sync-1.0`, com validação física pendente.
 
 ## 0.3.0 · SYNC Assistant
 

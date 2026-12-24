@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 2, itens 1 e 2 implementados. Próximo: item 3, transferências com retomada (D13).
+Etapa 2, itens 1 a 3 implementados. Próximo: item 4, identidade (D14, D15).
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -60,7 +60,7 @@ Etapa 2, itens 1 e 2 implementados. Próximo: item 3, transferências com retoma
 | --- | --- |
 | 1. Anywhere simples (D4, D9, D10) | Implementado. Troca, recusa e teste de rota cobertos em loopback; redes reais: M2 |
 | 2. Bridge (D3, D11) | Implementado; equipamentos reais: A2, G3 e M3. O bloqueio de suspensão foi testado só no macOS |
-| 3. Transferências (D13) | Não iniciado |
+| 3. Transferências (D13) | Implementado. Queda, reinício do destino, bloco danificado, origem alterada, cancelamento e revogação cobertos em loopback; máquinas reais: T1 e T2 |
 | 4. Identidade (D14, D15) | Não iniciado |
 | 5. Índice (D17, D8) | Não iniciado |
 | 6. Autorização única de pasta | Não iniciado |
@@ -86,6 +86,10 @@ Etapa 2, itens 1 e 2 implementados. Próximo: item 3, transferências com retoma
 | 2 | O endereço local de um par só é discado na mesma rede | Fora dela, uma VPN poderia levar a conexão a outra máquina com o mesmo endereço. |
 | 2 | Motivos novos do Bridge só vão para quem negociou `sync-connect/2` | A 0.2.3 recusaria a resposta inteira. Ela recebe o motivo antigo mais próximo. |
 | 2 | "Relógio diferente" só é informado a quem tem permissão | Sem isso, qualquer par saberia que o destino existe. |
+| 2 | Um aceite por envio, guardado no destino, e não por arquivo | Permite pastas e retomada sem perguntar de novo. O aceite fixa título, quantidade e tamanho. |
+| 2 | A retomada confere bloco a bloco relendo os dois discos | Só o tamanho do parcial não prova que ele está íntegro depois de uma queda de energia. |
+| 2 | Caminhos soltos na janela ficam no Rust | A tela não pode pedir o envio de um caminho qualquer. |
+| 2 | Envios pausados expiram em 7 dias sem progresso | Evita arquivos incompletos esquecidos e um aceite sem prazo. |
 
 ## Dependências
 

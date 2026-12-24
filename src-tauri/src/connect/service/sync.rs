@@ -461,6 +461,13 @@ impl Connect {
                                 &Grant::default(),
                             );
                             let _ = shared::clear_received(&state.db, &peer.fingerprint);
+                            deliveries::discard(
+                                crate::connect::delivery::store::forget(
+                                    &state.db,
+                                    &peer.fingerprint,
+                                )
+                                .unwrap_or_default(),
+                            );
                             state.published.remove(&peer.fingerprint);
                             state
                                 .file_requests

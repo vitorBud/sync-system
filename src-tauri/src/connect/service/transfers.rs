@@ -1,6 +1,7 @@
 //! Envio, pedido e recebimento de arquivos.
 
 use super::*;
+use crate::connect::delivery::{store::Shared, Manifest};
 
 impl Connect {
     pub(super) fn transfer_target(
@@ -273,6 +274,27 @@ impl Connect {
             (request, grant)
         };
         let memory = self.0.memory.as_ref().ok_or_else(error)?;
+        if Self::require(&*self.state()?, &request.fingerprint, Feature::Deliveries).is_ok() {
+            let Ok((_, manifest)) =
+                memory.requested_shared_file(&grant, &request.entity, request.revision, |path| {
+                    let (file, _, _) = transfer::open_local(path, u64::MAX)?;
+                    Ok((file, Manifest::scan(&[path.to_owned()])?))
+                })
+            else {
+                return Ok(false);
+            };
+            self.enqueue(
+                &request.fingerprint,
+                &manifest,
+                None,
+                Some(&Shared {
+                    entity: request.entity.clone(),
+                    revision: request.revision,
+                    epoch: request.epoch,
+                }),
+            )?;
+            return Ok(true);
+        }
         let Ok((file, (name, size))) =
             memory.requested_shared_file(&grant, &request.entity, request.revision, |path| {
                 let (file, name, size) = transfer::open_source(path)?;
@@ -314,13 +336,20 @@ impl Connect {
         self.0.transfers.decide(id, path)
     }
 
-    pub(in crate::connect) fn transfer_cancel(&self, id: &str) -> io::Result<()> {
-        if !protocol::valid_id(id) {
-            return Err(denied());
+    /// Espera a escolha de uma pasta enquanto a conexão continua de pé.
+    pub(super) fn await_destination(
+        channel: &Channel,
+        answer: &mpsc::Receiver<Option<PathBuf>>,
+    ) -> io::Result<PathBuf> {
+        let deadline = Instant::now() + transfer::WAIT;
+        loop {
+            match answer.try_recv() {
+                Ok(Some(path)) => return Ok(path),
+                Ok(None) => return Err(denied()),
+                Err(_) if deadline <= Instant::now() => return Err(io::ErrorKind::TimedOut.into()),
+                Err(_) => channel.check_waiting_sender()?,
+            }
         }
-        self.0.transfers.cancel(Some(id), None);
-        self.changed();
-        Ok(())
     }
 
     pub(in crate::connect) fn reveal_received(&self, id: &str) -> io::Result<PathBuf> {
@@ -362,17 +391,8 @@ impl Connect {
             self.0
                 .events
                 .publish(Event::Request(RequestKind::IncomingFile));
-            let deadline = Instant::now() + transfer::WAIT;
-            let directory = loop {
-                match answer.try_recv() {
-                    Ok(Some(path)) => break transfer::destination(&path, size),
-                    Ok(None) => break Err(denied()),
-                    Err(_) if deadline <= Instant::now() => {
-                        break Err(io::ErrorKind::TimedOut.into())
-                    }
-                    Err(_) => channel.check_waiting_sender()?,
-                }
-            };
+            let directory = Self::await_destination(channel, &answer)
+                .and_then(|path| transfer::destination(&path, size));
             let directory = match directory {
                 Ok(path) => path,
                 Err(error) => {

@@ -88,6 +88,18 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 1. Crie uma regra para quando um jogo abrir e outra para quando fechar.
 2. Abra e feche o jogo. **Esperado:** cada regra roda uma vez e aparece no "Registro de ações".
 
+### T1. Retomada de uma transferência (PC Gamer e MacBook)
+1. Envie um arquivo de pelo menos 5 GiB e aceite no destino.
+2. No meio, desligue o Wi-Fi do Mac por um minuto. **Esperado:** os dois lados mostram "Pausada" e, ao voltar a rede, o envio continua do ponto em que estava.
+3. Repita encerrando o SYNC de quem recebe pelo menu e abrindo de novo. **Esperado:** continua sem pedir outro aceite.
+4. Compare o SHA-256 dos dois arquivos (`shasum -a 256` no Mac, `Get-FileHash` no Windows). **Esperado:** iguais.
+
+### T2. Pastas e arrastar e soltar (Windows e macOS)
+1. Solte uma pasta com subpastas e um arquivo na janela do SYNC, nos dois sentidos. **Esperado:** o SYNC pergunta o computador, o destino aceita uma vez e a pasta chega completa.
+2. Envie a mesma pasta outra vez. **Esperado:** ela vira uma pasta nova com número, sem alterar a primeira.
+3. Receba num pendrive exFAT no Mac. **Esperado:** o arquivo aparece com o nome certo.
+4. Durante um envio pausado, cancele de um lado. **Esperado:** o arquivo `.sync-partial-…` some da pasta de destino do outro na próxima conexão.
+
 ## Resultados
 
 | Data | Roteiro | Versões | Computadores | Resultado |

@@ -348,6 +348,8 @@ pub(super) struct Channel {
     pub(super) scope: Scope,
     /// O outro lado também sabe trocar capacidades.
     pub(super) features: bool,
+    /// Prazo de cada mensagem. Entregas usam um maior, porque o disco do outro lado pode demorar.
+    pub(super) patience: Duration,
 }
 impl Channel {
     fn open(mut conn: Connection, tcp: TcpStream) -> io::Result<Self> {
@@ -374,6 +376,7 @@ impl Channel {
             fingerprint: fingerprint(peer.as_ref()),
             scope: Scope::Local,
             features,
+            patience: MESSAGE,
             conn,
             socket,
         })
@@ -450,7 +453,7 @@ impl Channel {
         if data.is_empty() || data.len() > MAX_FRAME {
             return Err(invalid());
         }
-        self.socket.deadline = Instant::now() + MESSAGE;
+        self.socket.deadline = Instant::now() + self.patience;
         self.conn
             .writer()
             .write_all(&(data.len() as u32).to_be_bytes())?;
@@ -476,7 +479,7 @@ impl Channel {
         timeout: Option<Duration>,
         limit: usize,
     ) -> io::Result<Vec<u8>> {
-        self.socket.deadline = Instant::now() + timeout.unwrap_or(MESSAGE);
+        self.socket.deadline = Instant::now() + timeout.unwrap_or(self.patience);
         let mut header = [0u8; 4];
         self.read_plain(&mut header)?;
         let size = u32::from_be_bytes(header) as usize;

@@ -1,6 +1,7 @@
 //! Pareamento por código, decisões nos dois lados e revogação.
 
 use super::*;
+use crate::connect::delivery;
 
 impl Connect {
     pub(in crate::connect) fn ask_pair(
@@ -107,6 +108,7 @@ impl Connect {
             return Err(denied());
         }
         let mut state = self.state()?;
+        let leftovers = delivery::store::forget(&state.db, fingerprint);
         store::revoke(&state.db, fingerprint).map_err(io::Error::other)?;
         // A revogação vale mesmo se uma cópia de segurança não puder ser apagada agora.
         let _ = store::COPIES.purge(&self.0.directory);
@@ -133,6 +135,7 @@ impl Connect {
             live.disconnect(Some(fingerprint));
         }
         drop(state);
+        deliveries::discard(leftovers.unwrap_or_default());
         self.changed();
         Ok(())
     }
@@ -214,6 +217,7 @@ impl Connect {
         if incoming {
             self.0.events.publish(Event::Request(RequestKind::Pairing));
         }
+        let mut leftovers = Vec::new();
         let result = (|| {
             if incoming {
                 channel.send(&Frame::new(
@@ -231,6 +235,13 @@ impl Connect {
                 return Err(denied());
             }
             for previous in store::peers(&state.db).map_err(io::Error::other)? {
+                if previous.installation == remote.installation {
+                    // Um aceite dado antes de parear de novo não continua valendo.
+                    leftovers.extend(
+                        delivery::store::forget(&state.db, &previous.fingerprint)
+                            .map_err(io::Error::other)?,
+                    );
+                }
                 if previous.installation == remote.installation
                     && previous.fingerprint != channel.fingerprint
                 {
@@ -268,6 +279,7 @@ impl Connect {
             state.issue = None;
             Ok(())
         })();
+        deliveries::discard(leftovers);
         if let Ok(mut state) = self.state() {
             if state.pending.remove(&decision_id).is_some() && Self::current(&state, live) {
                 if let Err(problem) = &result {

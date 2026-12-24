@@ -4,7 +4,8 @@ import type { ConnectStatus, Transfer } from './api.ts';
 import { actionCount, formatCountdown, newArrivals, pendingActions, secondsLeft, TRANSFER_WAIT_MS } from './pending.ts';
 
 const transfer = (id: string, incoming: boolean, state: Transfer['state']): Transfer =>
-  ({ id, peerName: 'Outro', name: 'teste.txt', incoming, bytes: 0, size: 10, state, bytesPerSecond: 0, atUtcMs: 1_000, saved: false });
+  ({ id, peerName: 'Outro', name: 'teste.txt', incoming, bytes: 0, size: 10, state, bytesPerSecond: 0, atUtcMs: 1_000, saved: false,
+    items: 1, itemsDone: 0, skipped: 0, resumable: false, canRetry: false });
 const status = (change: Partial<ConnectStatus>) => ({ pairings: [], fileRequests: [], transfers: [], ...change }) as ConnectStatus;
 
 test('a central lista primeiro o que vence ao chegar e só conta o que pede ação aqui', () => {

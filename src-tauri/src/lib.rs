@@ -141,8 +141,10 @@ pub fn run() {
         connect::commands::connect_cancel_sync,
         connect::commands::connect_clear_received,
         connect::commands::connect_send_files,
+        connect::commands::connect_send_dropped,
         connect::commands::connect_transfer_respond,
         connect::commands::connect_cancel_transfer,
+        connect::commands::connect_retry_transfer,
         connect::commands::connect_open_received,
         connect::commands::connect_request_file,
         connect::commands::connect_approve_file_request,
@@ -153,13 +155,13 @@ pub fn run() {
     ]);
 
     builder
-        .on_window_event(|window, event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                match window.minimize() {
-                    Ok(()) => api.prevent_close(),
-                    Err(error) => eprintln!("Falha ao minimizar a janela: {error}"),
-                }
-            }
+        .on_window_event(|window, event| match event {
+            tauri::WindowEvent::CloseRequested { api, .. } => match window.minimize() {
+                Ok(()) => api.prevent_close(),
+                Err(error) => eprintln!("Falha ao minimizar a janela: {error}"),
+            },
+            tauri::WindowEvent::DragDrop(event) => connect::dropped::handle(window, event),
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("Falha ao iniciar o Sync System")

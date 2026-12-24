@@ -35,6 +35,7 @@ use super::{
 
 mod anywhere;
 mod capabilities;
+mod deliveries;
 mod pairing;
 mod relay;
 mod routes;
@@ -44,6 +45,7 @@ mod transfers;
 
 use anywhere::{RouteOffer, RouteOfferView};
 pub(in crate::connect) use anywhere::RouteTest;
+pub(crate) use deliveries::Queued;
 use routes::{discovery_socket, local_address};
 
 const PAIR_WAIT: Duration = Duration::from_secs(75);
@@ -216,6 +218,7 @@ struct State {
     file_requests: HashMap<String, FileRequest>,
     route_offers: HashMap<String, RouteOffer>,
     features: HashMap<String, Known>,
+    paces: HashMap<String, deliveries::Pace>,
     /// Última presença avisada aos outros módulos.
     announced: HashMap<String, bool>,
 }
@@ -258,7 +261,7 @@ impl Drop for WorkerGuard {
 }
 impl Live {
     fn claim(self: &Arc<Self>) -> Option<WorkerGuard> {
-        if self.workers.fetch_add(1, Ordering::AcqRel) >= 8 {
+        if self.workers.fetch_add(1, Ordering::AcqRel) >= 12 {
             self.workers.fetch_sub(1, Ordering::AcqRel);
             return None;
         }
@@ -330,6 +333,7 @@ impl Connect {
                 file_requests: HashMap::new(),
                 route_offers: HashMap::new(),
                 features: HashMap::new(),
+                paces: HashMap::new(),
                 announced: HashMap::new(),
             }),
             memory,
@@ -492,6 +496,7 @@ impl Connect {
         state.file_requests.clear();
         state.route_offers.clear();
         state.features.clear();
+        state.paces.clear();
         // Desligar o Connect não diz nada sobre os outros computadores.
         state.announced.clear();
         state.reach.clear();
@@ -643,7 +648,7 @@ impl Connect {
             pairing_connecting: state.outgoing_pair.is_some() && state.pending.is_empty(),
             issue: state.issue,
             shared_revision: state.shared_revision,
-            transfers: self.0.transfers.views(),
+            transfers: self.waiting_deliveries(&state).map_err(io::Error::other)?,
             transfer_history: transfer::history(&state.db).map_err(io::Error::other)?,
             file_requests: state
                 .file_requests
@@ -660,5 +665,7 @@ impl Connect {
     }
 }
 
+#[cfg(all(test, any(windows, target_os = "macos")))]
+mod delivery_tests;
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;

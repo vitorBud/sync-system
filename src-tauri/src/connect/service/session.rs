@@ -1,6 +1,7 @@
 //! Vida do serviço: conexões recebidas, confiança do par e agenda de presença.
 
 use super::*;
+use crate::connect::delivery;
 
 impl Connect {
     pub(super) fn current(state: &State, live: &Live) -> bool {
@@ -135,6 +136,20 @@ impl Connect {
             }
             Operation::Transfer { name, size } => {
                 self.receive_transfer(live, &mut channel, id, &body.from, name, size)
+            }
+            Operation::Deliver {
+                offer,
+                title,
+                items,
+                size,
+            } => {
+                let offer =
+                    deliveries::offered(&channel, &body.from, (offer, title), (items, size));
+                self.receive_delivery(live, &mut channel, id, &body.from, offer)
+            }
+            Operation::DeliveryEnded { offer } => {
+                self.delivery_ended(live, &channel, &body.from, &offer)?;
+                delivery::answer(&mut channel, &id, delivery::Answer::Cancelled)
             }
             Operation::RequestFile { entity, revision } => {
                 let queued =
@@ -322,6 +337,7 @@ impl Connect {
             if Instant::now() >= probe_due {
                 probe_due = Instant::now() + Duration::from_secs(1);
                 self.schedule(&live);
+                self.dispatch(&live);
             }
             thread::park_timeout(Duration::from_millis(200));
         }
@@ -420,7 +436,7 @@ impl Connect {
         }
         for peer in peers
             .into_iter()
-            .filter(|_| live.workers.load(Ordering::Acquire) < 4)
+            .filter(|_| live.workers.load(Ordering::Acquire) < 8)
         {
             if state.inflight.contains_key(&peer.fingerprint)
                 || state

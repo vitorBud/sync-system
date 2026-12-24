@@ -4,7 +4,7 @@ import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { native } from '../../platform/window';
 import { connectApi, connectError } from './api';
-import { formatSize } from './TransferList';
+import { transferSize } from './transferText';
 import { useConnect } from './useConnect';
 import {
   formatCountdown, newArrivals, pendingActions, secondsLeft, TRANSFER_WAIT_MS, type PendingAction,
@@ -94,7 +94,7 @@ export function PendingActions({ onReview, compact }: {
     switch (action.kind) {
       case 'incoming': {
         const { transfer } = action;
-        return <Card key={action.id} icon="updates" title="Arquivo chegando"
+        return <Card key={action.id} icon="updates" title={transfer.items > 1 ? 'Itens chegando' : 'Arquivo chegando'}
           expiresAtUtcMs={action.expiresAtUtcMs} now={now}
           actions={<>
             <button type="button" className="ui-button" disabled={disabled}
@@ -103,7 +103,7 @@ export function PendingActions({ onReview, compact }: {
               onClick={() => void perform(action.id, () => connectApi.respondTransfer(transfer.id, true))}>
               {busy === action.id ? 'Escolhendo pasta…' : 'Aceitar e escolher pasta'}</button>
           </>}>
-          <b><PrivateText value={transfer.name} /></b> · {formatSize(transfer.size)}, de {peer(transfer.peerName)}
+          <b><PrivateText value={transfer.name} /></b> · {transferSize(transfer)}, de {peer(transfer.peerName)}
         </Card>;
       }
       case 'fileRequest': {

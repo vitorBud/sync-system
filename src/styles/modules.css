@@ -93,6 +93,41 @@
   background: var(--color-lavender); box-shadow: 0 0 6px 2px #aaf5f283; content: '';
 }
 .connect-pending > section > h3 { display: none; }
+.transfer-progress { display: block; width: 100%; margin: 8px 0 4px; accent-color: var(--color-lavender); }
+.connect-list > li > small { display: block; }
+
+.drop-hint {
+  position: fixed;
+  z-index: 6;
+  inset: var(--topbar-height) 0 0;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--glass-edge-active);
+  background: #0a1622b8;
+  pointer-events: none;
+  animation: motion-dialog-in var(--motion-normal) var(--ease-enter) backwards;
+}
+.drop-hint > span { display: inline-flex; align-items: center; gap: 10px; padding: 14px 20px; border-radius: var(--radius-pill); font-weight: var(--font-medium); }
+.sync-dialog > .drop-targets + .control-feedback, .sync-dialog > h2 + .control-feedback { margin-top: 12px; }
+.connect-list > li > small + small { margin-top: 3px; }
+.drop-targets { display: grid; gap: 6px; min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
+.drop-targets > legend { margin-bottom: 6px; color: var(--color-muted); }
+.drop-targets > label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  transition: background-color var(--motion-fast), border-color var(--motion-fast);
+}
+.drop-targets > label:hover { background: var(--surface-hover); }
+.drop-targets > label:has(input:checked) { border-color: var(--glass-edge-active); background: var(--surface-hover); }
+.drop-targets input { accent-color: var(--color-lavender); }
+.drop-targets small { color: var(--color-muted); }
 
 .sync-dialog.share-dialog { width: min(520px, calc(100% - 32px)); }
 .share-dialog fieldset {

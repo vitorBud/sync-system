@@ -13,6 +13,7 @@ import { bridgeAvailable, BridgeWake } from '../connect/BridgeWake';
 import { connectApi, connectError, peerLabels, shareGapLabels, updateRequiredText, type Peer, type SyncDiagnostics } from '../connect/api';
 import { ShareDialog } from '../connect/ShareDialog';
 import { TransferList } from '../connect/TransferList';
+import { queuedText } from '../connect/transferText';
 import { useConnect } from '../connect/useConnect';
 import { formatDateTime } from '../memory/time';
 import { computerSetup, setups, SetupIcon, type Setup } from '../overview/LocalSetup';
@@ -160,14 +161,14 @@ export function RemoteDetail({ device, localSetup, wake, controlBusy, onWake, on
         <ActionTile icon="connect" tone="primary" label={attempt?.state === 'starting' ? 'Abrindo…' : 'Acessar'}
           disabled={!canAccess || remoteBusy} hint={canAccess ? 'Abrir acesso remoto pelo RustDesk' : rustdeskStatus(device, remote)}
           onClick={() => void connect(device.id)} />
-        <ActionTile icon="send" label="Enviar" disabled={!online || busy}
-          hint={online ? 'Enviar arquivos para este computador' : 'Disponível quando este computador responder ao Connect'}
+        {([false, true] as const).map(folder => <ActionTile key={String(folder)} icon={folder ? 'folder' : 'send'}
+          label={folder ? 'Enviar pasta' : 'Enviar'} disabled={!online || busy}
+          hint={online ? `Enviar ${folder ? 'pastas' : 'arquivos'} para este computador` : 'Disponível quando este computador responder ao Connect'}
           onClick={() => void perform(async () => {
             if (!peer) return;
-            const count = await connectApi.sendFiles(peer.fingerprint);
-            if (count) setFeedback({ text: count === 1 ? '1 arquivo enviado. Aceite o recebimento no outro computador.'
-              : `${count} arquivos enviados. Aceite o recebimento no outro computador.` });
-          })} />
+            const text = queuedText(await connectApi.sendFiles(peer.fingerprint, folder));
+            if (text) setFeedback({ text });
+          })} />)}
         {(wake || canBridge) && <ActionTile icon="power" label={controlBusy ? 'Enviando…' : 'Despertar'}
           disabled={wake ? controlBusy || !wake.action.enabled : false}
           hint={wake ? wake.action.reason ?? 'Enviar Wake-on-LAN pela rede local' : 'Despertar por outro computador ligado em casa'}

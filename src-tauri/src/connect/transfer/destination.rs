@@ -56,7 +56,7 @@ impl Incoming {
 }
 
 #[cfg(windows)]
-fn protect_ancestors(directory: &Path) -> io::Result<Vec<File>> {
+pub(super) fn protect_ancestors(directory: &Path) -> io::Result<Vec<File>> {
     use std::{fs::OpenOptions, os::windows::fs::OpenOptionsExt};
     use windows_sys::Win32::Storage::FileSystem::{
         FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
@@ -91,7 +91,7 @@ fn protect_ancestors(directory: &Path) -> io::Result<Vec<File>> {
 pub(crate) use macos::Incoming;
 
 #[cfg(target_os = "macos")]
-mod macos {
+pub(super) mod macos {
     use super::*;
     use std::{
         ffi::CString,
@@ -108,7 +108,11 @@ mod macos {
         file: File,
     }
 
-    fn open_at(directory: &File, name: &CString, flags: libc::c_int) -> io::Result<File> {
+    pub(in crate::connect::transfer) fn open_at(
+        directory: &File,
+        name: &CString,
+        flags: libc::c_int,
+    ) -> io::Result<File> {
         // The descriptor is owned by File and the name is NUL-terminated.
         let fd = unsafe {
             libc::openat(
@@ -124,7 +128,7 @@ mod macos {
         Ok(unsafe { File::from_raw_fd(fd) })
     }
 
-    fn open_directory(path: &Path) -> io::Result<File> {
+    pub(in crate::connect::transfer) fn open_directory(path: &Path) -> io::Result<File> {
         if !path.is_absolute() {
             return Err(invalid());
         }
@@ -139,9 +143,48 @@ mod macos {
         Ok(directory)
     }
 
-    fn same_file(first: &File, second: &File) -> io::Result<bool> {
+    pub(in crate::connect::transfer) fn same_file(first: &File, second: &File) -> io::Result<bool> {
         let (a, b) = (first.metadata()?, second.metadata()?);
         Ok(a.dev() == b.dev() && a.ino() == b.ino())
+    }
+
+    /// Dá o nome final ao arquivo sem nunca substituir outro. As duas pastas já estão abertas.
+    pub(in crate::connect::transfer) fn publish(
+        from: &File,
+        temporary: &CString,
+        to: &File,
+        destination: &CString,
+    ) -> io::Result<()> {
+        let (source, target) = (from.as_raw_fd(), to.as_raw_fd());
+        if unsafe {
+            libc::renameatx_np(
+                source,
+                temporary.as_ptr(),
+                target,
+                destination.as_ptr(),
+                libc::RENAME_EXCL,
+            )
+        } == 0
+        {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        if !matches!(error.raw_os_error(), Some(libc::ENOTSUP | libc::EINVAL)) {
+            return Err(error);
+        }
+        // Discos como os exFAT não têm a troca exclusiva: reserva o nome e troca o arquivo vazio.
+        drop(open_at(
+            to,
+            destination,
+            libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL,
+        )?);
+        if unsafe { libc::renameat(source, temporary.as_ptr(), target, destination.as_ptr()) } == 0
+        {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        let _ = unsafe { libc::unlinkat(target, destination.as_ptr(), 0) };
+        Err(error)
     }
 
     impl Incoming {
@@ -181,18 +224,18 @@ mod macos {
             {
                 return Err(invalid());
             }
-            let fd = self.directory.as_raw_fd();
             for name in collision_names(name)? {
                 let destination = CString::new(name.as_bytes()).map_err(|_| invalid())?;
                 // Both entries are relative to the directory the user selected.
-                if unsafe { libc::linkat(fd, self.temporary.as_ptr(), fd, destination.as_ptr(), 0) }
-                    == 0
-                {
-                    return Ok(self.path.join(name));
-                }
-                let error = io::Error::last_os_error();
-                if error.kind() != io::ErrorKind::AlreadyExists {
-                    return Err(error);
+                match publish(
+                    &self.directory,
+                    &self.temporary,
+                    &self.directory,
+                    &destination,
+                ) {
+                    Ok(()) => return Ok(self.path.join(name)),
+                    Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                    Err(error) => return Err(error),
                 }
             }
             Err(io::Error::other("too many files with the same name"))

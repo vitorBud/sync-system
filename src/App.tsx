@@ -16,6 +16,7 @@ import { Memory } from './features/memory/Memory';
 import { AppUpdates } from './features/updates/AppUpdates';
 import { macTitlebar, native } from './platform/window';
 import { ConnectProvider, useConnect } from './features/connect/useConnect';
+import { DropSend } from './features/connect/DropSend';
 import { PendingActions } from './features/connect/PendingActions';
 import { actionCount, pendingActions } from './features/connect/pending';
 import { RemoteComputersProvider } from './features/controls/useRemoteComputers';
@@ -142,6 +143,7 @@ export function App() {
       </Activity>)}
       <AppUpdates visible={view === 'settings'} onAvailability={setUpdateAvailable} />
     </main>
+    <DropSend />
     <footer className="dock-area">
       <PendingActions compact={view === 'devices'} onReview={() => openDevices({ type: 'connect' })} />
       <Dock view={view} onNavigate={navigate} updateAvailable={updateAvailable} />

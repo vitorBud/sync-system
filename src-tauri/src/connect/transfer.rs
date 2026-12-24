@@ -20,11 +20,14 @@ use super::{protocol, transport::Channel};
 use crate::core::events::TransferResult;
 
 mod destination;
+mod landing;
 pub(super) use destination::Incoming;
+pub(super) use landing::Landing;
 
 pub(super) const LIMIT: u64 = 512 * 1024 * 1024;
 pub(super) const WAIT: Duration = Duration::from_secs(75);
-const CHUNK: usize = 64 * 1024;
+pub(super) const CHUNK: usize = 64 * 1024;
+const MAX_COMPONENT: usize = 255;
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -39,15 +42,58 @@ pub(crate) struct TransferView {
     pub(super) bytes_per_second: u64,
     pub(super) at_utc_ms: i64,
     pub(super) saved: bool,
+    pub(super) items: u32,
+    pub(super) items_done: u32,
+    pub(super) skipped: u32,
+    /// Uma queda não perde o que já chegou.
+    pub(super) resumable: bool,
+    pub(super) can_retry: bool,
+}
+
+impl TransferView {
+    pub(super) fn new(
+        id: String,
+        peer_name: String,
+        name: String,
+        size: u64,
+        incoming: bool,
+        now: i64,
+    ) -> Self {
+        Self {
+            id,
+            peer_name,
+            name,
+            incoming,
+            bytes: 0,
+            size,
+            state: if incoming {
+                "awaitingDestination"
+            } else {
+                "waitingForAcceptance"
+            }
+            .into(),
+            bytes_per_second: 0,
+            at_utc_ms: now,
+            saved: false,
+            items: 1,
+            items_done: 0,
+            skipped: 0,
+            resumable: false,
+            can_retry: false,
+        }
+    }
 }
 
 struct Job {
     view: TransferView,
     fingerprint: String,
+    /// Cancelada por uma pessoa neste computador, e não por uma queda ou parada do serviço.
+    by_user: bool,
     decision: Option<mpsc::SyncSender<Option<PathBuf>>>,
     cancelled: Arc<AtomicBool>,
     socket: Option<TcpStream>,
-    started: Option<Instant>,
+    /// Início e quanto já havia chegado antes, para a velocidade não contar a retomada.
+    started: Option<(Instant, u64)>,
     notified: Instant,
 }
 
@@ -74,9 +120,19 @@ impl Book {
         if !valid_name(&name) || size > LIMIT {
             return Err(invalid());
         }
+        let id = Uuid::new_v4().to_string();
+        self.open(
+            fingerprint,
+            TransferView::new(id.clone(), peer_name.into(), name, size, incoming, now),
+        )?;
+        Ok(id)
+    }
+
+    pub(super) fn open(&self, fingerprint: &str, view: TransferView) -> io::Result<()> {
         let mut jobs = self.0.lock().map_err(|_| invalid())?;
         if jobs.len() >= 4
-            || incoming
+            || jobs.contains_key(&view.id)
+            || view.state == "awaitingDestination"
                 && jobs
                     .values()
                     .filter(|job| job.view.state == "awaitingDestination")
@@ -85,28 +141,12 @@ impl Book {
         {
             return Err(io::Error::other("transfer limit"));
         }
-        let id = Uuid::new_v4().to_string();
         jobs.insert(
-            id.clone(),
+            view.id.clone(),
             Job {
-                view: TransferView {
-                    id: id.clone(),
-                    peer_name: peer_name.into(),
-                    name,
-                    incoming,
-                    bytes: 0,
-                    size,
-                    state: if incoming {
-                        "awaitingDestination"
-                    } else {
-                        "waitingForAcceptance"
-                    }
-                    .into(),
-                    bytes_per_second: 0,
-                    at_utc_ms: now,
-                    saved: false,
-                },
+                view,
                 fingerprint: fingerprint.into(),
+                by_user: false,
                 decision: None,
                 cancelled: Arc::new(AtomicBool::new(false)),
                 socket: None,
@@ -114,7 +154,45 @@ impl Book {
                 notified: Instant::now(),
             },
         );
-        Ok(id)
+        Ok(())
+    }
+
+    pub(super) fn contains(&self, id: &str) -> bool {
+        self.0.lock().is_ok_and(|jobs| jobs.contains_key(id))
+    }
+
+    /// Envios em andamento neste momento, para um par ou para todos.
+    pub(super) fn sending(&self, fingerprint: Option<&str>) -> usize {
+        self.0.lock().map_or(0, |jobs| {
+            jobs.values()
+                .filter(|job| {
+                    !job.view.incoming && fingerprint.is_none_or(|key| key == job.fingerprint)
+                })
+                .count()
+        })
+    }
+
+    pub(super) fn update(&self, id: &str, change: impl FnOnce(&mut TransferView)) {
+        if let Ok(mut jobs) = self.0.lock() {
+            if let Some(job) = jobs.get_mut(id) {
+                change(&mut job.view);
+            }
+        }
+    }
+
+    /// Fecha a conexão sem cancelar: a entrega continua de onde parou.
+    pub(super) fn disconnect(&self, id: &str) {
+        if let Ok(jobs) = self.0.lock() {
+            if let Some(socket) = jobs.get(id).and_then(|job| job.socket.as_ref()) {
+                let _ = socket.shutdown(Shutdown::Both);
+            }
+        }
+    }
+
+    /// Retira o trabalho e diz se foi uma pessoa que o cancelou.
+    pub(super) fn close(&self, id: &str) -> Option<(TransferView, bool)> {
+        let job = self.0.lock().ok()?.remove(id)?;
+        Some((job.view, job.by_user))
     }
 
     pub(super) fn attach(&self, id: &str, channel: &Channel) -> io::Result<Arc<AtomicBool>> {
@@ -146,7 +224,7 @@ impl Book {
         if let Ok(mut jobs) = self.0.lock() {
             if let Some(job) = jobs.get_mut(id) {
                 job.view.state = "streaming".into();
-                job.started = Some(Instant::now());
+                job.started = Some((Instant::now(), job.view.bytes));
             }
         }
     }
@@ -159,9 +237,10 @@ impl Book {
             return false;
         };
         job.view.bytes = bytes;
-        if let Some(started) = job.started {
-            job.view.bytes_per_second =
-                (bytes as f64 / started.elapsed().as_secs_f64().max(0.05)) as u64;
+        if let Some((started, before)) = job.started {
+            job.view.bytes_per_second = (bytes.saturating_sub(before) as f64
+                / started.elapsed().as_secs_f64().max(0.05))
+                as u64;
         }
         if job.notified.elapsed() < Duration::from_millis(250) {
             return false;
@@ -176,6 +255,7 @@ impl Book {
                 id.is_none_or(|id| job.view.id == id)
                     && peer.is_none_or(|peer| job.fingerprint == peer)
             }) {
+                job.by_user |= id.is_some();
                 job.cancelled.store(true, Ordering::Release);
                 if let Some(decision) = job.decision.take() {
                     let _ = decision.try_send(None);
@@ -222,48 +302,83 @@ impl Book {
             .ok()
             .flatten()
             .and_then(|path| path.to_str().map(str::to_owned));
-        db.execute("INSERT INTO connect_transfers(id,fingerprint,peer_name,name,incoming,bytes,size,result,at_utc_ms,saved_path)
-            VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)",
-            params![id,job.fingerprint,job.view.peer_name,job.view.name,job.view.incoming,job.view.bytes,job.view.size,status,now,saved])?;
-        db.execute(
-            "DELETE FROM connect_transfers WHERE id IN
-            (SELECT id FROM connect_transfers ORDER BY at_utc_ms DESC,id LIMIT -1 OFFSET 60)",
-            [],
+        record(
+            db,
+            &Finished {
+                id,
+                fingerprint: &job.fingerprint,
+                view: &job.view,
+                result: status,
+                saved_path: saved.as_deref(),
+                offer: None,
+                sources: None,
+            },
+            now,
         )?;
-        let outcome = match status {
-            "complete" => TransferResult::Completed,
-            "cancelled" => TransferResult::Cancelled,
-            "declined" => TransferResult::Declined,
-            _ => TransferResult::Failed,
-        };
-        Ok(Some((job.view.incoming, outcome)))
+        Ok(Some((job.view.incoming, outcome(status))))
     }
+}
+
+pub(super) fn outcome(status: &str) -> TransferResult {
+    match status {
+        "complete" | "partial" => TransferResult::Completed,
+        "cancelled" => TransferResult::Cancelled,
+        "declined" => TransferResult::Declined,
+        _ => TransferResult::Failed,
+    }
+}
+
+pub(super) struct Finished<'a> {
+    pub(super) id: &'a str,
+    pub(super) fingerprint: &'a str,
+    pub(super) view: &'a TransferView,
+    pub(super) result: &'a str,
+    pub(super) saved_path: Option<&'a str>,
+    pub(super) offer: Option<&'a str>,
+    pub(super) sources: Option<&'a str>,
+}
+
+pub(super) fn record(db: &Connection, item: &Finished<'_>, now: i64) -> rusqlite::Result<()> {
+    let view = item.view;
+    db.execute(
+        "INSERT INTO connect_transfers(id,fingerprint,peer_name,name,incoming,bytes,size,result,at_utc_ms,saved_path,items,skipped,offer,sources)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14)",
+        params![item.id, item.fingerprint, view.peer_name, view.name, view.incoming, view.bytes, view.size,
+            item.result, now, item.saved_path, view.items, view.skipped, item.offer, item.sources],
+    )?;
+    db.execute(
+        "DELETE FROM connect_transfers WHERE id IN
+        (SELECT id FROM connect_transfers ORDER BY at_utc_ms DESC,id LIMIT -1 OFFSET 60)",
+        [],
+    )?;
+    Ok(())
 }
 
 pub(super) fn history(db: &Connection) -> rusqlite::Result<Vec<TransferView>> {
     let mut stmt = db.prepare_cached(
-        "SELECT id,peer_name,name,incoming,bytes,size,result,at_utc_ms,saved_path IS NOT NULL
-        FROM connect_transfers ORDER BY at_utc_ms DESC,id LIMIT 20",
+        "SELECT t.id,t.peer_name,t.name,t.incoming,t.bytes,t.size,t.result,t.at_utc_ms,t.saved_path IS NOT NULL,
+            t.items,t.skipped,t.incoming=0 AND t.sources IS NOT NULL AND t.result<>'complete'
+                AND EXISTS(SELECT 1 FROM connect_peers p WHERE p.fingerprint=t.fingerprint)
+        FROM connect_transfers t ORDER BY t.at_utc_ms DESC,t.id LIMIT 20",
     )?;
     let rows = stmt.query_map([], |r| {
-        Ok(TransferView {
-            id: r.get(0)?,
-            peer_name: r.get(1)?,
-            name: r.get(2)?,
-            incoming: r.get(3)?,
-            bytes: r.get(4)?,
-            size: r.get(5)?,
-            state: r.get(6)?,
-            at_utc_ms: r.get(7)?,
-            saved: r.get(8)?,
-            bytes_per_second: 0,
-        })
+        let (bytes, size): (u64, u64) = (r.get(4)?, r.get(5)?);
+        let mut view =
+            TransferView::new(r.get(0)?, r.get(1)?, r.get(2)?, size, r.get(3)?, r.get(7)?);
+        view.bytes = bytes;
+        view.state = r.get(6)?;
+        view.saved = r.get(8)?;
+        view.items = r.get(9)?;
+        view.items_done = view.items;
+        view.skipped = r.get(10)?;
+        view.can_retry = r.get(11)?;
+        Ok(view)
     })?;
     rows.collect()
 }
 
 pub(super) fn received_path(db: &Connection, id: &str) -> rusqlite::Result<Option<PathBuf>> {
-    db.query_row("SELECT saved_path FROM connect_transfers WHERE id=?1 AND incoming=1 AND result='complete' AND saved_path IS NOT NULL",
+    db.query_row("SELECT saved_path FROM connect_transfers WHERE id=?1 AND incoming=1 AND saved_path IS NOT NULL",
         [id], |row| row.get::<_,String>(0).map(PathBuf::from)).optional()
 }
 
@@ -272,7 +387,14 @@ fn invalid() -> io::Error {
 }
 
 pub(super) fn valid_name(name: &str) -> bool {
-    if !protocol::valid_name(name)
+    protocol::valid_name(name) && valid_component(name)
+}
+
+/// Um nome de arquivo ou pasta que vale nos dois sistemas e não muda de lugar.
+pub(super) fn valid_component(name: &str) -> bool {
+    if name.is_empty()
+        || name.len() > MAX_COMPONENT
+        || !protocol::printable(name)
         || name != name.trim()
         || name.ends_with('.')
         || name
@@ -300,7 +422,7 @@ pub(super) fn valid_name(name: &str) -> bool {
     })
 }
 
-fn redirected(meta: &Metadata) -> bool {
+pub(super) fn redirected(meta: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -311,7 +433,7 @@ fn redirected(meta: &Metadata) -> bool {
     meta.is_symlink()
 }
 
-fn scoped(path: &Path, directory: bool) -> io::Result<PathBuf> {
+pub(super) fn scoped(path: &Path, directory: bool) -> io::Result<PathBuf> {
     if !path.is_absolute() || path.components().any(|part| part == Component::ParentDir) {
         return Err(invalid());
     }
@@ -350,11 +472,20 @@ fn scoped(path: &Path, directory: bool) -> io::Result<PathBuf> {
 }
 
 pub(super) fn open_source(path: &Path) -> io::Result<(File, String, u64)> {
+    let (file, name, metadata) = open_local(path, LIMIT)?;
+    if !valid_name(&name) {
+        return Err(invalid());
+    }
+    Ok((file, name, metadata.len()))
+}
+
+/// Abre um arquivo comum deste computador, sem seguir links, e confirma o que foi aberto.
+pub(super) fn open_local(path: &Path, limit: u64) -> io::Result<(File, String, Metadata)> {
     let path = scoped(path, false)?;
     let name = path
         .file_name()
         .and_then(|text| text.to_str())
-        .filter(|text| valid_name(text))
+        .filter(|text| valid_component(text))
         .ok_or_else(invalid)?
         .to_owned();
     let mut options = fs::OpenOptions::new();
@@ -372,7 +503,7 @@ pub(super) fn open_source(path: &Path) -> io::Result<(File, String, u64)> {
     }
     let file = options.open(&path)?;
     let metadata = file.metadata()?;
-    if redirected(&metadata) || !metadata.is_file() || metadata.len() > LIMIT {
+    if redirected(&metadata) || !metadata.is_file() || metadata.len() > limit {
         return Err(invalid());
     }
     #[cfg(windows)]
@@ -404,7 +535,7 @@ pub(super) fn open_source(path: &Path) -> io::Result<(File, String, u64)> {
             return Err(invalid());
         }
     }
-    Ok((file, name, metadata.len()))
+    Ok((file, name, metadata))
 }
 
 pub(super) fn destination(path: &Path, size: u64) -> io::Result<PathBuf> {
@@ -509,8 +640,8 @@ pub(super) fn stream_in(
     file.sync_all()
 }
 
-fn collision_names(name: &str) -> io::Result<impl Iterator<Item = String> + '_> {
-    if !valid_name(name) {
+pub(super) fn collision_names(name: &str) -> io::Result<impl Iterator<Item = String> + '_> {
+    if !valid_component(name) {
         return Err(invalid());
     }
     let stem = Path::new(name)
@@ -530,8 +661,8 @@ fn collision_names(name: &str) -> io::Result<impl Iterator<Item = String> + '_> 
 }
 
 pub(super) fn reveal_directory(path: &Path) -> io::Result<PathBuf> {
-    let file = scoped(path, false)?;
-    file.parent().map(Path::to_owned).ok_or_else(invalid)
+    let received = scoped(path, fs::symlink_metadata(path)?.is_dir())?;
+    received.parent().map(Path::to_owned).ok_or_else(invalid)
 }
 
 #[cfg(test)]

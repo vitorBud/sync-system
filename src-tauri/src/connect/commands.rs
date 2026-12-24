@@ -6,7 +6,8 @@ use tauri_plugin_opener::OpenerExt;
 use super::shared::{Choices, Grant, Search, SearchPage};
 use super::{
     bridge,
-    service::{Connect, RouteTest, Status},
+    dropped::Dropped,
+    service::{Connect, Queued, RouteTest, Status},
     Managed,
 };
 use crate::{
@@ -33,6 +34,8 @@ pub(crate) enum ConnectError {
     ConnectBridgeDestination,
     ConnectOtherNetwork,
     ConnectUpdateRequired,
+    ConnectTooLarge,
+    ConnectQueueFull,
 }
 
 fn private_address(cause: ConnectError) -> ConnectError {
@@ -68,6 +71,8 @@ impl From<std::io::Error> for ConnectError {
             std::io::ErrorKind::InvalidData | std::io::ErrorKind::InvalidInput => {
                 ConnectError::ConnectInvalidFile
             }
+            std::io::ErrorKind::FileTooLarge => ConnectError::ConnectTooLarge,
+            std::io::ErrorKind::QuotaExceeded => ConnectError::ConnectQueueFull,
             std::io::ErrorKind::NotFound => ConnectError::ConnectFileMissing,
             std::io::ErrorKind::Unsupported => ConnectError::ConnectUpdateRequired,
             std::io::ErrorKind::HostUnreachable => ConnectError::ConnectOtherNetwork,
@@ -153,7 +158,10 @@ pub(crate) async fn connect_test_route(
     state: State<'_, Managed>,
     fingerprint: String,
 ) -> Result<RouteTest> {
-    call(window, state, move |connect| connect.test_route(&fingerprint)).await
+    call(window, state, move |connect| {
+        connect.test_route(&fingerprint)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -401,24 +409,29 @@ pub(crate) async fn connect_send_files(
     window: WebviewWindow,
     state: State<'_, Managed>,
     fingerprint: String,
-) -> Result<usize> {
+    folder: bool,
+) -> Result<Queued> {
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-        let _ = (app, window, state, fingerprint);
+        let _ = (app, window, state, fingerprint, folder);
         Err(ConnectError::ConnectUnavailable)
     }
     #[cfg(any(windows, target_os = "macos"))]
     {
         let parent = window.clone();
         call(window, state, move |connect| {
-            let Some(files) = app
-                .dialog()
-                .file()
-                .set_parent(&parent)
-                .set_title("Selecionar até quatro arquivos para envio")
-                .blocking_pick_files()
-            else {
-                return Ok(0);
+            let dialog = app.dialog().file().set_parent(&parent);
+            let chosen = if folder {
+                dialog
+                    .set_title("Selecionar pastas para envio")
+                    .blocking_pick_folders()
+            } else {
+                dialog
+                    .set_title("Selecionar arquivos para envio")
+                    .blocking_pick_files()
+            };
+            let Some(files) = chosen else {
+                return Ok(Queued::default());
             };
             let paths = files
                 .into_iter()
@@ -427,10 +440,33 @@ pub(crate) async fn connect_send_files(
                         .map_err(|_| std::io::ErrorKind::InvalidInput.into())
                 })
                 .collect::<std::io::Result<Vec<_>>>()?;
-            connect.send_files(&fingerprint, paths)
+            connect.send_paths(&fingerprint, paths)
         })
         .await
     }
+}
+
+/// Envia o que foi solto na janela. A tela só conhece o código do gesto, nunca os caminhos.
+#[tauri::command]
+pub(crate) async fn connect_send_dropped(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    dropped: State<'_, Dropped>,
+    ticket: String,
+    fingerprint: String,
+) -> Result<Queued> {
+    if window.label() != "main" {
+        return Err(ConnectError::Forbidden);
+    }
+    let paths = dropped
+        .read(&ticket)
+        .ok_or(ConnectError::ConnectFileMissing)?;
+    let sent = call(window, state, move |connect| {
+        connect.send_paths(&fingerprint, paths)
+    })
+    .await?;
+    dropped.forget(&ticket);
+    Ok(sent)
 }
 
 #[tauri::command]
@@ -483,6 +519,18 @@ pub(crate) async fn connect_cancel_transfer(
 ) -> Result<()> {
     call(window, state, move |connect| {
         connect.transfer_cancel(&transfer_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn connect_retry_transfer(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    transfer_id: String,
+) -> Result<Queued> {
+    call(window, state, move |connect| {
+        connect.transfer_retry(&transfer_id)
     })
     .await
 }

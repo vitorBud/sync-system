@@ -1,5 +1,7 @@
 mod bridge;
 pub(crate) mod commands;
+mod delivery;
+pub(crate) mod dropped;
 mod features;
 mod keys;
 mod protocol;
@@ -102,6 +104,7 @@ pub(crate) fn setup(app: &App) {
         .app_local_data_dir()
         .ok()
         .map(|path| path.join("connect"));
+    app.manage(dropped::Dropped::default());
     app.manage(Managed {
         connect: RwLock::new(directory.as_deref().and_then(|path| open(handle, path))),
         directory,

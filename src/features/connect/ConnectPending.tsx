@@ -3,6 +3,7 @@ import { Dialog } from '../../components/Dialog';
 import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { connectApi, connectError, type FileRequest, type Pairing, type RouteOffer } from './api';
+import { actionCount, pendingActions } from './pending';
 import { RouteAnswer } from './RouteSetup';
 import { TransferList } from './TransferList';
 import { useConnect } from './useConnect';
@@ -49,7 +50,7 @@ export function ConnectPending() {
   const waiting = !!status && (status.pairings.length > 0 || status.fileRequests.length > 0 || !!status.routeOffers?.length || status.transfers.length > 0);
   if (!waiting && !feedback && !offer && !status?.pairingConnecting) return null;
   return <section className="connect-pending glass-surface" aria-labelledby="connect-pending-title">
-    <h2 id="connect-pending-title" tabIndex={-1}>Aguardando você</h2>
+    <h2 id="connect-pending-title" tabIndex={-1}>{actionCount(pendingActions(status)) || !status?.transfers.length ? 'Aguardando você' : 'Transferências'}</h2>
     {status?.pairingConnecting && <p className="motion-loading" role="status">Conectando para obter o código de pareamento…</p>}
     {!!status?.pairings.length && <ul className="connect-list">{status.pairings.map(pairing => <PairingRequest key={pairing.id}
       pairing={pairing} busy={busy} perform={perform}

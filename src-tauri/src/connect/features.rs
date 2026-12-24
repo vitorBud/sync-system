@@ -20,6 +20,8 @@ pub(super) enum Feature {
     Files,
     Bridge,
     Routes,
+    /// Entregas com fila, pastas e retomada.
+    Deliveries,
 }
 
 /// O que esta versão oferece.
@@ -28,6 +30,7 @@ const LOCAL: &[Feature] = &[
     Feature::Files,
     Feature::Bridge,
     Feature::Routes,
+    Feature::Deliveries,
 ];
 /// O que a 0.2.3 já fazia, sem anunciar.
 const BASELINE: &[Feature] = &[Feature::SharedMemory, Feature::Files, Feature::Bridge];
@@ -39,6 +42,7 @@ impl Feature {
             Self::Files => "files",
             Self::Bridge => "bridge",
             Self::Routes => "routes",
+            Self::Deliveries => "deliveries",
         }
     }
 }

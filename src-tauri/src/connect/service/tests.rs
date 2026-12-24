@@ -17,7 +17,7 @@ fn fixture_peer(
     connect
 }
 
-fn isolated_peer(directory: &std::path::Path, name: &str) -> Connect {
+pub(super) fn isolated_peer(directory: &std::path::Path, name: &str) -> Connect {
     isolated_peer_with_index(directory, name, None)
 }
 
@@ -33,7 +33,7 @@ fn isolated_peer_with_index(
     })
 }
 
-fn peer_with_identity(
+pub(super) fn peer_with_identity(
     directory: &std::path::Path,
     name: &str,
     memory: Option<MemoryService>,
@@ -47,12 +47,12 @@ fn peer_with_identity(
     connect
 }
 
-fn key_of(connect: &Connect) -> String {
+pub(super) fn key_of(connect: &Connect) -> String {
     let state = connect.state().unwrap();
     state.running.as_ref().unwrap().tls.fingerprint.clone()
 }
 
-fn pair(a: &Connect, b: &Connect) {
+pub(super) fn pair(a: &Connect, b: &Connect) {
     a.ask_pair(None, b.status().unwrap().address).unwrap();
     let left = wait_for(|| a.status().unwrap().pairings.into_iter().next());
     let right = wait_for(|| b.status().unwrap().pairings.into_iter().next());
@@ -71,7 +71,7 @@ fn probe_soon(agent: &Connect, key: &str) {
 }
 
 #[track_caller]
-fn wait_for<T>(mut condition: impl FnMut() -> Option<T>) -> T {
+pub(super) fn wait_for<T>(mut condition: impl FnMut() -> Option<T>) -> T {
     let end = Instant::now() + Duration::from_secs(12);
     loop {
         if let Some(value) = condition() {

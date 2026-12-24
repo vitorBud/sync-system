@@ -27,14 +27,21 @@ export type Nearby = { fingerprint: string; name: string; compatible: boolean };
 export type Pairing = { id: string; name: string; incoming: boolean; expiresAtUtcMs: number; confirmed: boolean };
 export const transferLabels = {
   awaitingDestination: 'Aguardando seu aceite', waitingForAcceptance: 'Aguardando aceite no destino',
-  streaming: 'Transferindo', complete: 'Concluído', cancelled: 'Cancelado', declined: 'Recusado',
-  insufficientSpace: 'Espaço insuficiente', invalidFile: 'Arquivo ou destino inválido',
+  queued: 'Na fila', connecting: 'Conectando…', checking: 'Conferindo o que já chegou…', paused: 'Pausada',
+  streaming: 'Transferindo', complete: 'Concluído', partial: 'Concluído com itens de fora',
+  cancelled: 'Cancelado', declined: 'Recusado', sourceChanged: 'O arquivo mudou na origem',
+  insufficientSpace: 'Espaço insuficiente no destino', invalidFile: 'Arquivo ou destino inválido',
+  fileTooLarge: 'O disco de destino não aceita um arquivo deste tamanho',
   expired: 'Oferta expirada', interrupted: 'Transferência interrompida',
 } as const;
 export type Transfer = {
   id: string; peerName: string; name: string; incoming: boolean; bytes: number; size: number;
   state: keyof typeof transferLabels; bytesPerSecond: number; atUtcMs: number; saved: boolean;
+  /** Arquivos e pastas vazias do envio. */
+  items: number; itemsDone: number; skipped: number; resumable: boolean; canRetry: boolean;
 };
+/** `items` é zero quando a pessoa fecha o seletor sem escolher nada. */
+export type Queued = { items: number; ignored: number };
 export type FileRequest = { id: string; title: string; peerName: string; expiresAtUtcMs?: number };
 export type RouteOffer = { id: string; peerName: string; expiresAtUtcMs: number };
 export type RouteTest = 'ready' | 'notConfigured' | 'noAnswer' | 'wrongComputer' | 'notAuthorized';
@@ -125,7 +132,9 @@ export const connectApi = {
   search: (query: { term: string; fingerprint: string | null; category: ShareCategory | null; offset: number }) =>
     invoke<SharedPage>('connect_search_shared', { query }),
   clearReceived: (fingerprint: string) => invoke<void>('connect_clear_received', { fingerprint, confirmed: true }),
-  sendFiles: (fingerprint: string) => invoke<number>('connect_send_files', { fingerprint }),
+  sendFiles: (fingerprint: string, folder: boolean) => invoke<Queued>('connect_send_files', { fingerprint, folder }),
+  sendDropped: (ticket: string, fingerprint: string) => invoke<Queued>('connect_send_dropped', { ticket, fingerprint }),
+  retryTransfer: (transferId: string) => invoke<Queued>('connect_retry_transfer', { transferId }),
   respondTransfer: (transferId: string, accept: boolean) => invoke<boolean>('connect_transfer_respond', { transferId, accept }),
   cancelTransfer: (transferId: string) => invoke<void>('connect_cancel_transfer', { transferId }),
   openReceived: (transferId: string) => invoke<void>('connect_open_received', { transferId }),
@@ -146,7 +155,9 @@ export function connectError(cause: unknown) {
     : cause === 'connectOtherNetwork' ? 'O outro computador não foi alcançado pela rede local. Conecte os dois à mesma rede e tente de novo.'
     : cause === 'connectUpdateRequired' ? updateRequiredText
     : cause === 'connectBridgeDestination' ? 'Confira o MAC da placa de rede e o broadcast específico da rede de casa.'
-    : cause === 'connectInvalidFile' ? 'Confira a pasta ou selecione até quatro arquivos locais de até 512 MiB cada.'
+    : cause === 'connectInvalidFile' ? 'Confira a pasta ou escolha arquivos deste computador. Atalhos não podem ser enviados.'
+    : cause === 'connectTooLarge' ? 'O envio passa do limite de 20 mil itens, 1 TiB por arquivo ou 4 TiB no total. Divida em partes.'
+    : cause === 'connectQueueFull' ? 'A fila de envios está cheia. Aguarde ou cancele um envio.'
     : cause === 'connectFileMissing' ? 'O arquivo ou a pasta foi movido ou removido.'
     : cause === 'storageUnavailable' ? 'O armazenamento local do Connect está indisponível.'
     : 'O Connect não conseguiu concluir a operação.';

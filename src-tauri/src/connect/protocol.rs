@@ -1,5 +1,5 @@
 use super::{
-    bridge,
+    bridge, delivery,
     features::Names,
     shared::{Cursor, Page},
 };
@@ -31,11 +31,14 @@ pub(super) fn valid_id(value: &str) -> bool {
 }
 
 pub(super) fn valid_name(value: &str) -> bool {
-    !value.trim().is_empty()
-        && value.len() <= 96
-        && !value.chars().any(|c| {
-            c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-        })
+    !value.trim().is_empty() && value.len() <= 96 && printable(value)
+}
+
+/// Sem caracteres que escondam ou invertam o texto na tela.
+pub(super) fn printable(value: &str) -> bool {
+    !value
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}'))
 }
 
 pub(super) fn valid_fingerprint(value: &str) -> bool {
@@ -124,6 +127,18 @@ pub(super) enum Operation {
     Features {
         names: Names,
     },
+    /// Uma entrega com um ou mais itens, com `Feature::Deliveries`. Repetir a mesma oferta
+    /// depois de uma queda continua de onde parou.
+    Deliver {
+        offer: String,
+        title: String,
+        items: u32,
+        size: u64,
+    },
+    /// Quem enviava desistiu desta entrega.
+    DeliveryEnded {
+        offer: String,
+    },
     /// Endereço de quem pede na rede privada. Só pela rede local e com `Feature::Routes`.
     RouteOffer {
         endpoint: String,
@@ -133,19 +148,43 @@ pub(super) enum Operation {
 #[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(super) enum Reply {
-    PairReady { from: Hello },
-    Presence { from: Hello },
-    Shared { from: Hello, page: Page },
-    Decision { accepted: bool },
+    PairReady {
+        from: Hello,
+    },
+    Presence {
+        from: Hello,
+    },
+    Shared {
+        from: Hello,
+        page: Page,
+    },
+    Decision {
+        accepted: bool,
+    },
     Rejected,
     RouteUnavailable,
-    TransferDecision { accepted: bool },
+    TransferDecision {
+        accepted: bool,
+    },
     TransferSaved,
-    FileRequested { queued: bool },
-    BridgeStatus { availability: bridge::Availability },
+    FileRequested {
+        queued: bool,
+    },
+    BridgeStatus {
+        availability: bridge::Availability,
+    },
     BridgeReceived,
-    BridgeWake { outcome: bridge::Outcome },
-    Features { names: Names },
+    BridgeWake {
+        outcome: bridge::Outcome,
+    },
+    Features {
+        names: Names,
+    },
+    Delivery {
+        answer: delivery::Answer,
+    },
     /// Sem endereço quando a oferta não foi aceita.
-    RouteDecision { endpoint: Option<String> },
+    RouteDecision {
+        endpoint: Option<String>,
+    },
 }

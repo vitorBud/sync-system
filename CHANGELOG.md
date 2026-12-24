@@ -13,6 +13,10 @@
 - O Bridge diz por que não enviou o despertar: permissão, relógios diferentes, limite de tentativas ou cabo e Wi-Fi na mesma rede. Nesse último caso, dá para escolher e salvar a placa.
 - O computador que serve de Bridge pode ficar acordado enquanto está na tomada, se você ligar a opção.
 - Depois de enviar um despertar, você pode abrir o RustDesk sem esperar o SYNC do destino, que só responde após o login.
+- Transferências interrompidas continuam de onde pararam, mesmo depois de reiniciar um dos computadores. Os blocos já recebidos são conferidos antes de continuar, e um arquivo alterado na origem nunca é misturado com o que já chegou.
+- Envio de pastas, vários arquivos com um só aceite, fila por computador e arrastar e soltar na janela. O limite de quatro arquivos de 512 MiB deu lugar a 20 mil itens por envio e 1 TiB por arquivo, com checagem de espaço no destino.
+- Um envio que não deu certo pode ser refeito pelo histórico com "Enviar de novo".
+- Receber arquivos em discos exFAT no macOS deixou de depender de um recurso que esse formato não tem.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026
