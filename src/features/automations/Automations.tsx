@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
+import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
 import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { maskedText } from '../../design-system/privacy/textPatterns';
 import { native, windowsDesktop } from '../../platform/window';
 import { readGamesCatalog, type GameEntry } from '../games/api';
 import {
-  readAutomationConfig, readAutomationLogs, runAutomationRule, saveAutomationConfig,
-  type AutomationConfig, type AutomationLogEntry, type AutomationRule, type AutomationStep, type Trigger,
+  discardPreservedRule, readAutomationConfig, readAutomationLogs, readPreservedRules, runAutomationRule, saveAutomationConfig,
+  type AutomationConfig, type AutomationLogEntry, type AutomationRule, type AutomationStep, type PreservedRule, type Trigger,
 } from './api';
 
 function describeTrigger(t: Trigger): string {
@@ -55,6 +56,8 @@ export function Automations() {
   const [newStepType, setNewStepType] = useState<AutomationStep['type']>('wake_gamer_pc');
   const [newStepGameId, setNewStepGameId] = useState('');
   const [newStepDelay, setNewStepDelay] = useState(3);
+  const [preserved, setPreserved] = useState<PreservedRule[]>([]);
+  const [discarding, setDiscarding] = useState<PreservedRule | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
@@ -63,13 +66,15 @@ export function Automations() {
     setBusy(true);
     setError('');
     try {
-      const [cfg, logList, gamesCat] = await Promise.all([
+      const [cfg, logList, gamesCat, kept] = await Promise.all([
         readAutomationConfig(),
         readAutomationLogs(),
         readGamesCatalog().catch(() => ({ games: [], scanFolders: [], scannedAt: 0 })),
+        readPreservedRules(),
       ]);
       setConfig(cfg);
       setLogs(logList);
+      setPreserved(kept);
       setGames(gamesCat.games);
       if (gamesCat.games.length > 0 && !newStepGameId) {
         setNewStepGameId(gamesCat.games[0].id);
@@ -126,6 +131,20 @@ export function Automations() {
       const entry = await runAutomationRule(rule.id, needsConfirm);
       setLogs(prev => [entry, ...prev].slice(0, 30));
       setFeedback(entry.success ? `Rotina executada: ${entry.summary}` : entry.summary);
+    } catch (err) {
+      setError(String(err instanceof Error ? err.message : err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function discard(rule: PreservedRule) {
+    setBusy(true);
+    setError('');
+    setFeedback('');
+    try {
+      setPreserved(await discardPreservedRule(rule.id));
+      setFeedback('Regra excluída.');
     } catch (err) {
       setError(String(err instanceof Error ? err.message : err));
     } finally {
@@ -279,7 +298,7 @@ export function Automations() {
       </form>
     </section>}
 
-    {config && config.rules.length === 0 && !editing && <section className="module-empty">
+    {config && config.rules.length === 0 && preserved.length === 0 && !editing && <section className="module-empty">
       <h2>Nenhuma automação cadastrada</h2>
       {native && <p>Use Nova regra para escolher um gatilho e montar a sequência de ações.</p>}
     </section>}
@@ -306,6 +325,27 @@ export function Automations() {
         <button className="ui-button ui-button-danger" disabled={!native || busy} onClick={() => void persist({ ...config, rules: config.rules.filter(r => r.id !== rule.id) }, 'Automação removida.')}>Excluir</button>
       </div>
     </section>)}
+
+    {preserved.length > 0 && <section className="module-panel glass-surface" aria-labelledby="preserved-title">
+      <h2 id="preserved-title">Regras de outra versão</h2>
+      <p>Esta versão do SYNC não entende estas regras por completo, então elas não são executadas. Elas continuam guardadas e voltam a funcionar numa versão compatível.</p>
+      {preserved.map(rule => <div key={rule.id} className="setting-row spaced">
+        <div><h2><PrivateText value={rule.name} /></h2><p>Desativada</p></div>
+        <button className="ui-button ui-button-danger" type="button" disabled={busy} aria-label={`Excluir ${maskedText(rule.name)}`}
+          onClick={() => setDiscarding(rule)}>Excluir</button>
+      </div>)}
+    </section>}
+
+    {discarding && <Dialog title="Excluir regra guardada" busy={busy} onCancel={() => setDiscarding(null)}>
+      {close => <>
+        <p>A regra <PrivateText value={discarding.name} /> será apagada deste computador. Isso não pode ser desfeito.</p>
+        <div className="sync-dialog-actions">
+          <DialogDismiss className="ui-button">Cancelar</DialogDismiss>
+          <button type="button" className="ui-button ui-button-danger" disabled={busy}
+            onClick={() => void discard(discarding).then(() => close(() => setDiscarding(null)))}>Excluir</button>
+        </div>
+      </>}
+    </Dialog>}
 
     {logs.length > 0 && <section className="module-panel glass-surface">
       <h2>Histórico recente</h2>

@@ -58,6 +58,17 @@ export async function saveAutomationConfig(config: AutomationConfig): Promise<vo
   await invoke('save_automation_config', { config });
 }
 
+/** Regra de outra versão do SYNC. Fica guardada e desativada, e só sai a pedido do usuário. */
+export interface PreservedRule { id: string; name: string }
+
+export async function readPreservedRules(): Promise<PreservedRule[]> {
+  return native ? invoke<PreservedRule[]>('preserved_automation_rules') : [];
+}
+
+export async function discardPreservedRule(id: string): Promise<PreservedRule[]> {
+  return invoke<PreservedRule[]>('discard_preserved_rule', { id, confirmed: true });
+}
+
 export async function readAutomationLogs(): Promise<AutomationLogEntry[]> {
   return native ? invoke<AutomationLogEntry[]>('automation_logs') : [];
 }

@@ -83,35 +83,46 @@ impl AutomationConfig {
         if !(5..=300).contains(&self.poll_interval_secs) {
             return Err("O intervalo de monitoramento deve ficar entre 5 e 300 segundos.".into());
         }
+        let mut ids = HashSet::new();
         for rule in &self.rules {
-            if rule.id.trim().is_empty() || rule.name.trim().is_empty() {
-                return Err("Toda automação precisa de ID e nome válidos.".into());
+            rule.validate()?;
+            if !ids.insert(&rule.id) {
+                return Err("Duas automações têm o mesmo ID.".into());
             }
-            if rule.steps.is_empty() {
+        }
+        Ok(())
+    }
+}
+
+impl AutomationRule {
+    fn validate(&self) -> Result<(), String> {
+        if self.id.trim().is_empty() || self.name.trim().is_empty() {
+            return Err("Toda automação precisa de ID e nome válidos.".into());
+        }
+        if self.steps.is_empty() {
+            return Err(format!(
+                "A automação '{}' precisa de ao menos uma ação.",
+                self.name
+            ));
+        }
+        match &self.trigger {
+            Trigger::Schedule { hour, minute } if *hour > 23 || *minute > 59 => {
+                return Err(format!("Horário inválido na automação '{}'.", self.name));
+            }
+            Trigger::GameStarted { process_name } | Trigger::GameStopped { process_name }
+                if process_name.trim().is_empty() =>
+            {
                 return Err(format!(
-                    "A automação '{}' precisa de ao menos uma ação.",
-                    rule.name
+                    "Informe o executável (ex: eldenring.exe) na automação '{}'.",
+                    self.name
                 ));
             }
-            match &rule.trigger {
-                Trigger::Schedule { hour, minute } if *hour > 23 || *minute > 59 => {
-                    return Err(format!("Horário inválido na automação '{}'.", rule.name));
-                }
-                Trigger::GameStarted { process_name } | Trigger::GameStopped { process_name }
-                    if process_name.trim().is_empty() =>
-                {
-                    return Err(format!(
-                        "Informe o executável (ex: eldenring.exe) na automação '{}'.",
-                        rule.name
-                    ));
-                }
-                _ => {}
-            }
-            for step in &rule.steps {
-                if let AutomationStep::Delay { seconds } = step {
-                    if !(1..=300).contains(seconds) {
-                        return Err("A pausa entre ações deve ficar entre 1 e 300 segundos.".into());
-                    }
+            _ => {}
+        }
+        for step in &self.steps {
+            if let AutomationStep::Delay { seconds } = step {
+                if !(1..=300).contains(seconds) {
+                    return Err("A pausa entre ações deve ficar entre 1 e 300 segundos.".into());
                 }
             }
         }
@@ -119,39 +130,91 @@ impl AutomationConfig {
     }
 }
 
-fn unknown_type(value: &serde_json::Value, supported: &[&str]) -> bool {
-    value
-        .get("type")
-        .and_then(serde_json::Value::as_str)
-        .is_some_and(|kind| !supported.contains(&kind))
+/// Regra escrita por outra versão do SYNC, ou que esta versão não entende por completo.
+/// Fica no arquivo como estava, desativada, e nunca é executada em parte.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreservedRule {
+    pub id: String,
+    pub name: String,
 }
 
-fn read_saved_config(text: &str) -> Result<AutomationConfig, String> {
-    const TRIGGERS: &[&str] = &[
-        "manual",
-        "app_startup",
-        "schedule",
-        "game_started",
-        "game_stopped",
-    ];
-    const ACTIONS: &[&str] = &["wake_gamer_pc", "launch_game", "delay", "shutdown_local_pc"];
-    let invalid = || "Configuração de automações inválida.".to_owned();
-    let mut saved: serde_json::Value = serde_json::from_str(text).map_err(|_| invalid())?;
-    if saved.get("version").and_then(serde_json::Value::as_u64) == Some(1) {
-        if let Some(rules) = saved
-            .get_mut("rules")
-            .and_then(serde_json::Value::as_array_mut)
-        {
-            // A partial routine could run different actions after upgrading.
-            rules.retain(|rule| {
-                !unknown_type(&rule["trigger"], TRIGGERS)
-                    && !rule["steps"]
-                        .as_array()
-                        .is_some_and(|steps| steps.iter().any(|step| unknown_type(step, ACTIONS)))
-            });
+struct Saved {
+    config: AutomationConfig,
+    /// Conteúdo original de cada regra preservada.
+    preserved: Vec<(PreservedRule, serde_json::Value)>,
+    /// Campos do arquivo que esta versão não conhece.
+    extra: serde_json::Map<String, serde_json::Value>,
+}
+
+impl Default for Saved {
+    fn default() -> Self {
+        Self {
+            config: AutomationConfig::default(),
+            preserved: Vec::new(),
+            extra: serde_json::Map::new(),
         }
     }
-    serde_json::from_value(saved).map_err(|_| invalid())
+}
+
+/// Só aceita uma regra entendida por inteiro. Um campo desconhecido, como uma condição nova,
+/// mudaria o efeito da regra se fosse ignorado.
+fn understood(raw: &serde_json::Value) -> Option<AutomationRule> {
+    let rule: AutomationRule = serde_json::from_value(raw.clone()).ok()?;
+    (serde_json::to_value(&rule).ok()? == *raw && rule.validate().is_ok()).then_some(rule)
+}
+
+/// Identifica uma regra preservada pelo conteúdo, já que ela pode não ter ID nem posição fixa.
+fn content_id(value: &serde_json::Value) -> String {
+    let digest = ring::digest::digest(&ring::digest::SHA256, value.to_string().as_bytes());
+    digest.as_ref()[..16]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+fn read_saved_config(text: &str) -> Result<Saved, String> {
+    let invalid =
+        || "Configuração de automações inválida. O arquivo original foi preservado.".to_owned();
+    let mut saved: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(text).map_err(|_| invalid())?;
+    let raw = match saved.remove("rules") {
+        None => Vec::new(),
+        Some(serde_json::Value::Array(rules)) => rules,
+        Some(_) => return Err(invalid()),
+    };
+    let mut config: AutomationConfig =
+        serde_json::from_value(saved.clone().into()).map_err(|_| invalid())?;
+    let known = serde_json::to_value(&config).map_err(|_| invalid())?;
+    saved.retain(|key, _| known.get(key).is_none());
+    let mut preserved = Vec::new();
+    for value in raw {
+        match understood(&value) {
+            Some(rule) if !config.rules.iter().any(|item| item.id == rule.id) => {
+                config.rules.push(rule);
+            }
+            _ => {
+                let text = |key: &str| {
+                    value
+                        .get(key)
+                        .and_then(serde_json::Value::as_str)
+                        .map(str::trim)
+                        .filter(|text| !text.is_empty())
+                };
+                let view = PreservedRule {
+                    id: content_id(&value),
+                    name: text("name").unwrap_or("Regra sem nome").to_owned(),
+                };
+                preserved.push((view, value));
+            }
+        }
+    }
+    config.validate()?;
+    Ok(Saved {
+        config,
+        preserved,
+        extra: saved,
+    })
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -167,6 +230,7 @@ pub struct AutomationLogEntry {
 
 pub struct AutomationStore {
     path: PathBuf,
+    writing: Mutex<()>,
     logs: Mutex<Vec<AutomationLogEntry>>,
 }
 
@@ -174,29 +238,84 @@ impl AutomationStore {
     pub fn new(path: PathBuf) -> Self {
         Self {
             path,
+            writing: Mutex::new(()),
             logs: Mutex::new(Vec::new()),
         }
     }
 
-    pub fn load(&self) -> Result<AutomationConfig, String> {
+    fn read(&self) -> Result<Saved, String> {
         match fs::read_to_string(&self.path) {
-            Ok(text) => {
-                let config = read_saved_config(&text)?;
-                config.validate()?;
-                Ok(config)
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(AutomationConfig::default()),
+            Ok(text) => read_saved_config(&text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Saved::default()),
             Err(_) => Err("Não foi possível ler o arquivo de automações.".into()),
         }
     }
 
+    pub fn load(&self) -> Result<AutomationConfig, String> {
+        self.read().map(|saved| saved.config)
+    }
+
+    pub fn preserved(&self) -> Result<Vec<PreservedRule>, String> {
+        Ok(self
+            .read()?
+            .preserved
+            .into_iter()
+            .map(|(view, _)| view)
+            .collect())
+    }
+
+    /// Grava a configuração e mantém o que esta versão não entende. Um arquivo ilegível nunca
+    /// é substituído.
     pub fn save(&self, config: &AutomationConfig) -> Result<(), String> {
         config.validate()?;
+        let _writing = self
+            .writing
+            .lock()
+            .map_err(|_| "Não foi possível salvar as automações.")?;
+        let saved = self.read()?;
+        self.write(config, &saved.preserved, saved.extra)
+    }
+
+    /// Exclui uma regra preservada, a pedido do usuário.
+    pub fn discard(&self, id: &str) -> Result<(), String> {
+        let _writing = self
+            .writing
+            .lock()
+            .map_err(|_| "Não foi possível salvar as automações.")?;
+        let mut saved = self.read()?;
+        let before = saved.preserved.len();
+        saved.preserved.retain(|(view, _)| view.id != id);
+        if saved.preserved.len() == before {
+            return Err("Esta regra não existe mais.".into());
+        }
+        self.write(&saved.config, &saved.preserved, saved.extra)
+    }
+
+    fn write(
+        &self,
+        config: &AutomationConfig,
+        preserved: &[(PreservedRule, serde_json::Value)],
+        extra: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<(), String> {
+        let failed = || "Não foi possível serializar automações.".to_owned();
+        let serde_json::Value::Object(mut file) =
+            serde_json::to_value(config).map_err(|_| failed())?
+        else {
+            return Err(failed());
+        };
+        if let Some(rules) = file
+            .get_mut("rules")
+            .and_then(serde_json::Value::as_array_mut)
+        {
+            rules.extend(preserved.iter().map(|(_, raw)| raw.clone()));
+        }
+        for (key, value) in extra {
+            file.entry(key).or_insert(value);
+        }
         let parent = self.path.parent().ok_or("Pasta de automações inválida.")?;
         fs::create_dir_all(parent)
             .map_err(|_| "Não foi possível criar a pasta de automações.".to_owned())?;
-        let bytes = serde_json::to_vec_pretty(config)
-            .map_err(|_| "Não foi possível serializar automações.".to_owned())?;
+        let bytes = serde_json::to_vec_pretty(&file).map_err(|_| failed())?;
         let mut temp = tempfile::NamedTempFile::new_in(parent)
             .map_err(|_| "Não foi possível preparar arquivo de automações.".to_owned())?;
         temp.write_all(&bytes)
@@ -360,7 +479,10 @@ fn local_minute_stamp() -> Option<i64> {
 }
 
 /// Dias desde 1970-01-01 no calendário gregoriano (algoritmo de Howard Hinnant).
-#[cfg_attr(not(any(target_os = "windows", target_os = "macos", test)), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "windows", target_os = "macos", test)),
+    allow(dead_code)
+)]
 fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = year.div_euclid(400);
@@ -557,6 +679,26 @@ pub fn automation_config(store: State<'_, AutomationStore>) -> Result<Automation
 }
 
 #[tauri::command]
+pub fn preserved_automation_rules(
+    store: State<'_, AutomationStore>,
+) -> Result<Vec<PreservedRule>, String> {
+    store.preserved()
+}
+
+#[tauri::command]
+pub fn discard_preserved_rule(
+    store: State<'_, AutomationStore>,
+    id: String,
+    confirmed: bool,
+) -> Result<Vec<PreservedRule>, String> {
+    if !confirmed {
+        return Err("Confirme a exclusão antes de continuar.".into());
+    }
+    store.discard(&id)?;
+    store.preserved()
+}
+
+#[tauri::command]
 pub fn save_automation_config(
     store: State<'_, AutomationStore>,
     config: AutomationConfig,
@@ -613,7 +755,10 @@ mod tests {
         assert_eq!(days_from_civil(1970, 1, 1), 0);
         assert_eq!(days_from_civil(2000, 3, 1), 11_017);
         assert_eq!(days_from_civil(2026, 12, 21), 20_808);
-        assert_eq!(days_from_civil(2024, 3, 1) - days_from_civil(2024, 2, 28), 2);
+        assert_eq!(
+            days_from_civil(2024, 3, 1) - days_from_civil(2024, 2, 28),
+            2
+        );
     }
 
     #[test]
@@ -687,25 +832,81 @@ mod tests {
         assert!(cfg.validate().is_err());
     }
 
+    const FROM_ANOTHER_VERSION: &str = r#"{
+        "version":1, "enabled":true, "launchOnStartup":false, "pollIntervalSecs":20,
+        "confirmDestructive":true, "futureSetting":{"keep":[1,2]},
+        "rules":[
+            {"id":"new-action","name":"Ação nova","enabled":true,"trigger":{"type":"manual"},
+             "steps":[{"type":"send_clipboard","mode":"auto"},{"type":"shutdown_local_pc"}]},
+            {"id":"valid","name":"Acordar PC","enabled":true,"trigger":{"type":"manual"},
+             "steps":[{"type":"wake_gamer_pc"}]},
+            {"id":"new-trigger","name":"Gatilho novo","enabled":true,
+             "trigger":{"type":"network_changed"},"steps":[{"type":"wake_gamer_pc"}]},
+            {"id":"new-condition","name":"Só na tomada","enabled":true,
+             "trigger":{"type":"schedule","hour":23,"minute":0},
+             "conditions":[{"type":"on_battery","value":false}],
+             "steps":[{"type":"shutdown_local_pc"}]},
+            {"unexpected":true}
+        ]
+    }"#;
+
     #[test]
-    fn keeps_complete_rules_and_drops_rules_with_retired_types() {
-        let config = read_saved_config(
-            r#"{
-            "version":1, "enabled":true,
-            "rules":[
-                {"id":"old","name":"Antiga","enabled":true,"trigger":{"type":"manual"},
-                 "steps":[{"type":"retired_action"},{"type":"shutdown_local_pc"}]},
-                {"id":"old-trigger","name":"Gatilho antigo","enabled":true,
-                 "trigger":{"type":"retired_trigger"},"steps":[{"type":"wake_gamer_pc"}]},
-                {"id":"valid","name":"Acordar PC","enabled":true,"trigger":{"type":"manual"},
-                 "steps":[{"type":"wake_gamer_pc"}]}
-            ]
-        }"#,
-        )
-        .unwrap();
-        config.validate().unwrap();
-        assert_eq!(config.rules.len(), 1);
-        assert_eq!(config.rules[0].id, "valid");
+    fn rules_from_another_version_survive_saving_and_never_run() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("automations.json");
+        fs::write(&path, FROM_ANOTHER_VERSION).unwrap();
+        let store = AutomationStore::new(path.clone());
+        let mut config = store.load().unwrap();
+        // Só a regra entendida por inteiro pode rodar. A condição desconhecida não é ignorada.
+        assert_eq!(
+            config.rules.iter().map(|r| &r.id[..]).collect::<Vec<_>>(),
+            ["valid"]
+        );
+        assert_eq!(store.preserved().unwrap().len(), 4);
+
+        config.rules[0].name = "Acordar o PC".into();
+        config.enabled = false;
+        for _ in 0..3 {
+            store.save(&config).unwrap();
+        }
+        let original: serde_json::Value = serde_json::from_str(FROM_ANOTHER_VERSION).unwrap();
+        let saved: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        let rules = saved["rules"].as_array().unwrap();
+        assert_eq!(rules.len(), 5);
+        for index in [0, 2, 3, 4] {
+            assert!(rules.contains(&original["rules"][index]));
+        }
+        assert_eq!(saved["futureSetting"], original["futureSetting"]);
+        assert_eq!(saved["enabled"], false);
+        assert_eq!(store.load().unwrap().rules[0].name, "Acordar o PC");
+
+        // Só uma exclusão explícita remove, e remove apenas a escolhida.
+        let chosen = store
+            .preserved()
+            .unwrap()
+            .into_iter()
+            .find(|rule| rule.name == "Só na tomada")
+            .unwrap();
+        store.save(&config).unwrap();
+        store.discard(&chosen.id).unwrap();
+        assert!(store.discard("missing").is_err());
+        let left = store.preserved().unwrap();
+        assert_eq!(left.len(), 3);
+        assert!(left.iter().all(|rule| rule.name != "Só na tomada"));
+    }
+
+    #[test]
+    fn an_unreadable_or_newer_file_is_never_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("automations.json");
+        for content in ["broken", r#"{"version":2,"enabled":true,"rules":[]}"#] {
+            fs::write(&path, content).unwrap();
+            let store = AutomationStore::new(path.clone());
+            assert!(store.load().is_err());
+            assert!(store.save(&AutomationConfig::default()).is_err());
+            assert_eq!(fs::read_to_string(&path).unwrap(), content);
+        }
     }
 
     #[test]

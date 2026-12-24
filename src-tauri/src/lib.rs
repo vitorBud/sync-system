@@ -61,6 +61,8 @@ pub fn run() {
         integrations::games::pick_game_folder,
         core::automation::automation_config,
         core::automation::save_automation_config,
+        core::automation::preserved_automation_rules,
+        core::automation::discard_preserved_rule,
         core::automation::automation_logs,
         core::automation::run_automation_rule,
         core::recovery::storage_copies,
