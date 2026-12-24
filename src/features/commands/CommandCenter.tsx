@@ -13,7 +13,6 @@ import { CommandPalette, type PaletteCommand } from './CommandPalette';
 const keywords: Partial<Record<PanelView, readonly string[]>> = {
   devices: ['computadores', 'connect', 'pareamento', 'acesso remoto'],
   memory: ['histórico', 'arquivos', 'projetos', 'busca compartilhada'],
-  assistant: ['ia', 'chatgpt', 'perguntar', 'conversa'],
   games: ['jogos', 'steam', 'epic', 'xbox'],
   automations: ['rotinas', 'agendamento', 'horário'],
   guides: ['ajuda', 'tutorial'],

@@ -12,7 +12,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | 0 | Preparação | Concluída em 24/12/2026 |
 | 1 | Fundação comum | Concluída em 24/12/2026; validação física pendente (V1 a V4) |
 | 2 | Anywhere, Bridge e estabilidade | Concluída no código em 24/12/2026; validação física pendente |
-| 3 | Assistente | Concluída no código em 24/12/2026; entrada real no ChatGPT pendente (S1) |
+| 3 | Assistente | Código pronto em 24/12/2026, fora da interface por decisão do usuário; entrada real no ChatGPT pendente (S1) |
 | 4 | Automações | Não iniciada |
 | 5 | Área de transferência | Não iniciada |
 | 6 | Connect pela internet | Não iniciada |
@@ -125,6 +125,7 @@ Etapa 3 concluída no código. Próximo: etapa 4, Automações, item 1. Ao testa
 | 3 | O ChatGPT é a IA principal e o Ollama só responde em emergência | Pedido do usuário em 24/12/2026. Muda a ordem de provedores do plano. |
 | 3 | O plano do ChatGPT é usado pelo login oficial para outros aplicativos | A OpenAI emite um token próprio para o SYNC. Nada é extraído de outro aplicativo, como o plano exige. |
 | 3 | Sem Claude, nem por chave de API | Pedido do usuário. A Anthropic [não permite](https://code.claude.com/docs/en/legal-and-compliance) usar a assinatura em aplicativos de terceiros. O provedor por chave está no commit `80056ba`. |
+| 3 | O Assistente fica fora da interface por enquanto | Pedido do usuário em 24/12/2026. Nada dele aparece ou roda, e o código continua no repositório. |
 | 3 | Sem Codex e sem Claude Code | São agentes com ferramentas próprias, e não foi possível provar que ficariam limitados às do SYNC. |
 | 3 | A troca para a IA de emergência é sempre um clique | Ela pesa no computador e responde pior. |
 | 3 | As dicas de conta não vão no endereço de entrada | O endereço passa pela linha de comando que abre o navegador, visível a outros programas. |

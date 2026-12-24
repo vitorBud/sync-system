@@ -91,7 +91,7 @@ Relay próprio ou auto-hospedável e projetos em outros discos podem ficar para 
 
 Um assistente dentro do SYNC, ligado aos dados e dispositivos do usuário. Ele não será uma página do ChatGPT ou do Claude embutida.
 
-**Estado:** implementado na `feat/sync-1.0`, com validação real pendente (S1 a S3). Funcionamento em [assistant.md](assistant.md).
+**Estado:** implementado na `feat/sync-1.0`, mas fora da interface por enquanto. Validação real pendente (S1 a S3). Funcionamento em [assistant.md](assistant.md).
 
 **Primeira entrega proposta, somente leitura:**
 

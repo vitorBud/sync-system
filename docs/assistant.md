@@ -1,5 +1,7 @@
 # Assistente
 
+> Fora da interface desde 24/12/2026, por decisão do usuário. O código, os testes e este documento continuam no repositório. Para trazer de volta, reverta o commit "deixa o Assistente fora da interface".
+
 Conversa sobre os dados que o SYNC já tem, no visual do SYNC. A IA principal é o ChatGPT, com a conta e o plano da própria pessoa. Um modelo do Ollama fica para emergência.
 
 ## Provedores
