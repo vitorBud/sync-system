@@ -18,6 +18,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_window_state::Builder::default()
@@ -28,6 +29,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(core::events::Events::default());
             core::setup_store(app)?;
+            core::notifications::setup(app)?;
             remote_computers::setup(app)?;
             integrations::games::setup_games_store(app)?;
             core::automation::setup_automation_store(app)?;
@@ -72,6 +74,8 @@ pub fn run() {
         core::automation::run_automation_rule,
         core::recovery::storage_copies,
         core::recovery::storage_restore,
+        core::notifications::notification_preferences,
+        core::notifications::save_notification_preferences,
         core::login_item::login_item_status,
         core::login_item::set_login_item,
         memory::commands::memory_status,

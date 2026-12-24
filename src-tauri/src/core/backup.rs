@@ -84,6 +84,7 @@ impl Source {
         let directory = directory.canonicalize()?;
         let folder = directory.join(FOLDER);
         if create {
+            #[cfg_attr(windows, allow(unused_mut))]
             let mut builder = fs::DirBuilder::new();
             #[cfg(unix)]
             {

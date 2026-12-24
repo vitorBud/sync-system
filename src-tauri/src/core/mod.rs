@@ -4,6 +4,7 @@ pub(crate) mod backup;
 pub(crate) mod database;
 pub(crate) mod events;
 pub mod login_item;
+pub(crate) mod notifications;
 pub(crate) mod processes;
 pub(crate) mod recovery;
 pub mod settings;

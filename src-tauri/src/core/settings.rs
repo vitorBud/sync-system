@@ -1,5 +1,9 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, io::Write, path::PathBuf};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+};
 
 #[derive(Clone, Default, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -69,24 +73,25 @@ impl SettingsStore {
 
     pub fn save(&self, settings: &Settings) -> Result<(), String> {
         settings.validate()?;
-        let parent = self
-            .path
-            .parent()
-            .ok_or("Pasta de configuração inválida.")?;
-        fs::create_dir_all(parent)
-            .map_err(|_| "Não foi possível criar a pasta de configuração.")?;
         let bytes = serde_json::to_vec_pretty(settings).map_err(|_| "Configuração inválida.")?;
-        let mut temp = tempfile::NamedTempFile::new_in(parent)
-            .map_err(|_| "Não foi possível preparar a configuração.")?;
-        temp.write_all(&bytes)
-            .map_err(|_| "Não foi possível gravar a configuração.")?;
-        temp.as_file()
-            .sync_all()
-            .map_err(|_| "Não foi possível concluir a gravação.")?;
-        temp.persist(&self.path)
-            .map_err(|_| "Não foi possível substituir a configuração.")?;
-        Ok(())
+        replace_file(&self.path, &bytes)
     }
+}
+
+/// Troca o arquivo de uma vez: uma queda no meio deixa o conteúdo anterior inteiro.
+pub(crate) fn replace_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let parent = path.parent().ok_or("Pasta de configuração inválida.")?;
+    fs::create_dir_all(parent).map_err(|_| "Não foi possível criar a pasta de configuração.")?;
+    let mut temp = tempfile::NamedTempFile::new_in(parent)
+        .map_err(|_| "Não foi possível preparar a configuração.")?;
+    temp.write_all(bytes)
+        .map_err(|_| "Não foi possível gravar a configuração.")?;
+    temp.as_file()
+        .sync_all()
+        .map_err(|_| "Não foi possível concluir a gravação.")?;
+    temp.persist(path)
+        .map_err(|_| "Não foi possível substituir a configuração.")?;
+    Ok(())
 }
 
 #[cfg(test)]

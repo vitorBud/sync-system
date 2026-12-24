@@ -135,8 +135,8 @@ impl Events {
         }
     }
 
-    /// Evita preparar eventos que ninguém escuta.
-    pub(crate) fn wanted(&self, topic: Topic) -> bool {
+    #[cfg(test)]
+    fn wanted(&self, topic: Topic) -> bool {
         self.0.lock().is_ok_and(|subscribers| {
             subscribers
                 .iter()

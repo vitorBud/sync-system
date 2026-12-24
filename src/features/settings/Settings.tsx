@@ -5,6 +5,7 @@ import { macTitlebar, native } from '../../platform/window';
 import { loginItemStatus, setLoginItem, type LoginItemStatus } from './loginItem';
 import { useConnect } from '../connect/useConnect';
 import { ActionLog } from './ActionLog';
+import { NotificationSettings } from './NotificationSettings';
 
 function runtimeLabel() {
   const agent = navigator.userAgent;
@@ -112,6 +113,7 @@ export function Settings({ onOpenDevices }: { onOpenDevices: () => void }) {
       <button className="ui-button" type="button" onClick={refreshDiagnostics}>Atualizar diagnóstico</button>
     </details>
     {native && <LoginItemSetting />}
+    {native && <NotificationSettings />}
     {native && <div className="module-panel glass-surface preference-line">
       <div><h2>SYNC Anywhere</h2>
         <p>{status?.privateListenerReady ? 'Recebimento pela rede privada ativo.' : status?.privateListener
