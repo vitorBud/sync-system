@@ -9,6 +9,7 @@ pub(crate) mod metrics;
 pub(crate) mod notifications;
 pub(crate) mod processes;
 pub(crate) mod recovery;
+pub(crate) mod secrets;
 pub mod settings;
 
 use crate::integrations::power;
