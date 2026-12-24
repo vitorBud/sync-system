@@ -144,7 +144,7 @@ O ponto de retomada para M3 é validar a experiência nos WebViews instalados e 
 
 ## Experiência espacial unificada
 
-A navegação do módulo ficou em **Visão Geral**, **Timeline** e **Insights**. Na Visão Geral, o mesmo SyncMind 3D dá origem aos filamentos e se desloca conforme a categoria escolhida. **Visualizar lista** oferece os mesmos ramos em uma lista. **Ver registros** e **Ctrl+K** ou **Cmd+K** dão acesso às consultas existentes, com filtros, período e contexto na tela principal.
+A navegação do módulo ficou em **Visão Geral**, **Timeline** e **Insights**. Na Visão Geral, o mesmo SyncMind 3D dá origem aos filamentos e se desloca conforme a categoria escolhida. **Visualizar lista** oferece os mesmos ramos em uma lista. **Ver contextos** e **Ctrl+K** ou **Cmd+K** dão acesso às consultas existentes, com filtros, período e contexto na tela principal.
 
 Projetos, arquivos e atividades recentes abrem no mesmo painel contextual usado pelos ramos. Ao abrir um resultado, o mapa procura o registro pelo tipo e pelo identificador. Caso ele esteja fora do recorte carregado, o painel exibe o registro dentro da categoria correspondente. Fechar o detalhe volta ao ramo anterior e devolve o foco ao controle de origem quando ele permanece visível. Novos eventos entram no mapa ao voltar à composição inicial. Revisões explícitas de projetos ou do histórico ainda invalidam a consulta. Os contratos IPC seguem a M2.
 
@@ -237,6 +237,15 @@ A interface em Chrome com IPC simulado passou por aceite de pasta, progresso, pe
 3. Em um projeto de teste, preparar um arquivo, editar outro e observar um novo commit. Conferir Git, relações do projeto, Timeline, comparação de Insights e **Continue de onde parou**.
 4. Revogar a pasta, repetir a busca e a ação de revelar, reabrir o app e confirmar a persistência das outras autorizações. Confirmar o comportamento da migração da última versão distribuída.
 5. Após aprovação, alinhar `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` e `src-tauri/tauri.conf.json` com a versão e a futura tag. Validar atualização a partir da versão instalada, assinatura do Windows e assinatura/notarização do macOS pelo fluxo do projeto.
+
+## Continuidade e atualizações
+
+- **Insights** abre com **Para continuar**. `pendingProjects` traz até cinco projetos cuja última leitura do Git, feita há até 10 minutos, tem mudanças locais ou commits por enviar. A tela mostra **Leitura parcial** quando o Git não respondeu por inteiro. Nada ali executa comandos: o clique abre o projeto no mapa, a busca com o mesmo período ou **Fontes e privacidade**.
+- A busca no histórico usa a mesma normalização do índice, em `personal_index::fold`.
+- `keepContextIds` mantém a identidade de um contexto que ganha registros. Assim, ele continua aberto, selecionado e com foco depois de uma atualização.
+- `useSteadyScroll` segura a altura do item visível quando entram registros acima dele. Só age onde o navegador não tem `overflow-anchor`, como no WKWebView.
+- **Continue de onde parou** guarda a lista nova até o cursor e o foco saírem dela. Uma revogação ou exclusão continua valendo na hora.
+- Uma consulta que falha mantém na tela o último resumo e mostra o erro ao lado.
 
 ## Validação local
 

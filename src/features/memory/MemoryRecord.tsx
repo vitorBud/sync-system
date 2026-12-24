@@ -5,6 +5,7 @@ import { maskedText } from '../../design-system/privacy/textPatterns';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon, type IconName } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
+import { matchRange } from './searchText';
 import { formatDateTime, formatDuration, formatTime } from './time';
 import type { FileLocation, HistoryRecord } from './types';
 
@@ -63,9 +64,9 @@ function device(record: HistoryRecord) {
 }
 
 function Highlight({ title, term }: { title: string; term?: string }) {
-  const start = term ? title.toLocaleLowerCase().indexOf(term.toLocaleLowerCase()) : -1;
-  if (start < 0 || !term) return title;
-  return <>{title.slice(0, start)}<mark>{title.slice(start, start + term.length)}</mark>{title.slice(start + term.length)}</>;
+  const range = matchRange(title, term);
+  if (!range) return title;
+  return <>{title.slice(0, range[0])}<mark>{title.slice(...range)}</mark>{title.slice(range[1])}</>;
 }
 
 export function MemoryRecord({ record, onOpen, active, term, showDate, inlineDetails }: {

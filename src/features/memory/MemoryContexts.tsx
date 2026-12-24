@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { maskedText } from '../../design-system/privacy/textPatterns';
-import { activityContexts, contextCounts } from './contexts';
+import { activityContexts, contextCounts, keepContextIds, type ActivityContext } from './contexts';
 import { MemoryRecord } from './MemoryRecord';
 import { formatDateTime } from './time';
 import type { HistoryRecord } from './types';
@@ -11,11 +11,13 @@ const level = {
   unassigned: 'Sem contexto identificado',
 };
 
-export function MemoryContexts({ records, complete, activeId, targetId, onOpen, term, inlineDetails }: {
+export function MemoryContexts({ records, complete, activeId, targetId, onOpen, onProject, term, inlineDetails }: {
   records: HistoryRecord[]; complete: boolean; activeId?: string; targetId?: string; onOpen: (record: HistoryRecord) => void;
-  term?: string; inlineDetails?: boolean;
+  term?: string; inlineDetails?: boolean; onProject?: (id: string) => void;
 }) {
-  const contexts = useMemo(() => activityContexts(records, complete), [records, complete]);
+  const shown = useRef<ActivityContext[]>([]);
+  const contexts = useMemo(() => keepContextIds(shown.current, activityContexts(records, complete)), [records, complete]);
+  useEffect(() => { shown.current = contexts; }, [contexts]);
   const target = useRef<HTMLDetailsElement>(null);
   const targetContext = contexts.find(context => context.entries.some(entry => entry.record.id === targetId))?.id;
   useEffect(() => {
@@ -31,7 +33,7 @@ export function MemoryContexts({ records, complete, activeId, targetId, onOpen, 
       const { apps, files, commits } = contextCounts(context);
       const suggested = context.entries.some(entry => entry.suggested);
       return <details key={context.id} ref={targetContext === context.id ? target : undefined}
-        className="memory-context glass-surface">
+        className="memory-context glass-surface" data-steady={context.id}>
         <summary>
           <div className="memory-context-title">
             <strong>{maskedText(context.title)}</strong>
@@ -47,6 +49,9 @@ export function MemoryContexts({ records, complete, activeId, targetId, onOpen, 
           ].filter(Boolean).join(' · ')}</span>
         </summary>
         <div className="memory-context-body">
+          {context.projectId && onProject && <div className="memory-action-row">
+            <button type="button" className="ui-button" onClick={() => onProject(context.projectId!)}>Retomar projeto</button>
+          </div>}
           {context.projectId && <p>O contexto reúne registros de arquivos ou Git associados ao projeto no mesmo dispositivo.</p>}
           {suggested && <p>As sessões marcadas como sugeridas estiveram a até oito minutos dessas evidências no mesmo dispositivo, sem outro projeto candidato.</p>}
           {context.grouping === 'time' && <p>Sessões no mesmo dispositivo, separadas por até dois minutos.</p>}

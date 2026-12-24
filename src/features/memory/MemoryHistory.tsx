@@ -7,7 +7,8 @@ import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryDetails, MemoryRecord, recordCategoryLabel } from './MemoryRecord';
 import { MemoryContexts } from './MemoryContexts';
 import { MemoryCurve, MemoryTimeline } from './MemoryTimeline';
-import { activityContexts } from './contexts';
+import { activityContexts, keepContextIds, type ActivityContext } from './contexts';
+import { useSteadyScroll } from './steady';
 import { formatTime, historyForDay } from './time';
 import type { HistoryPage, HistoryRecord, MemoryFilter, MemoryView } from './types';
 
@@ -22,11 +23,11 @@ export function MemoryStage({ view, title, children }: { view: MemoryView; title
   </div>;
 }
 
-export function MemoryHistory({ day, days, filter, view, collectionAvailable, liveRevision, activeId, targetId, onEnable, moments, onMap, onRecord }: {
+export function MemoryHistory({ day, days, filter, view, collectionAvailable, liveRevision, activeId, targetId, onEnable, moments, onMap, onRecord, onProject }: {
   day: Date; days: number; filter: MemoryFilter; view: MemoryView; collectionAvailable: boolean;
   liveRevision: number; activeId?: string; targetId?: string; onEnable?: () => void;
   moments?: boolean; onMap?: (record: HistoryRecord) => void;
-  onRecord?: (record: HistoryRecord) => void;
+  onRecord?: (record: HistoryRecord) => void; onProject?: (id: string) => void;
 }) {
   const [page, setPage] = useState<HistoryPage>();
   const [attempt, setAttempt] = useState(0);
@@ -37,8 +38,12 @@ export function MemoryHistory({ day, days, filter, view, collectionAvailable, li
   const loadedCount = useRef(0);
   const [detail, setDetail] = useState<HistoryRecord>();
   const [momentId, setMomentId] = useState<string>();
+  const shownMoments = useRef<ActivityContext[]>([]);
   const groupedMoments = useMemo(() => moments && page
-    ? activityContexts(page.records, !page.nextCursor).sort((a, b) => a.from - b.from) : [], [moments, page]);
+    ? keepContextIds(shownMoments.current, activityContexts(page.records, !page.nextCursor)).sort((a, b) => a.from - b.from) : [], [moments, page]);
+  useEffect(() => { if (groupedMoments.length) shownMoments.current = groupedMoments; }, [groupedMoments]);
+  const list = useRef<HTMLDivElement>(null);
+  const hold = useSteadyScroll(list);
   const timestamp = day.getTime();
 
   useEffect(() => {
@@ -61,6 +66,7 @@ export function MemoryHistory({ day, days, filter, view, collectionAvailable, li
     void reload().then(result => {
       if (!active) return;
       loadedCount.current = result.records.length;
+      hold();
       setPage(result);
       setError('');
     }).catch(failure => {
@@ -130,17 +136,17 @@ export function MemoryHistory({ day, days, filter, view, collectionAvailable, li
     group.push(record);
     categories.set(label, group);
   }
-  return <>
+  return <div className="memory-steady" ref={list}>
     {(view === 'contexts' || view === 'records') && <Activity mode={view === 'contexts' ? 'visible' : 'hidden'}>
       <MemoryContexts records={page.records} complete={!page.nextCursor} term={filter.term}
-        activeId={activeId} targetId={targetId} onOpen={openRecord} inlineDetails={Boolean(onRecord)} />
+        activeId={activeId} targetId={targetId} onOpen={openRecord} onProject={onProject} inlineDetails={Boolean(onRecord)} />
     </Activity>}
     {view === 'records' && <div className="memory-results" aria-label="Resultados por categoria">
       <p role="status">{page.records.length} {page.records.length === 1 ? 'registro exibido' : 'registros exibidos'}
         {filter.term && <> para <strong>“{filter.term}”</strong></>}</p>
       {[...categories].map(([label, records]) => <section key={label}>
         <h3>{label}</h3>
-        <ol className="memory-record-list">{records.map(record => <li key={record.kind + ':' + record.id}>
+        <ol className="memory-record-list">{records.map(record => <li key={record.kind + ':' + record.id} data-steady={record.kind + ':' + record.id}>
           <MemoryRecord record={record} onOpen={openRecord} active={record.id === activeId} term={filter.term} showDate inlineDetails={Boolean(onRecord)} />
         </li>)}</ol>
       </section>)}
@@ -154,7 +160,7 @@ export function MemoryHistory({ day, days, filter, view, collectionAvailable, li
       <Activity mode={view === 'list' ? 'visible' : 'hidden'}>
         <div className="memory-stage memory-stage-populated">
           <ol className="memory-record-list" aria-label="Registros em ordem cronológica">
-            {items.map(item => <li key={item.key}>{item.content}</li>)}
+            {items.map(item => <li key={item.key} data-steady={item.key}>{item.content}</li>)}
           </ol>
         </div>
       </Activity>
@@ -183,5 +189,5 @@ export function MemoryHistory({ day, days, filter, view, collectionAvailable, li
     </Dialog>}
     {selected && <MemoryDetails record={selected} active={activeId === selected.id} onClose={() => setDetail(undefined)}
       onMap={onMap && (record => { setDetail(undefined); onMap(record); })} />}
-  </>;
+  </div>;
 }

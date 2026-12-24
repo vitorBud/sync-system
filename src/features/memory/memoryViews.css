@@ -154,6 +154,25 @@
 .memory-insight-rank ol { display: grid; gap: 12px; padding: 0; margin: 12px 0 0; list-style: none; }
 .memory-insight-rank li > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; }
 .memory-insight-rank strong { font-size: 12px; }
+.memory-insight-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.memory-insight-link strong { overflow-wrap: anywhere; }
+.memory-insight-link > span { display: inline-flex; align-items: center; flex: none; color: var(--color-lavender); font-size: 11px; }
+.memory-insight-link .ui-icon { width: 14px; transform: rotate(-90deg); }
+.memory-insight-link:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.memory-insight-next { display: grid; gap: 6px; padding: 0; margin: 8px 0 0; list-style: none; }
+.memory-insight-next .memory-resume-row { width: 100%; }
 .memory-insight-rank small { color: var(--color-muted); }
 .memory-insight-track { height: 3px; margin-top: 4px; border-radius: var(--radius-pill); background: #a4eae826; }
 .memory-insight-track > span {

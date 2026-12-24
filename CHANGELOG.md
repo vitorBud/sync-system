@@ -28,6 +28,10 @@
 - No macOS, o SYNC minimizado continua respondendo com o Connect ativo, e clicar no ícone do Dock traz a janela de volta.
 - "Uso do computador", em Configurações, mostra processador, memória, tamanho dos bancos e tempo de sincronização. O relatório pode ser exportado e contém só números, sem nomes, caminhos ou endereços.
 - Os bancos devolvem ao disco o espaço que deixaram de usar, na abertura ou quando você pedir. A busca aceita até 300 mil itens, somando todas as pastas.
+- Os Insights mostram o que dá para continuar: projetos com mudanças locais ou commits por enviar e fontes que pedem revisão. Aplicativos e projetos do resumo abrem os registros e o projeto correspondentes.
+- Os contextos ganham "Retomar projeto", e "Continue de onde parou" mostra as mudanças locais de cada projeto.
+- A busca no histórico ignora acentos, como já acontecia no índice.
+- Uma atualização da Memória não fecha mais o contexto aberto, não move a lista que você está lendo e não troca os itens recentes sob o cursor.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

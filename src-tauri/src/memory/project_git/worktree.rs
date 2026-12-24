@@ -18,6 +18,14 @@ pub(crate) struct Worktree {
     pub(in crate::memory) behind: Option<u32>,
 }
 
+impl Worktree {
+    /// Há algo a registrar, resolver ou enviar.
+    pub(in crate::memory) fn pending(&self) -> bool {
+        self.staged + self.unstaged + self.untracked + self.conflicted > 0
+            || self.ahead.is_some_and(|ahead| ahead > 0)
+    }
+}
+
 fn staged(bytes: &[u8]) -> Option<Worktree> {
     let mut result = Worktree::default();
     if !bytes.is_empty() && !bytes.ends_with(&[0]) {

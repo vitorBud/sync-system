@@ -16,6 +16,7 @@ import { useConnect } from '../connect/useConnect';
 import type { ShareCategory } from '../connect/api';
 import { NeuralMap, type MapTarget } from './NeuralMap';
 import type { MapCategory } from './neuralMapModel';
+import { normalizeTerm } from './searchText';
 import { localDay } from './time';
 import type { HistoryRecord, MemoryFilter, MemoryStatus, Project } from './types';
 import type { IndexEntity, IndexKind } from './indexTypes';
@@ -29,7 +30,6 @@ type View = typeof views[number]['id'];
 type QueryView = 'timeline' | 'explore' | 'insights';
 type Query = { day: Date; days: number; filter: MemoryFilter };
 type IndexCategory = Extract<IndexKind, 'device' | 'games'> | 'project';
-const normalizeTerm = (text: string) => text.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase();
 
 function emptyQuery(days: number): Query {
   return { day: localDay(), days, filter: { term: '', category: null, projectId: null } };
@@ -42,9 +42,9 @@ function queryKey(query: Query) {
   return JSON.stringify([query.day.getTime(), query.days, query.filter]);
 }
 
-export function MemoryExplorer({ status, liveRevision, indexRevision, revision, historyPrivacyRevision, onEnable, onChange, onNavigate, unavailable, recovery, onRetry }: {
+export function MemoryExplorer({ status, liveRevision, indexRevision, revision, historyPrivacyRevision, onEnable, onSources, onChange, onNavigate, unavailable, recovery, onRetry }: {
   status?: MemoryStatus; liveRevision: number; indexRevision: number; revision: number; historyPrivacyRevision: number;
-  onEnable?: () => void; onChange: () => void; onNavigate: (page: 'devices' | 'games') => void;
+  onEnable?: () => void; onSources: () => void; onChange: () => void; onNavigate: (page: 'devices' | 'games') => void;
   unavailable?: string; recovery?: ReactNode; onRetry?: () => void;
 }) {
   const [view, setView] = useState<View>('overview');
@@ -227,6 +227,33 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
 
   function showProjectOnMap(project: Project) {
     setMapTarget({ project, origin: document.activeElement instanceof HTMLElement ? document.activeElement : undefined });
+    go('overview', view !== 'overview');
+  }
+
+  function resumeProject(id: string) {
+    const project = projects.find(project => project.id === id);
+    if (project) showProjectOnMap(project);
+    else setProjectRetry(value => value + 1);
+  }
+
+  /** Mesmo período do resumo, para que a lista confira com o número mostrado. */
+  function showSessions(name: string) {
+    setIndexCategory(undefined);
+    setOrigin('');
+    updateQuery('explore', () => ({ ...queries.insights, filter: { ...queries.insights.filter, category: 'app', term: name.slice(0, 120) } }));
+    setText(name.slice(0, 120));
+    setResults('records');
+    openResults();
+  }
+
+  function exploreContexts() {
+    if (!text.trim() && !searchOpen) {
+      setIndexCategory(undefined);
+      setOrigin('');
+      updateQuery('explore', () => emptyQuery(30));
+      setResults('contexts');
+    }
+    openResults();
   }
 
   function showIndexOnMap(entity: IndexEntity) {
@@ -363,7 +390,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
         fingerprint={source || null} term={queries.explore.filter.term} category={sharedCategory} />}
     {showLocal && !indexCategory && <MemoryHistory key={queryKey(queries.explore) + ':' + historyPrivacyRevision} {...queries.explore} filter={exploreFilter} view={results}
       collectionAvailable={status.collectionAvailable} liveRevision={historyRevision} activeId={activeId}
-      targetId={targetId} onEnable={onEnable} onRecord={showOnMap} />}
+      targetId={targetId} onEnable={onEnable} onRecord={showOnMap} onProject={resumeProject} />}
   </section>;
   return <>
     <nav className="memory-neural-nav" aria-label="Navegação da Memória" ref={nav}>
@@ -402,7 +429,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
         </p>
       </div>
       {view === 'overview' && ready && <button type="button" className="ui-button memory-quiet-action memory-history-shortcut"
-        onClick={openResults}><Icon name="list" /> Ver registros</button>}
+        onClick={exploreContexts}><Icon name="list" /> Ver contextos</button>}
     </div>
     {unavailable && <div className="memory-neural-notice" role="status">
       <p>{unavailable}</p>
@@ -447,7 +474,8 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
           collectionAvailable={status.collectionAvailable} liveRevision={historyRevision} activeId={activeId} onEnable={onEnable} onMap={showOnMap} />
       </Activity>
       <Activity mode={view === 'insights' ? 'visible' : 'hidden'}>
-        <MemoryInsights key={queryKey(queries.insights) + ':' + historyPrivacyRevision} {...queries.insights} revision={historyRevision + indexRevision} />
+        <MemoryInsights key={queryKey(queries.insights) + ':' + historyPrivacyRevision} {...queries.insights} revision={historyRevision + indexRevision}
+          onProject={resumeProject} onApp={showSessions} onSources={onSources} />
       </Activity>
     </>}
     {manager && <MemoryProjects projects={projects} initialGit={manager.git} onClose={() => setManager(undefined)}

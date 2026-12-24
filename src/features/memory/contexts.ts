@@ -86,7 +86,7 @@ function fromDevice(records: HistoryRecord[], cutoff: number) {
 
 export function activityContexts(records: readonly HistoryRecord[], complete = true) {
   const devices = new Map<string, HistoryRecord[]>();
-  const independent = new Map(records.map(record => [record.deviceId + ':' + record.kind + ':' + record.id, record]));
+  const independent = new Map(records.map(record => [recordKey(record), record]));
   const ordered = [...independent.values()].sort(recordOrder);
   for (const record of ordered) {
     const device = devices.get(record.deviceId);
@@ -97,6 +97,22 @@ export function activityContexts(records: readonly HistoryRecord[], complete = t
   return [...devices.values()].flatMap(records => fromDevice(records, cutoff))
     .map(context => ({ ...context, entries: context.entries.sort((a, b) => recordOrder(a.record, b.record)) }))
     .sort((a, b) => b.from - a.from || a.id.localeCompare(b.id));
+}
+
+const recordKey = (record: HistoryRecord) => record.deviceId + ':' + record.kind + ':' + record.id;
+
+/** Um contexto que ganha registros continua sendo o mesmo: aberto, selecionado e com foco. */
+export function keepContextIds(previous: readonly ActivityContext[], next: ActivityContext[]) {
+  const known = new Set(previous.map(context => context.id));
+  const owners = new Map(previous.flatMap(context => context.entries.map(entry => [recordKey(entry.record), context.id] as const)));
+  const used = new Set(next.filter(context => known.has(context.id)).map(context => context.id));
+  return next.map(context => {
+    if (known.has(context.id)) return context;
+    const id = context.entries.map(entry => owners.get(recordKey(entry.record))).find(id => id && !used.has(id));
+    if (!id) return context;
+    used.add(id);
+    return { ...context, id };
+  });
 }
 
 const fileChanges = new Set(['file_modified', 'file_changed', 'file_created', 'file_renamed', 'file_moved']);

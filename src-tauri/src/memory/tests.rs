@@ -207,6 +207,36 @@ fn project_scope_is_separate_from_files_and_revocation_preserves_history() {
     assert_eq!(page.records[1].cursor.id, event);
     let summary = serde_json::to_value(service.summary(query(), filter()).unwrap()).unwrap();
     assert_eq!(summary["files"], 1);
+    assert_eq!(summary["projects"][0]["projectId"], first.id);
+    let plain = serde_json::from_value(serde_json::json!({ "term": "arvore propria" })).unwrap();
+    assert_eq!(service.search(query(), plain).unwrap().records.len(), 2);
+
+    let pending = |worktree: &str| {
+        connection
+            .execute(
+                "UPDATE memory_projects SET git_consent_version=1, git_state='ready',
+                 worktree_checked_at_utc_ms=?1, worktree=?2",
+                params![now, worktree],
+            )
+            .unwrap();
+        let summary = service.summary(query(), Filter::default()).unwrap();
+        serde_json::to_value(summary).unwrap()["pendingProjects"].take()
+    };
+    let state = |unstaged: u32, ahead: u32| {
+        format!(
+            r#"{{"staged":0,"unstaged":{unstaged},"untracked":0,"removed":0,"renamed":0,
+            "conflicted":0,"incomplete":false,"ahead":{ahead},"behind":0}}"#
+        )
+    };
+    assert_eq!(pending(&state(0, 0)), serde_json::json!([]));
+    assert_eq!(pending("{}"), serde_json::json!([]));
+    assert_eq!(pending(&state(0, 2))[0]["worktree"]["ahead"], 2);
+    let changed = pending(&state(3, 0));
+    assert_eq!(changed[0]["projectId"], first.id);
+    assert_eq!(changed[0]["worktree"]["unstaged"], 3);
+    connection
+        .execute("UPDATE memory_projects SET git_consent_version=NULL", [])
+        .unwrap();
     let recent = serde_json::to_value(service.recovery().unwrap()).unwrap();
     assert_eq!(recent["projects"][0]["id"], first.id);
     assert_eq!(recent["files"].as_array().unwrap().len(), 2);

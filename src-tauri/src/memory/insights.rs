@@ -9,6 +9,8 @@ use super::{
         HistoryCursor, HistoryPage, HistoryQuery, HistoryRecord, MemoryError, MemoryResult,
         RecordKind, MAX_DATE_MS,
     },
+    personal_index::fold,
+    project_git::Worktree,
     projects::Project,
 };
 
@@ -69,6 +71,8 @@ impl Filter {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Rank {
+    /// Só projetos: um aplicativo é procurado pelo nome.
+    project_id: Option<String>,
     name: String,
     count: u64,
     duration_ms: i64,
@@ -85,7 +89,16 @@ pub(crate) struct Summary {
     apps: Vec<Rank>,
     projects: Vec<Rank>,
     attention_sources: u64,
-    dirty_projects: Vec<String>,
+    pending_projects: Vec<Pending>,
+}
+
+/// Projeto com trabalho local ainda não registrado ou não enviado, na última leitura do Git.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Pending {
+    project_id: String,
+    name: String,
+    worktree: Worktree,
 }
 
 #[derive(Serialize)]
@@ -122,7 +135,7 @@ pub(super) fn register_functions(connection: &Connection) -> MemoryResult<()> {
         Ok(path.is_some_and(|path| filesystem::under(&path, root.trim_end_matches('/'))))
     })?;
     connection.create_scalar_function("memory_matches", 2, flags, |args| {
-        let text = args.get::<String>(0)?.to_lowercase();
+        let text = fold(&args.get::<String>(0)?);
         let term = args.get::<String>(1)?;
         Ok(term.split_whitespace().all(|part| text.contains(part)))
     })?;
@@ -194,7 +207,7 @@ pub(super) fn history(
     let rows = statement.query_map(named_params! {
         ":from_ms": query.from_utc_ms, ":to_ms": query.to_utc_ms,
         ":include_overlap": filter.include_overlapping_sessions,
-        ":project": filter.project_id, ":category": filter.category(), ":term": filter.term.trim().to_lowercase(),
+        ":project": filter.project_id, ":category": filter.category(), ":term": fold(filter.term.trim()),
         ":cursor_ms": cursor.map(|value| value.started_at_utc_ms),
         ":cursor_kind": cursor.map(|value| value.kind.sort_order()),
         ":cursor_id": cursor.map(|value| value.id.as_str()), ":limit": limit as i64 + 1,
@@ -223,7 +236,7 @@ pub(super) fn summary(
 ) -> MemoryResult<Summary> {
     query.validate()?;
     filter.validate()?;
-    let term = filter.term.trim().to_lowercase();
+    let term = fold(filter.term.trim());
     let category = filter.category();
     let parameters = named_params! {
         ":from_ms": query.from_utc_ms, ":to_ms": query.to_utc_ms,
@@ -247,16 +260,21 @@ pub(super) fn summary(
                 apps: vec![],
                 projects: vec![],
                 attention_sources: 0,
-                dirty_projects: vec![],
+                pending_projects: vec![],
             })
         },
     )?;
-    for (key, name, output) in [
-        ("app_key", "title", &mut result.apps),
-        ("project_id", "project_name", &mut result.projects),
+    for (key, name, id, output) in [
+        ("app_key", "title", "NULL", &mut result.apps),
+        (
+            "project_id",
+            "project_name",
+            "project_id",
+            &mut result.projects,
+        ),
     ] {
         let mut statement = connection.prepare_cached(&format!(
-            "{ROWS} SELECT min({name}), count(*), coalesce(sum({DURATION}), 0) AS duration
+            "{ROWS} SELECT min({name}), count(*), coalesce(sum({DURATION}), 0) AS duration, {id}
             FROM records WHERE {key} IS NOT NULL GROUP BY {key}
             ORDER BY duration DESC, count(*) DESC, min({name}) LIMIT 6"
         ))?;
@@ -266,6 +284,7 @@ pub(super) fn summary(
                     name: row.get(0)?,
                     count: row.get(1)?,
                     duration_ms: row.get(2)?,
+                    project_id: row.get(3)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;
@@ -277,26 +296,35 @@ pub(super) fn summary(
         |row| row.get(0),
     )?;
     if category.is_none() || category == Some("git") {
-        let mut dirty = connection.prepare_cached(
-            "SELECT p.name FROM memory_projects p WHERE p.revoked=0 AND p.git_consent_version=1
+        let mut pending = connection.prepare_cached(
+            "SELECT p.id,p.name,p.worktree FROM memory_projects p
+             WHERE p.revoked=0 AND p.git_consent_version=1
              AND p.git_state IN ('ready','detached','unborn')
              AND p.worktree_checked_at_utc_ms>=?1 AND json_valid(p.worktree)
-             AND (json_extract(p.worktree,'$.staged')+json_extract(p.worktree,'$.unstaged')
-                 +json_extract(p.worktree,'$.untracked')+json_extract(p.worktree,'$.conflicted'))>0
              AND (?2 IS NULL OR p.id=?2) AND NOT EXISTS (
                  SELECT 1 FROM privacy_exclusions x WHERE x.kind='folder'
                  AND memory_under(p.path_key,memory_file_key('',x.value)))
-             ORDER BY p.worktree_checked_at_utc_ms DESC,p.id LIMIT 5",
+             ORDER BY p.worktree_checked_at_utc_ms DESC,p.id",
         )?;
-        result.dirty_projects = dirty
-            .query_map(
-                rusqlite::params![
-                    super::db::utc_now_ms()?.saturating_sub(10 * 60_000),
-                    filter.project_id
-                ],
-                |row| row.get(0),
-            )?
-            .collect::<rusqlite::Result<_>>()?;
+        let mut rows = pending.query(rusqlite::params![
+            super::db::utc_now_ms()?.saturating_sub(10 * 60_000),
+            filter.project_id
+        ])?;
+        while let Some(row) = rows.next()? {
+            if result.pending_projects.len() == 5 {
+                break;
+            }
+            let Ok(worktree) = serde_json::from_str::<Worktree>(&row.get::<_, String>(2)?) else {
+                continue;
+            };
+            if worktree.pending() {
+                result.pending_projects.push(Pending {
+                    project_id: row.get(0)?,
+                    name: row.get(1)?,
+                    worktree,
+                });
+            }
+        }
     }
     Ok(result)
 }

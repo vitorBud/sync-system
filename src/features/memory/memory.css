@@ -179,6 +179,7 @@
 .memory-context-title strong { overflow-wrap: anywhere; }
 .memory-context-title .memory-evidence { font-size: 11px; color: var(--color-muted); }
 .memory-evidence[data-confidence="confirmed"] { color: var(--color-lavender); }
+.memory-steady { display: contents; }
 .memory-context-body { padding: 0 15px 12px; }
 .memory-context-body > p { margin: 0; }
 .memory-context-body .memory-record-list { max-height: 260px; }

@@ -72,6 +72,11 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 4. Revele um endereço em Dispositivos e bloqueie a tela com ⌃⌘Q. **Esperado:** ao voltar, o dado está oculto.
 5. Feche a janela pelo botão vermelho e clique no ícone do Dock. **Esperado:** a janela minimiza e volta.
 
+### M5. Atualizações sem perder o lugar (MacBook)
+1. Na Memória, use "Ver contextos", role até o meio da lista e abra um contexto.
+2. Salve alguns arquivos numa pasta com histórico e espere 30 segundos.
+3. **Esperado:** o contexto continua aberto e na mesma altura, e os registros novos aparecem acima dele.
+
 ## Entre versões
 
 ### V1. 0.2.3 com a versão nova

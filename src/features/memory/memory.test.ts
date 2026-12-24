@@ -4,7 +4,9 @@ import { navigation } from '../../components/layout/navigation.ts';
 import { sharedText, skippedTotal, skipText } from './folderText.ts';
 import type { Folder } from './indexTypes.ts';
 import { createMemoryApi, memoryErrorMessage } from './api.ts';
-import { activityContexts, contextCounts } from './contexts.ts';
+import { activityContexts, contextCounts, keepContextIds } from './contexts.ts';
+import { matchRange, normalizeTerm } from './searchText.ts';
+import { pendingSummary, pendingWork } from './worktreeText.ts';
 import { applicationNodes, categoryForRecord, contextNode, findRecordPath, groupNode, recordNode } from './neuralMapModel.ts';
 import { formatDuration, historyForDay, localDay } from './time.ts';
 import type { HistoryCursor, HistoryRecord } from './types.ts';
@@ -228,4 +230,35 @@ test('um resultado entra no ramo que contém seu registro original', () => {
   assert.deepEqual(findRecordPath(branches, event), ['files', 'event:shared']);
   assert.equal(findRecordPath(branches, session), undefined);
   assert.equal(findRecordPath(branches, observation('older', 2)), undefined);
+});
+
+test('um contexto que cresce para trás continua sendo o mesmo', () => {
+  const record = (id: string, minute: number): HistoryRecord => ({ id, kind: 'event', deviceId: 'd', projectId: 'p', projectName: 'P',
+    startedAtUtcMs: minute * 60_000, endedAtUtcMs: null } as HistoryRecord);
+  const before = keepContextIds([], activityContexts([record('b', 30), record('c', 35), record('z', 200)]));
+  const after = keepContextIds(before, activityContexts([record('a', 25), record('b', 30), record('c', 35), record('z', 200), record('n', 400)]));
+  assert.deepEqual(after.map(context => context.id), ['event:n', 'event:z', 'event:b']);
+  assert.equal(after[2].entries.length, 3);
+  // A separação de um contexto nunca produz dois com a mesma identidade.
+  const split = keepContextIds(after, activityContexts([record('a', 25), record('c', 90)]));
+  assert.equal(new Set(split.map(context => context.id)).size, split.length);
+});
+
+test('a busca ignora acentos e destaca o trecho original', () => {
+  assert.equal(normalizeTerm('Relatório ÇÃO'), 'relatorio cao');
+  const title = 'Meu Relatório.pdf';
+  assert.equal(title.slice(...matchRange(title, 'relatorio')!), 'Relatório');
+  const decomposed = 'Ação'.normalize('NFD') + ' final';
+  assert.equal(decomposed.slice(...matchRange(decomposed, 'final')!), 'final');
+  assert.equal(matchRange(title, ''), undefined);
+  assert.equal(matchRange(title, 'nada'), undefined);
+});
+
+test('o trabalho pendente cita só o que existe', () => {
+  const clean = { staged: 0, unstaged: 0, untracked: 0, removed: 0, renamed: 0, conflicted: 0, incomplete: false, ahead: null, behind: 3 };
+  assert.equal(pendingWork(clean), '');
+  assert.equal(pendingWork(null), '');
+  assert.equal(pendingWork({ ...clean, unstaged: 1, untracked: 2, ahead: 1 }),
+    '1 alteração não preparada · 2 arquivos novos · 1 commit por enviar');
+  assert.equal(pendingSummary({ ...clean, unstaged: 1, untracked: 2, ahead: 1 }), '3 mudanças locais · 1 commit por enviar');
 });

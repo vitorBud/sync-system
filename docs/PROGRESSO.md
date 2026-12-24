@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 2, itens 1 a 8 implementados. Próximo: item 9, Memória mais útil.
+Etapa 2, itens 1 a 9 implementados. Próximo: item 10, Git.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -66,7 +66,7 @@ Etapa 2, itens 1 a 8 implementados. Próximo: item 9, Memória mais útil.
 | 6. Autorização única de pasta | Implementado. Migração testada sem ampliar permissão; aplicativo instalado: P1 |
 | 7. Vida em segundo plano | Implementado. O registro dos avisos foi confirmado no macOS; a chegada de cada aviso só foi testada com sinais simulados. Real: A1 e M4 |
 | 8. Medição (D18) | Implementado. CPU e memória do processo lidos no macOS; leitura no Windows só com tipos conferidos. Bateria e uso prolongado: V5 |
-| 9. Memória mais útil | Não iniciado |
+| 9. Memória mais útil | Implementado. A posição da lista foi conferida no Chromium com a ancoragem do navegador desligada, para imitar o WKWebView; no aplicativo instalado: M5 |
 | 10. Git | Não iniciado |
 | 11. Configuração inicial guiada | Não iniciado |
 
@@ -99,6 +99,7 @@ Etapa 2, itens 1 a 8 implementados. Próximo: item 9, Memória mais útil.
 | 2 | O diagnóstico só tem números e nomes fixos do SYNC | Nada precisa ser ocultado na exportação, porque nada sensível entra nela. |
 | 2 | Compactar sozinho só na abertura, com 16 MiB e um quarto do banco sem uso | Compactar regrava o banco inteiro. Durante o uso, travaria a Memória. |
 | 2 | Limite de 300 mil itens na busca, somando as pastas | Várias pastas de 50 mil itens não tinham um teto comum. |
+| 2 | "Continue de onde parou" espera o cursor e o foco saírem para trocar a lista | Trocar um item sob o cursor levaria a abrir outra coisa. |
 
 ## Dependências
 

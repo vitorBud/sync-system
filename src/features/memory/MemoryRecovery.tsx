@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { maskedText } from '../../design-system/privacy/textPatterns';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
@@ -6,6 +6,7 @@ import { activityLabel } from './MemoryRecord';
 import { formatDateTime } from './time';
 import { SharedResults } from '../connect/SharedResults';
 import { useConnect } from '../connect/useConnect';
+import { pendingSummary } from './worktreeText';
 import type { HistoryRecord, MemoryRecovery as Recovery, Project } from './types';
 
 export function MemoryRecovery({ revision, privacyRevision, onContext, onProject, onTimeline }: {
@@ -17,10 +18,27 @@ export function MemoryRecovery({ revision, privacyRevision, onContext, onProject
   const [result, setResult] = useState<{ data: Recovery; privacyRevision: number }>();
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const section = useRef<HTMLElement>(null);
+  const waiting = useRef<typeof result>(undefined);
+
+  // Trocar a lista sob o cursor ou o foco levaria a pessoa a abrir outra coisa.
+  function inUse() {
+    return Boolean(section.current?.matches(':hover') || section.current?.contains(document.activeElement));
+  }
+  function release() {
+    if (!waiting.current || inUse()) return;
+    setResult(waiting.current);
+    waiting.current = undefined;
+  }
+
   useEffect(() => {
     let active = true;
     void memoryApi.recovery().then(result => {
-      if (active) { setResult({ data: result, privacyRevision }); setError(''); }
+      if (!active) return;
+      const next = { data: result, privacyRevision };
+      waiting.current = next;
+      setResult(shown => shown?.privacyRevision === privacyRevision && inUse() ? shown : next);
+      setError('');
     }).catch(cause => {
       if (active) setError(memoryErrorMessage(cause, 'Não foi possível recuperar as atividades recentes.'));
     });
@@ -40,14 +58,16 @@ export function MemoryRecovery({ revision, privacyRevision, onContext, onProject
   const hasMore = otherProjects.length > 0 || moreFiles.length > 0 || apps.length > 0 || related.length > 0;
 
   function projectItem(item: Project) {
+    const work = item.gitEnabled ? pendingSummary(item.worktree) : '';
     return <button type="button" className="memory-resume-row memory-resume-activity memory-resume-project" key={item.id}
       onClick={() => onProject(item)}>
       <span className="memory-resume-icon"><Icon name="branch" /></span>
       <span className="memory-resume-copy">
         <small>Retomar projeto</small>
         <strong>{maskedText(item.name)}</strong>
-        {item.id === resume?.projectId && <small>
-          {[item.branch && maskedText(item.branch), 'Este computador', formatDateTime(resume.observedAtUtcMs)].filter(Boolean).join(' · ')}
+        {(work || item.id === resume?.projectId) && <small>
+          {[item.id === resume?.projectId && item.branch && maskedText(item.branch), work || 'Este computador',
+            !work && item.id === resume?.projectId && formatDateTime(resume.observedAtUtcMs)].filter(Boolean).join(' · ')}
         </small>}
       </span>
       <span className="memory-resume-arrow"><Icon name="chevron" /></span>
@@ -80,7 +100,8 @@ export function MemoryRecovery({ revision, privacyRevision, onContext, onProject
     </button>;
   }
 
-  return <section className="memory-recovery neural-recovery" aria-labelledby="memory-recovery-title">
+  return <section className="memory-recovery neural-recovery" aria-labelledby="memory-recovery-title"
+    ref={section} onPointerLeave={release} onBlur={() => window.setTimeout(release)}>
     <header className="memory-context-title">
       <h2 id="memory-recovery-title">Continue de onde parou</h2>
       <button type="button" className="ui-button memory-quiet-action memory-timeline-link" onClick={onTimeline}>

@@ -1,24 +1,32 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Icon } from '../../components/layout/Icon';
-import { PrivateText } from '../../design-system/privacy/PrivateText';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { memoryApi, memoryErrorMessage } from './api';
 import { formatDuration, historyForDay, localDay } from './time';
+import { pendingWork } from './worktreeText';
 import type { MemoryFilter, MemoryRank, MemorySummary } from './types';
 
-function Ranking({ title, entries, nouns }: { title: string; entries: MemoryRank[]; nouns: readonly [string, string] }) {
+function Ranking({ title, entries, nouns, action, onOpen }: {
+  title: string; entries: MemoryRank[]; nouns: readonly [string, string]; action: string; onOpen: (entry: MemoryRank) => void;
+}) {
   const largest = Math.max(1, ...entries.map(entry => entry.count));
-  return <section className="memory-insight-rank">
-    <h3>{title}</h3>
+  const heading = useId();
+  return <section className="memory-insight-rank" aria-labelledby={heading}>
+    <h3 id={heading}>{title}</h3>
     {!entries.length && <p>Sem registros deste tipo no período.</p>}
-    <ol>{entries.map((entry, index) => <li key={entry.name + ':' + index}>
-      <div><strong><PrivateText value={entry.name} /></strong><small>{entry.count} {nouns[entry.count === 1 ? 0 : 1]}
+    <ol>{entries.map(entry => <li key={entry.projectId ?? entry.name}>
+      <div><button type="button" className="memory-insight-link" onClick={() => onOpen(entry)}>
+        <strong>{maskedText(entry.name)}</strong><span>{action} <Icon name="chevron" /></span></button><small>{entry.count} {nouns[entry.count === 1 ? 0 : 1]}
         {entry.durationMs > 0 && ' · ' + formatDuration(0, entry.durationMs)}</small></div>
       <div className="memory-insight-track" aria-hidden="true"><span style={{ width: 100 * entry.count / largest + '%' }} /></div>
     </li>)}</ol>
   </section>;
 }
 
-export function MemoryInsights({ day, days, filter, revision }: { day: Date; days: number; filter: MemoryFilter; revision: number }) {
+export function MemoryInsights({ day, days, filter, revision, onProject, onApp, onSources }: {
+  day: Date; days: number; filter: MemoryFilter; revision: number;
+  onProject: (id: string) => void; onApp: (name: string) => void; onSources: () => void;
+}) {
   const [result, setResult] = useState<MemorySummary>();
   const [prior, setPrior] = useState<MemorySummary>();
   const [compare, setCompare] = useState(false);
@@ -46,11 +54,15 @@ export function MemoryInsights({ day, days, filter, revision }: { day: Date; day
     return () => { current = false; };
   }, [compare, day, days, filter, revision, attempt]);
 
-  if (error) return <section className="memory-insights">
+  // Uma atualização que falha não tira da tela o resumo que já estava aberto.
+  const failure = error && <div className="memory-action-row">
     <p role="alert" className="control-feedback">{error}</p>
     <button type="button" className="ui-button" onClick={() => { setError(''); setAttempt(value => value + 1); }}>Tentar novamente</button>
-  </section>;
+  </div>;
+  if (!result && failure) return <section className="memory-insights">{failure}</section>;
   if (!result) return <p className="motion-loading" role="status">Consultando o resumo…</p>;
+  const attention = result.attentionSources ?? 0;
+  const pending = result.pendingProjects ?? [];
   const metrics = [
     { label: 'Registros', value: result.records, previous: prior?.records },
     { label: 'Sessões', value: result.sessions, previous: prior?.sessions },
@@ -66,6 +78,26 @@ export function MemoryInsights({ day, days, filter, revision }: { day: Date; day
         <Icon name="timeline" /> {compare ? 'Ocultar comparação' : 'Comparar com o período anterior'}
       </button>
     </header>
+    {failure}
+    {(attention > 0 || pending.length > 0) && <section aria-labelledby="memory-next-title">
+      <h3 id="memory-next-title">Para continuar</h3>
+      <ul className="memory-insight-next">
+        {pending.map(project => <li key={project.projectId}><button type="button" className="memory-resume-row memory-resume-activity"
+          onClick={() => onProject(project.projectId)}>
+          <span className="memory-resume-icon"><Icon name="branch" /></span>
+          <span className="memory-resume-copy"><strong>{maskedText(project.name)}</strong>
+            <small>{pendingWork(project.worktree)}{project.worktree.incomplete && ' · Leitura parcial'}</small></span>
+          <span className="memory-resume-arrow"><Icon name="chevron" /></span>
+        </button></li>)}
+        {attention > 0 && <li><button type="button" className="memory-resume-row memory-resume-activity" onClick={onSources}>
+          <span className="memory-resume-icon"><Icon name="shield" /></span>
+          <span className="memory-resume-copy"><strong>Revisar fontes</strong>
+            <small>{attention === 1 ? '1 fonte com dados parciais, indisponíveis ou antigos'
+              : `${attention} fontes com dados parciais, indisponíveis ou antigos`}</small></span>
+          <span className="memory-resume-arrow"><Icon name="chevron" /></span>
+        </button></li>}
+      </ul>
+    </section>}
     {compare && (!prior && <p role={comparisonError ? 'alert' : 'status'}>{comparisonError || 'Consultando o período anterior…'}</p>)}
     <dl className="memory-insight-counts">
       {metrics.map(metric => <div key={metric.label}><dt>{metric.label}</dt><dd>{metric.value}</dd>
@@ -74,16 +106,8 @@ export function MemoryInsights({ day, days, filter, revision }: { day: Date; day
     </dl>
     {result.records === 0 ? <p role="status">Nenhum registro corresponde a estes filtros e datas.</p>
       : <div className="memory-insight-ranks">
-        <Ranking title="Aplicativos utilizados" entries={result.apps} nouns={['sessão', 'sessões']} />
-        <Ranking title="Atividades por projeto" entries={result.projects} nouns={['registro', 'registros']} />
+        <Ranking title="Aplicativos utilizados" entries={result.apps} nouns={['sessão', 'sessões']} action="Ver sessões" onOpen={entry => onApp(entry.name)} />
+        <Ranking title="Atividades por projeto" entries={result.projects} nouns={['registro', 'registros']} action="Retomar" onOpen={entry => { if (entry.projectId) onProject(entry.projectId); }} />
       </div>}
-    {((result.attentionSources ?? 0) > 0 || (result.dirtyProjects?.length ?? 0) > 0) &&
-      <details className="memory-context glass-surface">
-        <summary>Situação das fontes agora</summary>
-        <div className="memory-context-body">
-          {!!result.dirtyProjects?.length && <p>Alterações Git locais identificadas em {result.dirtyProjects.join(', ')}.</p>}
-          {!!result.attentionSources && <p>{result.attentionSources} fonte(s) com dados parciais, indisponíveis ou antigos. Confira Fontes e privacidade.</p>}
-        </div>
-      </details>}
   </section>;
 }

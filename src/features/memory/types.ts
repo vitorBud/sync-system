@@ -113,10 +113,10 @@ export type ProjectGit = {
   worktree?: GitWorktree | null;
 };
 
-export type MemoryRank = { name: string; count: number; durationMs: number };
+export type MemoryRank = { projectId: string | null; name: string; count: number; durationMs: number };
 export type MemorySummary = {
   attentionSources?: number;
-  dirtyProjects?: string[];
+  pendingProjects?: { projectId: string; name: string; worktree: GitWorktree }[];
   records: number;
   sessions: number;
   files: number;

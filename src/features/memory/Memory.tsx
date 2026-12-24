@@ -197,6 +197,7 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
 
     <MemoryExplorer revision={revision} historyPrivacyRevision={historyPrivacyRevision} indexRevision={indexRevision} onChange={invalidateHistory}
       status={available ? storage.status : undefined} liveRevision={liveRevision} onNavigate={onNavigate}
+      onSources={() => setPrivacy('preferences')}
       onEnable={available && !storage.status.enabled ? () => setPrivacy('consent') : undefined}
       unavailable={!available && (storage.kind === 'web' ? 'A consulta dos dados locais está disponível no aplicativo desktop.'
         : storage.kind === 'loading' ? 'Preparando o banco local…' : storage.error) || undefined}
