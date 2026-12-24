@@ -72,6 +72,20 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 2. **Esperado:** pareamento, permissões e cópias continuam. A busca, o envio e o Bridge funcionam. As funções novas mostram "Atualize o SYNC neste computador".
 3. Atualize o Avell. As funções novas ficam disponíveis sem parear de novo.
 
+### V2. Cópia de segurança e restauração
+1. Use uma cópia da pasta de dados numa conta de teste do sistema, nunca os dados do dia a dia.
+2. Abra a versão nova uma vez. Feche, apague o conteúdo de `connect/connect.sqlite3` e abra de novo.
+3. **Esperado:** Dispositivos oferece "Restaurar cópia de segurança" quando existe uma cópia. Depois da restauração, os pareamentos voltam, com compartilhamentos e Bridge desligados.
+
+### V3. Notificações nativas (Windows e macOS, aplicativo instalado)
+1. Minimize o SYNC. Envie um arquivo a partir de outro computador.
+2. **Esperado:** aparece um aviso sem nome de arquivo ou computador. Com o SYNC em primeiro plano, não aparece.
+3. Desligue "Transferências" em Configurações e repita. **Esperado:** nenhum aviso ao terminar.
+
+### V4. Automação por programa (Windows)
+1. Crie uma regra para quando um jogo abrir e outra para quando fechar.
+2. Abra e feche o jogo. **Esperado:** cada regra roda uma vez e aparece no "Registro de ações".
+
 ## Resultados
 
 | Data | Roteiro | Versões | Computadores | Resultado |

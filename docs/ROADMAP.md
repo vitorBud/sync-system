@@ -7,6 +7,7 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 ## Situação atual
 
 - **Versão preparada para publicação:** 0.2.3, em 21/12/2026, com a central de comandos e parte do checkpoint 2. A 0.2.0 não foi distribuída.
+- **Em desenvolvimento, sem publicação:** a fundação comum das próximas versões está implementada: negociação de funções, cópias de segurança, registro de ações, eventos internos e notificações. O andamento fica em [PROGRESSO.md](PROGRESSO.md).
 - **Ainda pendente:** o restante dos checkpoints 2 a 5 e a validação física de Anywhere e Bridge, que seguem em correções após a 0.2.0.
 - **Base automatizada:** 54 testes no frontend e 83 no Rust, todos aprovados no Windows em 21/12/2026. A partir da 0.2.3 eles rodam a cada alteração também num Mac Apple Silicon do GitHub.
 - **Validado em equipamento real, 20/12/2026:** busca compartilhada e envio de arquivo pedido pelo Memory, do Windows para o macOS, na LAN.

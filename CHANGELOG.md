@@ -2,6 +2,12 @@
 
 ## Não publicado
 
+- Cada computador informa ao outro quais funções suporta. Um computador com a 0.2.3 continua pareado, com as mesmas permissões e cópias, e as funções que faltam mostram "Atualize o SYNC neste computador".
+- Antes de mudar o formato de um banco local, o SYNC guarda uma cópia dele. Se um banco não abrir, a tela oferece a restauração. A Memória volta pausada, e o Connect volta com os compartilhamentos e o Bridge desligados. São mantidas até três cópias por banco, por até 30 dias, e revogar uma pasta ou apagar o histórico apaga também as cópias.
+- Automações escritas por outra versão ficam guardadas e desativadas, em vez de sumirem ao salvar. A tela mostra quais são e permite excluí-las.
+- Interface e automações usam um registro único de ações, com a mesma confirmação. Configurações ganha o "Registro de ações", que mostra o que foi feito e quem pediu, sem guardar destinos, nomes ou conteúdo.
+- Notificações do sistema para pedidos, transferências, automações e, se você ligar, computadores. Aparecem só com o SYNC em segundo plano e não mostram nomes de arquivos ou computadores.
+- As automações não consultam mais o sistema em intervalo fixo quando não há nada para acompanhar. Uma falha ao ler os programas abertos deixou de ser entendida como "jogo fechado".
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

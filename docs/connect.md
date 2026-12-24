@@ -27,6 +27,12 @@ Os arquivos passam por um temporário, verificação SHA-256 e gravação com pr
 - `connect/transfer.rs` transmite blocos de até 64 KiB pelo canal autenticado, limita filas e confirma arquivos com gravação sem sobrescrita. O backend valida caminho local, reparse points no Windows, links simbólicos, espaço em disco e nomes inválidos. `src/features/connect` integra controles aos painéis existentes. [Referência do código](../src-tauri/src/connect/transfer.rs)
 - Dependências diretas novas no Rust: `rustls`, `ring`, `zeroize` e `libc` no macOS. A interface reaproveita os seletores nativos do Tauri.
 
+## Negociação de funções
+
+O TLS oferece `sync-connect/2` e, em seguida, `sync-connect/1`. Um computador com a 0.2.3 escolhe a segunda e continua com as funções que já tinha. Entre versões novas, cada lado informa os nomes das funções que suporta (`connect/features.rs`). Uma função ausente devolve `connectUpdateRequired`, e a tela pede a atualização daquele computador. Ela nunca altera pareamento, permissões ou cópias.
+
+O serviço fica dividido em `connect/service/`: pareamento, sincronização, transferências, Bridge (`relay`), rotas, sessão e funções.
+
 ## Validação
 
 Os checkpoints A, B e C estão implementados no código. Os testes locais cobrem pareamento e chave persistida, recusa de código e identidade, isolamento do Memory, paginação, duplicação, remoção e fluxo de transferência com duas instâncias Windows em loopback. Loopback usa bancos, identidades e arquivos temporários independentes. A validação física de A a D continua pendente.

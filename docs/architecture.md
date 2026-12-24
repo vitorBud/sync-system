@@ -17,7 +17,44 @@
 
 O React projeta a lista por UUID e só combina um cadastro com presença quando há vínculo explícito à identidade criptográfica. O nome anunciado pertence à origem e fica protegido. Uma solicitação de acesso usa somente o ID RustDesk validado do cadastro. O cliente externo determina a rota, disponibilidade e autenticação da sessão. O SYNC serializa as solicitações e distingue encaminhamento de confirmação.
 
-`automations.json` guarda as rotinas. A leitura carrega rotinas cujos gatilhos e ações ainda são suportados. Uma rotina com uma ação descontinuada fica indisponível por inteiro para evitar a execução de uma sequência parcial.
+`automations.json` guarda as rotinas. Uma rotina que esta versão não entende por inteiro fica no arquivo como estava, desativada, e aparece em "Regras de outra versão". Ela nunca é executada em parte nem apagada ao salvar. Um arquivo ilegível ou de versão mais nova não é substituído.
+
+## Registro de ações
+
+`src-tauri/src/core/actions` reúne o que o SYNC consulta e faz. A lista é fechada e tipada, sem ação genérica de shell, SQL ou caminho. Cada ação declara os campos, o risco e a permissão conferida pelo serviço que a executa.
+
+| Risco | Tela | Automação | Assistente |
+| --- | --- | --- | --- |
+| Consulta | livre | livre | livre |
+| Reversível | um gesto | regra ativa | aprovação de uso único |
+| Sensível | confirmação própria | autorização na regra | aprovação de uso único |
+
+A aprovação vale para uma ação exata, por 120 segundos, e é consumida mesmo quando não serve. O resultado distingue `completed` de `requested`: um pedido entregue ao sistema, ao Bridge ou ao RustDesk nunca vira "concluído". `activity.sqlite3` registra ação, origem e resultado por até 90 dias ou 2.000 linhas, sem alvo nem conteúdo. Sem esse registro, uma ação sensível só roda por confirmação na tela.
+
+Para criar uma ação: acrescente a variante em `Action`, a entrada em `CATALOG` e o efeito em `effects.rs`. A autorização do domínio continua no serviço.
+
+## Eventos internos
+
+`core/events.rs` leva eventos tipados entre módulos, dentro do processo. Cada assinante tem uma fila limitada: quem fica para trás recebe `Missed` e relê o estado. Quem publica nunca espera.
+
+| Evento | Origem | Condição |
+| --- | --- | --- |
+| Presença | Connect | Duas tentativas sem resposta antes de avisar que o par parou de responder |
+| Rede | Connect | Enquanto o Connect está ativo |
+| Transferência e pedido | Connect | Sempre |
+| Arquivo indexado | Índice pessoal | Nome novo numa pasta autorizada. A primeira varredura não gera eventos |
+| Aplicativo | Memory | Coletor de aplicativos autorizado |
+| Jogo | `core/processes.rs` | Só os programas citados em regras ativas |
+
+`core/processes.rs` é a única leitura de processos do SYNC e dorme quando nenhuma regra precisa dela.
+
+## Notificações
+
+`core/notifications.rs` assina o barramento e usa as notificações do sistema. O texto é fixo por tipo de evento e não leva nome, arquivo ou endereço, porque pode aparecer na tela bloqueada. As preferências ficam em `notifications.json`.
+
+## Cópias de segurança dos bancos
+
+`core/backup.rs` guarda uma cópia verificada em `backups/` antes de cada migração, pela API de backup do SQLite. Se a cópia falhar, a migração não acontece. A restauração valida integridade e versão, guarda o banco substituído e reduz permissões: a Memória volta pausada, e o Connect volta sem compartilhamentos e com a época das permissões avançada, para que um computador pareado descarte cópias antigas. Bancos novos usam `core/database.rs`, que aplica as mesmas proteções.
 
 ## Memory
 
