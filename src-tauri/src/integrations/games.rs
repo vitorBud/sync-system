@@ -794,34 +794,6 @@ pub fn launch_game_by_id(
     Ok(format!("Iniciando {}…", game.name))
 }
 
-#[cfg(target_os = "windows")]
-pub fn running_process_names() -> HashSet<String> {
-    use std::os::windows::process::CommandExt;
-    let Ok(output) = std::process::Command::new("tasklist")
-        .args(["/FO", "CSV", "/NH"])
-        .creation_flags(0x08000000)
-        .output()
-    else {
-        return HashSet::new();
-    };
-    let text = String::from_utf8_lossy(&output.stdout);
-    let mut set = HashSet::new();
-    for line in text.lines() {
-        let trimmed = line.trim();
-        if let Some(rest) = trimmed.strip_prefix('"') {
-            if let Some(end) = rest.find('"') {
-                set.insert(rest[..end].to_ascii_lowercase());
-            }
-        }
-    }
-    set
-}
-
-#[cfg(not(target_os = "windows"))]
-pub fn running_process_names() -> HashSet<String> {
-    HashSet::new()
-}
-
 #[tauri::command]
 pub async fn games_catalog(store: State<'_, GamesStore>) -> Result<GamesCatalog, String> {
     let config = store.load()?;

@@ -120,6 +120,7 @@ impl Connect {
         state.receive_errors.remove(fingerprint);
         state.export_errors.remove(fingerprint);
         state.features.remove(fingerprint);
+        state.announced.remove(fingerprint);
         state
             .file_requests
             .retain(|_, request| request.fingerprint != fingerprint);
@@ -207,6 +208,9 @@ impl Connect {
             );
         }
         self.changed();
+        if incoming {
+            self.0.events.publish(Event::Request(RequestKind::Pairing));
+        }
         let result = (|| {
             if incoming {
                 channel.send(&Frame::new(

@@ -13,6 +13,7 @@ use std::{
 };
 
 use crate::{
+    core::events::{Event, Events, RequestKind},
     integrations::{network, power},
     memory::service::MemoryService,
 };
@@ -210,11 +211,14 @@ struct State {
     shared_revision: u32,
     file_requests: HashMap<String, FileRequest>,
     features: HashMap<String, Known>,
+    /// Última presença avisada aos outros módulos.
+    announced: HashMap<String, bool>,
 }
 struct Inner {
     directory: PathBuf,
     state: Mutex<State>,
     changed: Signal,
+    events: Events,
     memory: Option<MemoryService>,
     transfers: Book,
 }
@@ -289,6 +293,7 @@ impl Connect {
         directory: PathBuf,
         changed: Signal,
         memory: Option<MemoryService>,
+        events: Events,
     ) -> io::Result<Self> {
         let db = store::open(&directory)?;
         let private_listener = store::private_listener(&db)
@@ -297,6 +302,7 @@ impl Connect {
         Ok(Self(Arc::new(Inner {
             directory,
             changed,
+            events,
             state: Mutex::new(State {
                 db,
                 private_listener,
@@ -317,6 +323,7 @@ impl Connect {
                 shared_revision: 0,
                 file_requests: HashMap::new(),
                 features: HashMap::new(),
+                announced: HashMap::new(),
             }),
             memory,
             transfers: Book::default(),
@@ -451,6 +458,8 @@ impl Connect {
         state.outgoing_pair = None;
         state.file_requests.clear();
         state.features.clear();
+        // Desligar o Connect não diz nada sobre os outros computadores.
+        state.announced.clear();
         state.reach.clear();
         state.inflight.clear();
         state.attempts.clear();

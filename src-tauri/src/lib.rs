@@ -8,6 +8,8 @@ mod window_geometry;
 #[cfg(windows)]
 mod windows_session;
 
+use tauri::Manager;
+
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
@@ -24,6 +26,7 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            app.manage(core::events::Events::default());
             core::setup_store(app)?;
             remote_computers::setup(app)?;
             integrations::games::setup_games_store(app)?;

@@ -243,6 +243,9 @@ impl Connect {
         );
         drop(state);
         self.changed();
+        self.0
+            .events
+            .publish(Event::Request(RequestKind::SharedFile));
         Ok(true)
     }
 
@@ -287,10 +290,17 @@ impl Connect {
     }
 
     pub(super) fn finish_transfer(&self, id: &str, result: io::Result<Option<PathBuf>>) {
-        if let Ok(state) = self.state() {
-            let _ = self.0.transfers.finish(&state.db, id, result, now_ms());
-        }
+        let finished = self.state().ok().and_then(|state| {
+            self.0
+                .transfers
+                .finish(&state.db, id, result, now_ms())
+                .ok()
+                .flatten()
+        });
         self.changed();
+        if let Some((incoming, result)) = finished {
+            self.0.events.publish(Event::Transfer { incoming, result });
+        }
     }
 
     pub(in crate::connect) fn transfer_decide(
@@ -349,6 +359,9 @@ impl Connect {
             channel.cancel_with(cancelled.clone());
             let answer = self.0.transfers.receiver(&task)?;
             self.changed();
+            self.0
+                .events
+                .publish(Event::Request(RequestKind::IncomingFile));
             let deadline = Instant::now() + transfer::WAIT;
             let directory = loop {
                 match answer.try_recv() {

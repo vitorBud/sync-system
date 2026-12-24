@@ -1,5 +1,6 @@
 use crate::core::actions::{self, Action, Authority, Cancel};
-use crate::integrations::games;
+use crate::core::events::{Event, Events, Received, Subscription, Topic};
+use crate::core::processes::ProcessWatch;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -415,6 +416,8 @@ pub fn run_rule_blocking(
     };
     app.state::<AutomationStore>().push_log(entry.clone());
     let _ = app.emit("automation:log", &entry);
+    app.state::<Events>()
+        .publish(Event::AutomationFinished { success: ok });
     entry
 }
 
@@ -552,122 +555,136 @@ fn spawn_rule(
     }
 }
 
+/// Nomes de programas que alguma regra ativa acompanha.
+fn watched_processes(config: &AutomationConfig) -> HashSet<String> {
+    config
+        .rules
+        .iter()
+        .filter(|rule| config.enabled && rule.enabled)
+        .filter_map(|rule| match &rule.trigger {
+            Trigger::GameStarted { process_name } | Trigger::GameStopped { process_name } => {
+                Some(process_name.trim().to_lowercase())
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// Regras disparadas quando um programa acompanhado abre ou fecha.
+fn rules_for_process<'a>(
+    config: &'a AutomationConfig,
+    process: &'a str,
+    running: bool,
+) -> impl Iterator<Item = &'a AutomationRule> {
+    config
+        .rules
+        .iter()
+        .filter(|rule| config.enabled && rule.enabled)
+        .filter(move |rule| match &rule.trigger {
+            Trigger::GameStarted { process_name } if running => {
+                process_name.trim().to_lowercase() == process
+            }
+            Trigger::GameStopped { process_name } if !running => {
+                process_name.trim().to_lowercase() == process
+            }
+            _ => false,
+        })
+}
+
+/// Horários: o relógio da espera para durante a suspensão, então ela é curta mesmo longe do
+/// próximo minuto. Isso só acontece enquanto existe uma regra com horário.
+const SCHEDULE_CHECK: Duration = Duration::from_secs(20);
+const RETRY: Duration = Duration::from_secs(15);
+
 pub fn start_automation_loop(app: AppHandle) {
-    std::thread::spawn(move || {
-        let running: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
-        // Run startup rules shortly after window setup.
-        std::thread::sleep(Duration::from_secs(2));
-        if let Ok(cfg) = app.state::<AutomationStore>().load() {
-            if cfg.enabled {
-                let allow = !cfg.confirm_destructive;
-                for rule in cfg
+    let events = app.state::<Events>().inner().clone();
+    let subscription = events.subscribe(&[Topic::Games, Topic::Automations]);
+    let processes = ProcessWatch::default();
+    processes.start(events);
+    let _ = std::thread::Builder::new()
+        .name("sync-automations".into())
+        .spawn(move || run_automations(&app, &subscription, &processes));
+}
+
+fn run_automations(app: &AppHandle, subscription: &Subscription, processes: &ProcessWatch) {
+    let running: Arc<Mutex<HashSet<String>>> = Arc::default();
+    let store = app.state::<AutomationStore>();
+    // As regras de início rodam pouco depois de a janela abrir.
+    std::thread::sleep(Duration::from_secs(2));
+    let mut config = store.load().ok();
+    if let Some(config) = config.as_ref().filter(|config| config.enabled) {
+        for rule in config
+            .rules
+            .iter()
+            .filter(|rule| rule.enabled && rule.trigger == Trigger::AppStartup)
+        {
+            let allow = !config.confirm_destructive;
+            spawn_rule(app, &running, rule.clone(), "Ao iniciar", allow);
+        }
+    }
+
+    let mut last_fired: HashMap<String, i64> = HashMap::new();
+    let mut previous_minute: Option<i64> = None;
+    loop {
+        let mut wait = None;
+        match &config {
+            Some(config) => {
+                processes.watch(
+                    watched_processes(config),
+                    Duration::from_secs(config.poll_interval_secs.clamp(5, 300)),
+                );
+                let scheduled: Vec<_> = config
                     .rules
                     .iter()
-                    .filter(|r| r.enabled && r.trigger == Trigger::AppStartup)
-                {
-                    spawn_rule(&app, &running, rule.clone(), "Ao iniciar", allow);
-                }
-            }
-        }
-
-        let mut prev_processes: Option<HashSet<String>> = None;
-        let mut last_fired: HashMap<String, i64> = HashMap::new();
-        let mut previous_minute: Option<i64> = None;
-
-        loop {
-            let cfg = match app.state::<AutomationStore>().load() {
-                Ok(c) => c,
-                Err(_) => {
-                    std::thread::sleep(Duration::from_secs(15));
-                    continue;
-                }
-            };
-            let sleep_secs = cfg.poll_interval_secs.clamp(5, 300);
-
-            let has_auto = cfg.enabled
-                && cfg.rules.iter().any(|r| {
-                    r.enabled && !matches!(r.trigger, Trigger::Manual | Trigger::AppStartup)
-                });
-            if !has_auto {
-                previous_minute = None;
-                std::thread::sleep(Duration::from_secs(sleep_secs));
-                continue;
-            }
-
-            let needs_proc = cfg.rules.iter().any(|r| {
-                r.enabled
-                    && matches!(
-                        r.trigger,
-                        Trigger::GameStarted { .. } | Trigger::GameStopped { .. }
-                    )
-            });
-            let needs_schedule = cfg
-                .rules
-                .iter()
-                .any(|r| r.enabled && matches!(r.trigger, Trigger::Schedule { .. }));
-
-            let mut to_run: Vec<(AutomationRule, &'static str)> = Vec::new();
-
-            if needs_proc {
-                let current = games::running_process_names();
-                if let Some(prev) = &prev_processes {
-                    for rule in cfg.rules.iter().filter(|r| r.enabled) {
-                        match &rule.trigger {
-                            Trigger::GameStarted { process_name } => {
-                                let needle = process_name.trim().to_ascii_lowercase();
-                                if !prev.contains(&needle) && current.contains(&needle) {
-                                    to_run.push((rule.clone(), "Jogo iniciado"));
-                                }
-                            }
-                            Trigger::GameStopped { process_name } => {
-                                let needle = process_name.trim().to_ascii_lowercase();
-                                if prev.contains(&needle) && !current.contains(&needle) {
-                                    to_run.push((rule.clone(), "Jogo encerrado"));
-                                }
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-                prev_processes = Some(current);
-            } else {
-                prev_processes = None;
-            }
-
-            if needs_schedule {
-                if let Some(now) = local_minute_stamp() {
-                    for rule in cfg.rules.iter().filter(|r| r.enabled) {
-                        if let Trigger::Schedule { hour, minute } = rule.trigger {
+                    .filter(|rule| config.enabled && rule.enabled)
+                    .filter_map(|rule| match rule.trigger {
+                        Trigger::Schedule { hour, minute } => Some((rule, hour, minute)),
+                        _ => None,
+                    })
+                    .collect();
+                if scheduled.is_empty() {
+                    previous_minute = None;
+                } else {
+                    wait = Some(SCHEDULE_CHECK);
+                    if let Some(now) = local_minute_stamp() {
+                        for (rule, hour, minute) in scheduled {
                             let last = last_fired.get(&rule.id).copied();
                             if let Some(fired) =
                                 due_schedule_minute(previous_minute, now, hour, minute, last)
                             {
                                 last_fired.insert(rule.id.clone(), fired);
-                                to_run.push((rule.clone(), "Horário agendado"));
+                                let allow = !config.confirm_destructive;
+                                spawn_rule(app, &running, rule.clone(), "Horário agendado", allow);
                             }
                         }
+                        previous_minute = Some(now);
                     }
-                    previous_minute = Some(now);
                 }
-            } else {
-                previous_minute = None;
             }
-
-            let allow_destructive = !cfg.confirm_destructive;
-            for (rule, label) in to_run {
-                spawn_rule(&app, &running, rule, label, allow_destructive);
-            }
-
-            // Com horários agendados, a verificação fica abaixo de meio minuto,
-            // para que o atraso seja pequeno mesmo com um intervalo longo.
-            let pause = if needs_schedule {
-                sleep_secs.min(20)
-            } else {
-                sleep_secs
-            };
-            std::thread::sleep(Duration::from_secs(pause));
+            None => wait = Some(RETRY),
         }
-    });
+
+        match subscription.next(wait) {
+            Received::Event(Event::Game {
+                process,
+                running: opened,
+            }) => {
+                if let Some(config) = &config {
+                    let label = if opened { "Jogo iniciado" } else { "Jogo encerrado" };
+                    for rule in rules_for_process(config, &process, opened) {
+                        let allow = !config.confirm_destructive;
+                        spawn_rule(app, &running, rule.clone(), label, allow);
+                    }
+                }
+            }
+            Received::Event(Event::AutomationsChanged) | Received::Missed => {
+                config = store.load().ok();
+            }
+            Received::TimedOut if config.is_none() => config = store.load().ok(),
+            Received::Event(_) | Received::TimedOut => {}
+            Received::Closed => return,
+        }
+    }
 }
 
 #[tauri::command]
@@ -698,12 +715,15 @@ pub fn discard_preserved_rule(
 #[tauri::command]
 pub fn save_automation_config(
     store: State<'_, AutomationStore>,
+    events: State<'_, Events>,
     config: AutomationConfig,
 ) -> Result<(), String> {
     config.validate()?;
     // O início com o sistema saiu daqui: fica em Configurações e lê o estado do próprio
     // sistema (core::login_item). Salvar uma automação não regrava mais o registro.
-    store.save(&config)
+    store.save(&config)?;
+    events.publish(Event::AutomationsChanged);
+    Ok(())
 }
 
 #[tauri::command]
@@ -742,6 +762,46 @@ pub async fn run_automation_rule(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_program_event_runs_only_the_active_rules_that_name_it() {
+        let rule = |id: &str, enabled, trigger| AutomationRule {
+            id: id.into(),
+            name: id.into(),
+            enabled,
+            trigger,
+            steps: vec![AutomationStep::WakeGamerPc],
+        };
+        let started = |name: &str| Trigger::GameStarted {
+            process_name: name.into(),
+        };
+        let mut config = AutomationConfig {
+            rules: vec![
+                rule("abre", true, started(" EldenRing.exe ")),
+                rule("desativada", false, started("eldenring.exe")),
+                rule("outro", true, started("outro.exe")),
+                rule(
+                    "fecha",
+                    true,
+                    Trigger::GameStopped {
+                        process_name: "eldenring.exe".into(),
+                    },
+                ),
+            ],
+            ..AutomationConfig::default()
+        };
+        let ids = |config: &AutomationConfig, running| -> Vec<String> {
+            rules_for_process(config, "eldenring.exe", running)
+                .map(|rule| rule.id.clone())
+                .collect()
+        };
+        assert_eq!(watched_processes(&config).len(), 2);
+        assert_eq!(ids(&config, true), ["abre"]);
+        assert_eq!(ids(&config, false), ["fecha"]);
+        config.enabled = false;
+        assert!(watched_processes(&config).is_empty());
+        assert!(ids(&config, true).is_empty());
+    }
 
     fn at(day: i64, hour: i64, minute: i64) -> i64 {
         day * 1440 + hour * 60 + minute

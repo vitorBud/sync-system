@@ -279,6 +279,7 @@ impl Connect {
                 }
                 if resumed || current != interfaces {
                     self.network_changed(&live);
+                    self.0.events.publish(Event::Network);
                     announce_due = Instant::now();
                     probe_due = Instant::now();
                     udp = None;
@@ -345,6 +346,35 @@ impl Connect {
         }
     }
 
+    /// Mudanças de presença desde o último aviso. Uma rede que acabou de mudar ou uma única
+    /// tentativa sem resposta não bastam para dizer que o par parou de responder.
+    pub(super) fn presence_changes(state: &mut State, peers: &[Peer]) -> Vec<Event> {
+        peers
+            .iter()
+            .filter_map(|peer| {
+                let reach = state.reach.get(&peer.fingerprint)?;
+                let reachable = if reach.identity_changed || reach.trust_revoked {
+                    false
+                } else if reach.failures == 0 {
+                    reach
+                        .seen
+                        .is_some_and(|seen| seen.elapsed() < ONLINE_AGE)
+                        .then_some(true)?
+                } else {
+                    (reach.failures >= 2).then_some(false)?
+                };
+                let before = state
+                    .announced
+                    .insert(peer.fingerprint.clone(), reachable)
+                    .unwrap_or(false);
+                (before != reachable).then(|| Event::Presence {
+                    fingerprint: peer.fingerprint.clone(),
+                    reachable,
+                })
+            })
+            .collect()
+    }
+
     pub(super) fn schedule(&self, live: &Arc<Live>) {
         let Ok(mut state) = self.state() else {
             return;
@@ -372,6 +402,9 @@ impl Connect {
             }
         }
         let peers = store::peers(&state.db).unwrap_or_default();
+        for event in Self::presence_changes(&mut state, &peers) {
+            self.0.events.publish(event);
+        }
         for peer in peers
             .into_iter()
             .filter(|_| live.workers.load(Ordering::Acquire) < 4)

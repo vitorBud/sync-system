@@ -17,6 +17,7 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use super::{protocol, transport::Channel};
+use crate::core::events::TransferResult;
 
 mod destination;
 pub(super) use destination::Incoming;
@@ -199,12 +200,12 @@ impl Book {
         id: &str,
         result: io::Result<Option<PathBuf>>,
         now: i64,
-    ) -> rusqlite::Result<()> {
+    ) -> rusqlite::Result<Option<(bool, TransferResult)>> {
         let Ok(mut jobs) = self.0.lock() else {
             return Err(rusqlite::Error::InvalidQuery);
         };
         let Some(job) = jobs.remove(id) else {
-            return Ok(());
+            return Ok(None);
         };
         let status = match &result {
             Ok(_) => "complete",
@@ -229,7 +230,13 @@ impl Book {
             (SELECT id FROM connect_transfers ORDER BY at_utc_ms DESC,id LIMIT -1 OFFSET 60)",
             [],
         )?;
-        Ok(())
+        let outcome = match status {
+            "complete" => TransferResult::Completed,
+            "cancelled" => TransferResult::Cancelled,
+            "declined" => TransferResult::Declined,
+            _ => TransferResult::Failed,
+        };
+        Ok(Some((job.view.incoming, outcome)))
     }
 }
 

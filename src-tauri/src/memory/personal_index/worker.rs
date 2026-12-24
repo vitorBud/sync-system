@@ -5,7 +5,7 @@ use std::{
 };
 
 use rusqlite::{params, Connection, OptionalExtension};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 use super::{
@@ -411,15 +411,23 @@ fn scan(app: &AppHandle, service: &MemoryService, job: &IndexSource) -> MemoryRe
     commit_scan(service, job, false)
 }
 
+/// Resultado de uma atualização: se algo mudou e quais arquivos entraram agora no índice.
+#[derive(Default)]
+struct Changes {
+    changed: bool,
+    added: Vec<PathBuf>,
+}
+
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 fn incremental(
     service: &MemoryService,
     job: &IndexSource,
     paths: &[PathBuf],
     reconcile: bool,
-) -> MemoryResult<bool> {
+) -> MemoryResult<Changes> {
+    let nothing = Changes::default;
     let Some(root) = job.root.as_deref().map(Path::new) else {
-        return Ok(false);
+        return Ok(nothing());
     };
     let policy = service.with_connection(|connection| {
         if !permit(connection, job, &["ready", "partial"])? {
@@ -430,7 +438,7 @@ fn incremental(
         ))
     })?;
     let Some(policy) = policy else {
-        return Ok(false);
+        return Ok(nothing());
     };
     let mut full = reconcile;
     let mut entries = Vec::new();
@@ -447,7 +455,7 @@ fn incremental(
         match filesystem::index_metadata(root, &relative) {
             Ok(Some(meta)) if meta.is_file() => {
                 if let Some(entry) = indexed_file(root, &relative, &meta) {
-                    entries.push(entry)
+                    entries.push((entry, path.clone()))
                 }
             }
             Ok(Some(meta)) if meta.is_dir() => full = true,
@@ -457,7 +465,8 @@ fn incremental(
     }
     service.with_connection(|connection| {
         let tx=connection.transaction()?;
-        if !permit(&tx,job,&["ready","partial"])? {return Ok(false)}
+        if !permit(&tx,job,&["ready","partial"])? {return Ok(nothing())}
+        let mut added=Vec::new();
         let now=db::utc_now_ms()?;
         let changed=full || !entries.is_empty() || !missing.is_empty();
         for path in missing {
@@ -466,14 +475,20 @@ fn incremental(
         }
         let mut count: i64 = tx.query_row("SELECT count(*) FROM memory_index_entities WHERE source_id=?1 AND available=1",
             [&job.id], |row| row.get(0))?;
-        for entry in entries {
+        for (entry, path) in entries {
             let exists: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM memory_index_entities WHERE source_id=?1 AND available=1 AND (entry_key=?2 OR native_key=?3))",
                 params![job.id,entry.key,entry.native_key], |row| row.get(0),
             )?;
             if !exists && count >= MAX_ENTRIES as i64 { continue; }
+            // Um download concluído costuma ser um arquivo renomeado: vale o nome ser novo.
+            let named: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM memory_index_entities WHERE source_id=?1 AND available=1 AND entry_key=?2)",
+                params![job.id,entry.key], |row| row.get(0),
+            )?;
             store(&tx,job,entry,now)?;
             count += i64::from(!exists);
+            if !named { added.push(path); }
         }
         if changed { prune_missing(&tx, &job.id, now)?; }
         if full {
@@ -484,7 +499,7 @@ fn incremental(
                 WHERE id=?1",params![job.id,now])?;
         }
         tx.commit()?;
-        Ok(changed)
+        Ok(Changes { changed, added })
     })
 }
 
@@ -527,6 +542,8 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
             mpsc, Arc,
         },
     };
+    use crate::core::events::{Event as AppEvent, Events};
+    let events = app.state::<Events>().inner().clone();
     let (tx, rx) = mpsc::sync_channel::<notify::Result<Event>>(256);
     let overflow = Arc::new(AtomicBool::new(false));
     let notify_overflow = overflow.clone();
@@ -640,7 +657,15 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
                 for job in sources.iter().filter(|job| job.kind == IndexKind::Files) {
                     if !changes.is_empty() || reconcile {
                         match incremental(&service, job, &changes, reconcile) {
-                            Ok(changed) => updated |= changed,
+                            Ok(changes) => {
+                                updated |= changes.changed;
+                                for path in changes.added {
+                                    events.publish(AppEvent::FileIndexed {
+                                        source: job.id.clone(),
+                                        path,
+                                    });
+                                }
+                            }
                             Err(
                                 MemoryError::FolderUnavailable
                                 | MemoryError::FolderPermissionRequired
@@ -690,7 +715,7 @@ pub(crate) fn connect_test_index(
 pub(crate) fn connect_test_file_change(service: &MemoryService, path: &Path) -> MemoryResult<bool> {
     let job = service.index_sources()?.into_iter().find(|source| source.kind == IndexKind::Files)
         .ok_or(MemoryError::IndexSourceUnavailable)?;
-    incremental(service, &job, &[path.to_owned()], false)
+    Ok(incremental(service, &job, &[path.to_owned()], false)?.changed)
 }
 
 #[cfg(all(test, any(target_os = "windows", target_os = "macos")))]
@@ -771,7 +796,14 @@ mod tests {
         let renamed = docs.join("Favorecidos.pdf");
         fs::rename(&path, &renamed).unwrap();
         let ready = service.index_sources().unwrap().remove(0);
-        assert!(incremental(&service, &ready, &[path, renamed.clone()], false).unwrap());
+        let changes = incremental(&service, &ready, &[path, renamed.clone()], false).unwrap();
+        assert!(changes.changed);
+        assert_eq!(changes.added, [renamed.clone()]);
+        let fresh = docs.join("Novo.pdf");
+        fs::write(&fresh, b"novo").unwrap();
+        let add = || incremental(&service, &ready, std::slice::from_ref(&fresh), false).unwrap();
+        assert_eq!(add().added, [fresh.clone()]);
+        assert!(add().added.is_empty());
         assert_eq!(
             service.index_detail(id).unwrap().entity.name,
             "Favorecidos.pdf"

@@ -5,9 +5,10 @@ use std::{
     time::{Duration, Instant},
 };
 
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
 use super::{application, filesystem, platform, Control, Live, KINDS};
+use crate::core::events::{Event, Events};
 use crate::memory::{
     db,
     models::{CollectorKind, CollectorState, MemoryError},
@@ -129,8 +130,24 @@ fn storage_state(error: MemoryError) -> CollectorState {
     }
 }
 
+/// Avisa a troca de aplicativo depois que o Memory a registrou.
+fn announce(events: &Events, changes: &[application::Change]) {
+    for change in changes {
+        let (session, active) = match change {
+            application::Change::Open(session) => (session, true),
+            application::Change::Close(session) => (session, false),
+            application::Change::Checkpoint(_) => continue,
+        };
+        events.publish(Event::Application {
+            key: session.app.key.clone(),
+            active,
+        });
+    }
+}
+
 fn run(app: AppHandle, service: MemoryService) {
     let control = &service.control;
+    let events = app.state::<Events>().inner().clone();
     let mut retention_due = Instant::now() + Duration::from_secs(3600);
     'configuration: while !control.stopped() {
         let epoch = control.epoch();
@@ -220,6 +237,9 @@ fn run(app: AppHandle, service: MemoryService) {
             if !changes.is_empty() || !entries.is_empty() {
                 match service.write_samples(epoch, &policy, &changes, &entries, now) {
                     Ok(Some((apps, files))) => {
+                        if apps.is_ok() {
+                            announce(&events, &changes);
+                        }
                         if apps.is_err() {
                             tracker = application::Tracker::default();
                             recover_apps = true;

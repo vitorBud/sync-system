@@ -12,7 +12,7 @@ fn fixture_peer(
     name: &str,
     memory: Option<MemoryService>,
 ) -> Connect {
-    let connect = Connect::open(directory.clone(), Arc::new(|| {}), memory).unwrap();
+    let connect = Connect::open(directory.clone(), Arc::new(|| {}), memory, Events::default()).unwrap();
     connect.enable_on(id, name, true, false).unwrap();
     connect
 }
@@ -40,7 +40,7 @@ fn peer_with_identity(
     installation: &str,
     identity: impl FnOnce() -> io::Result<Tls>,
 ) -> Connect {
-    let connect = Connect::open(directory.to_owned(), Arc::new(|| {}), memory).unwrap();
+    let connect = Connect::open(directory.to_owned(), Arc::new(|| {}), memory, Events::default()).unwrap();
     connect
         .enable_with(installation, name, true, false, identity)
         .unwrap();
@@ -987,4 +987,69 @@ fn an_unpaired_computer_cannot_exchange_features() {
         .unwrap();
     assert!(connection.receive::<Frame<Reply>>(None).is_err());
     assert!(a.state().unwrap().features.is_empty());
+}
+
+#[test]
+fn other_modules_learn_about_presence_requests_and_transfers() {
+    use crate::core::events::{Received, Topic, TransferResult};
+    let directory = tempfile::tempdir().unwrap();
+    let (first, second) = (directory.path().join("a"), directory.path().join("b"));
+    let a = isolated_peer(&first, "PC Gamer");
+    let b = isolated_peer(&second, "Avell");
+    let inbox = b
+        .0
+        .events
+        .subscribe(&[Topic::Presence, Topic::Requests, Topic::Transfers]);
+    let next = || match inbox.next(Some(Duration::from_secs(12))) {
+        Received::Event(event) => event,
+        _ => panic!("nenhum evento"),
+    };
+    pair(&a, &b);
+    let key = key_of(&a);
+    assert!(next() == Event::Request(RequestKind::Pairing));
+    probe_soon(&b, &key);
+    let presence = |reachable| Event::Presence {
+        fingerprint: key.clone(),
+        reachable,
+    };
+    assert!(next() == presence(true));
+
+    // Uma mudança de rede ou uma tentativa sem resposta ainda não dizem nada.
+    let peers = store::peers(&b.state().unwrap().db).unwrap();
+    {
+        let mut state = b.state().unwrap();
+        let mut check = |change: &dyn Fn(&mut Reachability)| {
+            change(state.reach.get_mut(&key).unwrap());
+            Connect::presence_changes(&mut state, &peers)
+        };
+        assert!(check(&|reach| reach.seen = None).is_empty());
+        assert!(check(&|reach| reach.failures = 1).is_empty());
+        assert!(check(&|reach| reach.failures = 2) == [presence(false)]);
+        assert!(check(&|reach| reach.failures = 3).is_empty());
+        let back = check(&|reach| {
+            reach.failures = 0;
+            reach.seen = Some(Instant::now());
+        });
+        assert!(back == [presence(true)]);
+    }
+
+    let file = directory.path().join("nota.txt");
+    std::fs::write(&file, b"conteudo").unwrap();
+    // A pasta temporária do macOS passa por um link, que o envio recusa de propósito.
+    let file = file.canonicalize().unwrap();
+    let other = key_of(&b);
+    probe_soon(&a, &other);
+    wait_for(|| a.send_files(&other, vec![file.clone()]).ok());
+    assert!(next() == Event::Request(RequestKind::IncomingFile));
+    let task = b.0.transfers.views().remove(0).id;
+    b.transfer_decide(&task, None).unwrap();
+    assert!(
+        next()
+            == Event::Transfer {
+                incoming: true,
+                result: TransferResult::Declined
+            }
+    );
+    a.stop(false).unwrap();
+    b.stop(false).unwrap();
 }
