@@ -9,7 +9,11 @@ use super::{
     service::{Connect, Status},
     Managed,
 };
-use crate::memory::service::MemoryService;
+use crate::{
+    core::actions::{commands::from_window, Action, Failure},
+    memory::service::MemoryService,
+};
+use serde_json::Value;
 
 type Result<T> = std::result::Result<T, ConnectError>;
 
@@ -42,7 +46,12 @@ async fn call<T: Send + 'static>(
     tauri::async_runtime::spawn_blocking(move || operation(connect))
         .await
         .map_err(|_| ConnectError::ConnectUnavailable)?
-        .map_err(|error| match error.kind() {
+        .map_err(ConnectError::from)
+}
+
+impl From<std::io::Error> for ConnectError {
+    fn from(error: std::io::Error) -> Self {
+        match error.kind() {
             std::io::ErrorKind::PermissionDenied => ConnectError::ConnectDenied,
             std::io::ErrorKind::AlreadyExists => ConnectError::ConnectPairInProgress,
             std::io::ErrorKind::TimedOut => ConnectError::ConnectPairExpired,
@@ -53,7 +62,8 @@ async fn call<T: Send + 'static>(
             std::io::ErrorKind::NotFound => ConnectError::ConnectFileMissing,
             std::io::ErrorKind::Unsupported => ConnectError::ConnectUpdateRequired,
             _ => ConnectError::ConnectUnavailable,
-        })
+        }
+    }
 }
 
 #[tauri::command]
@@ -170,18 +180,13 @@ pub(crate) async fn connect_check_bridge(
 #[tauri::command]
 pub(crate) async fn connect_request_bridge_wake(
     window: WebviewWindow,
-    state: State<'_, Managed>,
     relay: String,
     target: String,
     confirmed: bool,
-) -> Result<bridge::Receipt> {
-    if !confirmed {
-        return Err(ConnectError::ConnectDenied);
-    }
-    call(window, state, move |connect| {
-        connect.request_bridge_wake(&relay, &target)
-    })
-    .await
+) -> std::result::Result<Value, Failure> {
+    from_window(&window, Action::RequestWake { relay, target }, confirmed)
+        .await
+        .map(|outcome| outcome.data)
 }
 
 #[tauri::command]
@@ -445,15 +450,18 @@ pub(crate) async fn connect_open_received(
 #[tauri::command]
 pub(crate) async fn connect_request_file(
     window: WebviewWindow,
-    state: State<'_, Managed>,
     fingerprint: String,
     entity: String,
     revision: i64,
-) -> Result<bool> {
-    call(window, state, move |connect| {
-        connect.request_file(&fingerprint, entity, revision)
-    })
-    .await
+) -> std::result::Result<Value, Failure> {
+    let action = Action::RequestFile {
+        device: fingerprint,
+        entity,
+        revision,
+    };
+    from_window(&window, action, false)
+        .await
+        .map(|outcome| outcome.data)
 }
 
 #[tauri::command]

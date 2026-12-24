@@ -33,7 +33,7 @@ impl Connect {
         }
     }
 
-    pub(in crate::connect) fn request_bridge_wake(
+    pub(crate) fn request_bridge_wake(
         &self,
         relay: &str,
         target: &str,

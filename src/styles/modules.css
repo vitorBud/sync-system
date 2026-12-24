@@ -331,6 +331,7 @@
 .guide-tip strong { color: var(--color-lavender); }
 
 .preferences-view, .preferences-updates { width: min(100%, 1240px); margin-inline: auto; }
+.action-log-buttons { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .preferences-updates { margin-top: clamp(14px, 2.5dvh, 24px); }
 .orb-motion-select { width: auto; max-width: 100%; }
 .preferences-updates progress { display: block; max-width: 100%; margin-top: 8px; }

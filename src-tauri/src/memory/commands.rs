@@ -11,6 +11,7 @@ use super::{
     projects::{Editor, Project, ProjectGit, ProjectSettings},
     service::MemoryService,
 };
+use crate::core::actions::{commands::from_window, Action, Failure};
 
 #[tauri::command]
 pub(crate) async fn memory_index_sources(
@@ -562,26 +563,34 @@ fn vscode(app: &AppHandle, path: &std::path::Path) -> MemoryResult<()> {
 
 #[tauri::command]
 pub(crate) async fn memory_open_project(
-    app: AppHandle,
     window: WebviewWindow,
-    service: State<'_, MemoryService>,
     project_id: String,
     action: ProjectAction,
-) -> MemoryResult<()> {
+) -> Result<(), Failure> {
+    let action = Action::OpenProject {
+        project: project_id,
+        editor: matches!(action, ProjectAction::OpenEditor),
+    };
+    from_window(&window, action, false).await.map(|_| ())
+}
+
+/// Abre um projeto autorizado. O caminho é revalidado pelo serviço a cada uso.
+pub(crate) fn open_project(app: &AppHandle, id: &str, editor: bool) -> MemoryResult<()> {
+    use tauri::Manager;
     use tauri_plugin_opener::OpenerExt;
-    run(window, service, move |service| {
-        service.with_project_path(&project_id, |path, editor| match action {
-            ProjectAction::OpenFolder => app
-                .opener()
-                .open_path(super::project_git::display_path(path), None::<&str>)
-                .map_err(|_| MemoryError::ProjectActionUnavailable),
-            ProjectAction::OpenEditor => match editor {
-                Some(Editor::Vscode) => vscode(&app, path),
+    app.state::<MemoryService>()
+        .with_project_path(id, |path, configured| {
+            if !editor {
+                return app
+                    .opener()
+                    .open_path(super::project_git::display_path(path), None::<&str>)
+                    .map_err(|_| MemoryError::ProjectActionUnavailable);
+            }
+            match configured {
+                Some(Editor::Vscode) => vscode(app, path),
                 None => Err(MemoryError::ProjectActionUnavailable),
-            },
+            }
         })
-    })
-    .await
 }
 
 #[tauri::command]

@@ -19,6 +19,7 @@ use std::{
 use tauri::{App, AppHandle, Emitter, Manager};
 
 use crate::{core::backup::Copy, memory::service::MemoryService};
+use commands::ConnectError;
 use service::Connect;
 
 /// O serviço pode faltar quando o banco não abre. Nesse caso a tela oferece uma cópia de
@@ -67,6 +68,18 @@ pub(crate) fn restore_copy(app: &AppHandle, id: &str) -> bool {
     start(app);
     let _ = app.emit_to("main", "connect:changed", ());
     state.get().is_some()
+}
+
+/// Usa o Connect a partir de outro módulo do SYNC, com os mesmos erros das telas.
+pub(crate) fn with<T>(
+    app: &AppHandle,
+    operation: impl FnOnce(&Connect) -> std::io::Result<T>,
+) -> Result<T, ConnectError> {
+    let connect = app
+        .state::<Managed>()
+        .get()
+        .ok_or(ConnectError::StorageUnavailable)?;
+    operation(&connect).map_err(ConnectError::from)
 }
 
 fn open(app: &AppHandle, directory: &Path) -> Option<Connect> {

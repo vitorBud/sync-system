@@ -1,10 +1,11 @@
 use super::game_artwork::{self, GameCover};
+use crate::core::actions::{commands::from_window, Action, Failure};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_opener::OpenerExt;
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -737,6 +738,15 @@ pub fn build_catalog(config: &GamesConfig) -> GamesCatalog {
     }
 }
 
+/// Jogos cujo nome contém o termo, sem diferenciar acentos nem maiúsculas.
+pub(crate) fn search(config: &GamesConfig, term: &str) -> Vec<GameEntry> {
+    let term = crate::memory::connect_fold(term.trim());
+    let mut games = build_catalog(config).games;
+    games.retain(|game| crate::memory::connect_fold(&game.name).contains(&term));
+    games.truncate(20);
+    games
+}
+
 pub fn launch_game_by_id(
     app: &AppHandle,
     store: &GamesStore,
@@ -833,12 +843,10 @@ pub async fn games_catalog(store: State<'_, GamesStore>) -> Result<GamesCatalog,
 }
 
 #[tauri::command]
-pub async fn launch_game(
-    app: AppHandle,
-    store: State<'_, GamesStore>,
-    game_id: String,
-) -> Result<String, String> {
-    launch_game_by_id(&app, &store, &game_id)
+pub async fn launch_game(window: WebviewWindow, game_id: String) -> Result<String, Failure> {
+    from_window(&window, Action::LaunchGame { game: game_id }, false)
+        .await
+        .map(|outcome| outcome.message)
 }
 
 #[tauri::command]

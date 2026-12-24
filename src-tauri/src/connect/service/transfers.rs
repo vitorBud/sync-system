@@ -140,7 +140,7 @@ impl Connect {
         Ok(queued)
     }
 
-    pub(in crate::connect) fn request_file(
+    pub(crate) fn request_file(
         &self,
         fingerprint: &str,
         entity: String,

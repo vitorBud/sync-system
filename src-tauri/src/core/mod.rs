@@ -1,13 +1,16 @@
+pub(crate) mod actions;
 pub mod automation;
 pub(crate) mod backup;
+pub(crate) mod database;
 pub mod login_item;
 pub(crate) mod recovery;
 pub mod settings;
 
 use crate::integrations::power;
+use actions::{Action, ActionCore, Failure};
 use serde::{Deserialize, Serialize};
 use settings::{Settings, SettingsStore};
-use tauri::{Manager, State};
+use tauri::{Manager, State, WebviewWindow};
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
@@ -83,21 +86,17 @@ fn capability(
     }
 }
 
-fn validate_action(request: &ActionRequest) -> Result<(), String> {
-    let allowed = matches!(
-        (request.device_id, request.action_id),
-        (DeviceId::LocalPc, ActionId::Shutdown) | (DeviceId::GamerWake, ActionId::Wake)
-    );
-    if !allowed {
-        return Err("Esta ação não pertence ao dispositivo selecionado.".into());
+fn route_action(request: &ActionRequest) -> Result<Action, String> {
+    match (request.device_id, request.action_id) {
+        (DeviceId::LocalPc, ActionId::Shutdown) => Ok(Action::ShutdownThisComputer {}),
+        (DeviceId::GamerWake, ActionId::Wake) => Ok(Action::WakeDevice {
+            expected_target: request.wake_target_id.clone(),
+        }),
+        _ => Err("Esta ação não pertence ao dispositivo selecionado.".into()),
     }
-    if request.action_id == ActionId::Shutdown && !request.confirmed {
-        return Err("Confirme o desligamento deste computador antes de continuar.".into());
-    }
-    Ok(())
 }
 
-fn read_catalog(settings: &Settings) -> Catalog {
+pub(crate) fn read_catalog(settings: &Settings) -> Catalog {
     let machine_name = std::env::var("COMPUTERNAME")
         .or_else(|_| std::env::var("HOSTNAME"))
         .ok();
@@ -165,6 +164,9 @@ fn read_catalog(settings: &Settings) -> Catalog {
 pub fn setup_store(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let path = app.path().app_config_dir()?.join("controls.json");
     app.manage(SettingsStore::new(path));
+    app.manage(ActionCore::new(
+        app.path().app_local_data_dir().ok().as_deref(),
+    ));
     Ok(())
 }
 
@@ -191,34 +193,13 @@ pub async fn device_catalog(store: State<'_, SettingsStore>) -> Result<Catalog, 
 
 #[tauri::command]
 pub async fn execute_action(
-    store: State<'_, SettingsStore>,
+    window: WebviewWindow,
     request: ActionRequest,
-) -> Result<ActionResult, String> {
-    validate_action(&request)?;
-    let settings = store.load()?;
-    let message = match (request.device_id, request.action_id) {
-        (DeviceId::GamerWake, ActionId::Wake) => {
-            let target = settings
-                .wake_target
-                .ok_or("Configure o destino Wake-on-LAN primeiro.")?;
-            if request.wake_target_id.is_some() && request.wake_target_id != target.device_id {
-                return Err("O destino de despertar foi alterado. Confira a configuração.".into());
-            }
-            tauri::async_runtime::spawn_blocking(move || {
-                power::wake(&target.mac, &target.broadcast)
-            })
-            .await
-            .map_err(|_| "Não foi possível enviar o despertar.")??;
-            "Pacote de despertar enviado. O estado do PC ainda não foi confirmado."
-        }
-        (DeviceId::LocalPc, ActionId::Shutdown) => {
-            power::shutdown_local(true)?;
-            "Desligamento solicitado ao Windows."
-        }
-        _ => return Err("Ação não suportada.".into()),
-    };
+) -> Result<ActionResult, Failure> {
+    let action = route_action(&request)?;
+    let outcome = actions::commands::from_window(&window, action, request.confirmed).await?;
     Ok(ActionResult {
-        message: message.into(),
+        message: outcome.message,
     })
 }
 
@@ -228,31 +209,13 @@ mod tests {
 
     #[test]
     fn commands_cannot_be_routed_to_the_wrong_device() {
-        assert!(validate_action(&ActionRequest {
+        assert!(route_action(&ActionRequest {
             device_id: DeviceId::GamerWake,
             action_id: ActionId::Shutdown,
             confirmed: true,
             wake_target_id: None
         })
         .is_err());
-    }
-
-    #[test]
-    fn local_shutdown_requires_confirmation_before_dispatch() {
-        assert!(validate_action(&ActionRequest {
-            device_id: DeviceId::LocalPc,
-            action_id: ActionId::Shutdown,
-            confirmed: false,
-            wake_target_id: None
-        })
-        .is_err());
-        assert!(validate_action(&ActionRequest {
-            device_id: DeviceId::LocalPc,
-            action_id: ActionId::Shutdown,
-            confirmed: true,
-            wake_target_id: None
-        })
-        .is_ok());
     }
 
     #[test]

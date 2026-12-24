@@ -1,3 +1,4 @@
+use crate::core::actions::{commands::from_window, Action, Failure};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
@@ -478,39 +479,48 @@ fn main_window(window: &WebviewWindow) -> Result<(), String> {
 pub async fn connect_remote_computer(
     window: WebviewWindow,
     device_id: String,
-) -> Result<(), String> {
-    main_window(&window)?;
-    let app = window.app_handle().clone();
-    tauri::async_runtime::spawn_blocking(move || {
-        let store = app.state::<RemoteComputersStore>();
-        let mut launch = match store.launch.try_lock() {
-            Ok(guard) => guard,
-            Err(TryLockError::WouldBlock) => {
-                return Err("Aguarde a solicitação de acesso que está em andamento.".into())
-            }
-            Err(TryLockError::Poisoned(_)) => {
-                return Err("Não foi possível abrir o acesso remoto.".into())
-            }
-        };
-        if launch.is_some_and(|when| when.elapsed() < Duration::from_secs(2)) {
-            return Err(
-                "A solicitação acabou de ser encaminhada. Confira a janela do RustDesk.".into(),
-            );
-        }
-        let _guard = store.lock()?;
-        let settings = store.load()?;
-        let local_id = store
-            .local_id
-            .lock()
-            .map_err(|_| "Não foi possível verificar o RustDesk.")?;
-        let target = settings.destination(&device_id, local_id.as_deref())?;
-        let client = rustdesk_path().ok_or("Instale o RustDesk neste computador para conectar.")?;
-        launch_rustdesk(&client, Some(target))?;
-        *launch = Some(Instant::now());
-        Ok(())
-    })
+) -> Result<(), Failure> {
+    from_window(
+        &window,
+        Action::OpenRemoteAccess { device: device_id },
+        false,
+    )
     .await
-    .map_err(|_| "Não foi possível iniciar a conexão.")?
+    .map(|_| ())
+}
+
+pub(crate) fn registered(app: &tauri::AppHandle) -> Result<RemoteSettings, String> {
+    app.state::<RemoteComputersStore>().load()
+}
+
+/// Entrega o pedido ao RustDesk. O destino vem sempre do cadastro, nunca de quem chama.
+pub(crate) fn open_access(app: &tauri::AppHandle, device_id: &str) -> Result<(), String> {
+    let store = app.state::<RemoteComputersStore>();
+    let mut launch = match store.launch.try_lock() {
+        Ok(guard) => guard,
+        Err(TryLockError::WouldBlock) => {
+            return Err("Aguarde a solicitação de acesso que está em andamento.".into())
+        }
+        Err(TryLockError::Poisoned(_)) => {
+            return Err("Não foi possível abrir o acesso remoto.".into())
+        }
+    };
+    if launch.is_some_and(|when| when.elapsed() < Duration::from_secs(2)) {
+        return Err(
+            "A solicitação acabou de ser encaminhada. Confira a janela do RustDesk.".into(),
+        );
+    }
+    let _guard = store.lock()?;
+    let settings = store.load()?;
+    let local_id = store
+        .local_id
+        .lock()
+        .map_err(|_| "Não foi possível verificar o RustDesk.")?;
+    let target = settings.destination(device_id, local_id.as_deref())?;
+    let client = rustdesk_path().ok_or("Instale o RustDesk neste computador para conectar.")?;
+    launch_rustdesk(&client, Some(target))?;
+    *launch = Some(Instant::now());
+    Ok(())
 }
 
 #[tauri::command]

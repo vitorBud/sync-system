@@ -471,7 +471,7 @@ impl Connect {
             })
     }
 
-    pub(super) fn status(&self) -> io::Result<Status> {
+    pub(crate) fn status(&self) -> io::Result<Status> {
         let gaps = self.share_gaps()?;
         let state = self.state()?;
         let (enabled, local_name) = store::preferences(&state.db).map_err(io::Error::other)?;

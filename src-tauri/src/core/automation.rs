@@ -1,5 +1,5 @@
-use crate::core::settings::SettingsStore;
-use crate::integrations::{games, games::GamesStore, power};
+use crate::core::actions::{self, Action, Authority, Cancel};
+use crate::integrations::games;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::fs;
@@ -354,35 +354,28 @@ pub fn setup_automation_store(app: &mut tauri::App) -> Result<(), Box<dyn std::e
 fn execute_step(
     app: &AppHandle,
     step: &AutomationStep,
-    allow_destructive: bool,
+    authority: Authority<'_>,
+    cancel: &Cancel,
 ) -> Result<String, String> {
-    let settings_store = app.state::<SettingsStore>();
-    let games_store = app.state::<GamesStore>();
-
-    match step {
-        AutomationStep::WakeGamerPc => {
-            let settings = settings_store.load()?;
-            let target = settings
-                .wake_target
-                .ok_or("Destino Wake-on-LAN não configurado.")?;
-            power::wake(&target.mac, &target.broadcast)?;
-            Ok("Wake-on-LAN enviado".into())
-        }
-        AutomationStep::LaunchGame { game_id } => {
-            games::launch_game_by_id(app, &games_store, game_id)
-        }
+    let action = match step {
+        AutomationStep::WakeGamerPc => Action::WakeDevice {
+            expected_target: None,
+        },
+        AutomationStep::LaunchGame { game_id } => Action::LaunchGame {
+            game: game_id.clone(),
+        },
+        AutomationStep::ShutdownLocalPc => Action::ShutdownThisComputer {},
         AutomationStep::Delay { seconds } => {
-            std::thread::sleep(Duration::from_secs((*seconds).min(300) as u64));
-            Ok(format!("Aguardou {seconds}s"))
+            return if cancel.wait(Duration::from_secs(u64::from((*seconds).min(300)))) {
+                Ok(format!("Aguardou {seconds}s"))
+            } else {
+                Err("Cancelada.".into())
+            };
         }
-        AutomationStep::ShutdownLocalPc => {
-            if !allow_destructive {
-                return Err("Desligamento bloqueado em disparo automático sem confirmação.".into());
-            }
-            power::shutdown_local(true)?;
-            Ok("Desligamento solicitado".into())
-        }
-    }
+    };
+    actions::commands::run(app, &action, authority, cancel)
+        .map(|outcome| outcome.message)
+        .map_err(|failure| failure.message)
 }
 
 pub fn run_rule_blocking(
@@ -393,9 +386,13 @@ pub fn run_rule_blocking(
 ) -> AutomationLogEntry {
     let mut messages = Vec::new();
     let mut ok = true;
+    let cancel = Cancel::default();
+    let authority = Authority::Automation {
+        allows_sensitive: allow_destructive,
+    };
 
     for step in &rule.steps {
-        match execute_step(app, step, allow_destructive) {
+        match execute_step(app, step, authority, &cancel) {
             Ok(msg) => messages.push(msg),
             Err(err) => {
                 ok = false;

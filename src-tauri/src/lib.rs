@@ -49,6 +49,8 @@ pub fn run() {
         core::control_settings,
         core::save_control_settings,
         core::execute_action,
+        core::actions::commands::action_audit,
+        core::actions::commands::clear_action_audit,
         integrations::games::games_catalog,
         integrations::game_artwork::epic_game_cover,
         integrations::games::launch_game,

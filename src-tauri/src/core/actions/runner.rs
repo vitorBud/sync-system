@@ -1,0 +1,416 @@
+//! Checagem, execução, cancelamento e auditoria, iguais para todo mundo que pede uma ação.
+
+use std::{
+    path::Path,
+    sync::{Arc, Condvar, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+use serde::{Serialize, Serializer};
+use serde_json::Value;
+
+use super::{approvals::Approvals, audit::Audit, Action, Risk};
+
+/// Quem pede a ação e com que autorização.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Authority<'a> {
+    /// Um gesto do usuário na tela. `confirmed` vem da confirmação própria da ação sensível.
+    Interface { confirmed: bool },
+    /// Uma regra que o usuário ativou. Ação sensível exige autorização na regra.
+    Automation { allows_sensitive: bool },
+    /// O Assistente. Só consulta livremente; todo efeito exige aprovação de uso único.
+    #[cfg_attr(not(test), allow(dead_code))] // Usado pela etapa 3.
+    Assistant { approval: Option<&'a str> },
+}
+
+impl Authority<'_> {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Interface { .. } => "interface",
+            Self::Automation { .. } => "automation",
+            Self::Assistant { .. } => "assistant",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Stage {
+    /// O efeito foi observado aqui.
+    Completed,
+    /// O pedido foi entregue; o efeito ainda não foi confirmado.
+    Requested,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Outcome {
+    pub(crate) stage: Stage,
+    pub(crate) message: String,
+    pub(crate) data: Value,
+}
+
+impl Outcome {
+    pub(crate) fn completed(message: impl Into<String>, data: Value) -> Self {
+        Self {
+            stage: Stage::Completed,
+            message: message.into(),
+            data,
+        }
+    }
+
+    pub(crate) fn requested(message: impl Into<String>, data: Value) -> Self {
+        Self {
+            stage: Stage::Requested,
+            message: message.into(),
+            data,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Reason {
+    NeedsConfirmation,
+    Unauthorized,
+    Cancelled,
+    Failed,
+}
+
+/// Falha de uma ação. Serializa como o código do módulo de origem, quando houver, para que as
+/// telas mantenham as mensagens que já têm; senão, como o texto.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Failure {
+    pub(crate) reason: Reason,
+    pub(crate) message: String,
+    pub(crate) code: Option<Value>,
+}
+
+impl Failure {
+    pub(crate) fn new(reason: Reason, message: impl Into<String>) -> Self {
+        Self {
+            reason,
+            message: message.into(),
+            code: None,
+        }
+    }
+
+    pub(crate) fn coded(code: &impl Serialize) -> Self {
+        Self {
+            reason: Reason::Failed,
+            message: "O SYNC não conseguiu concluir a ação.".into(),
+            code: serde_json::to_value(code).ok(),
+        }
+    }
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self::new(Reason::Failed, message)
+    }
+}
+
+impl From<&str> for Failure {
+    fn from(message: &str) -> Self {
+        Self::new(Reason::Failed, message)
+    }
+}
+
+impl Serialize for Failure {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match &self.code {
+            Some(code) => code.serialize(serializer),
+            None => serializer.serialize_str(&self.message),
+        }
+    }
+}
+
+/// Pedido de cancelamento, compartilhado entre quem pede e quem executa.
+#[derive(Clone, Default)]
+pub(crate) struct Cancel(Arc<(Mutex<bool>, Condvar)>);
+
+impl Cancel {
+    #[cfg_attr(not(test), allow(dead_code))] // O botão de cancelar chega com a etapa 4.
+    pub(crate) fn cancel(&self) {
+        if let Ok(mut cancelled) = self.0 .0.lock() {
+            *cancelled = true;
+        }
+        self.0 .1.notify_all();
+    }
+
+    pub(crate) fn is_cancelled(&self) -> bool {
+        self.0 .0.lock().is_ok_and(|cancelled| *cancelled)
+    }
+
+    /// Espera o tempo pedido. Devolve `false` se foi cancelado antes.
+    pub(crate) fn wait(&self, duration: Duration) -> bool {
+        let deadline = Instant::now() + duration;
+        let Ok(mut cancelled) = self.0 .0.lock() else {
+            return false;
+        };
+        while !*cancelled {
+            let Some(left) = deadline
+                .checked_duration_since(Instant::now())
+                .filter(|left| !left.is_zero())
+            else {
+                return true;
+            };
+            match self.0 .1.wait_timeout(cancelled, left) {
+                Ok((guard, _)) => cancelled = guard,
+                Err(_) => return false,
+            }
+        }
+        false
+    }
+}
+
+/// O efeito real de cada ação. Os testes usam um substituto, sem tocar em nada.
+pub(crate) trait Effects {
+    fn perform(&self, action: &Action, cancel: &Cancel) -> Result<Outcome, Failure>;
+}
+
+pub(crate) struct ActionCore {
+    approvals: Mutex<Approvals>,
+    pub(crate) audit: Audit,
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+
+impl ActionCore {
+    pub(crate) fn new(directory: Option<&Path>) -> Self {
+        Self {
+            approvals: Mutex::default(),
+            audit: Audit::open(directory),
+        }
+    }
+
+    /// Cria a aprovação de uma ação exata. Só um gesto do usuário na tela chama isto.
+    #[cfg_attr(not(test), allow(dead_code))] // Usado pela etapa 3.
+    pub(crate) fn approve(&self, action: Action) -> Option<String> {
+        self.approvals.lock().ok()?.issue(action, Instant::now())
+    }
+
+    fn authorize(&self, action: &Action, authority: Authority<'_>) -> Result<(), Failure> {
+        let risk = action.spec().risk;
+        let allowed = match authority {
+            _ if risk == Risk::Query => true,
+            Authority::Interface { confirmed } => risk != Risk::Sensitive || confirmed,
+            Authority::Automation { allows_sensitive } => {
+                risk != Risk::Sensitive || allows_sensitive
+            }
+            Authority::Assistant { approval } => approval.is_some_and(|id| {
+                self.approvals
+                    .lock()
+                    .is_ok_and(|mut approvals| approvals.consume(id, action, Instant::now()))
+            }),
+        };
+        if allowed {
+            return Ok(());
+        }
+        Err(match authority {
+            Authority::Automation { .. } => Failure::new(
+                Reason::Unauthorized,
+                format!(
+                    "“{}” precisa de autorização nesta automação.",
+                    action.spec().title
+                ),
+            ),
+            _ => Failure::new(
+                Reason::NeedsConfirmation,
+                format!("Confirme “{}” antes de continuar.", action.spec().title),
+            ),
+        })
+    }
+
+    pub(crate) fn run(
+        &self,
+        effects: &dyn Effects,
+        action: &Action,
+        authority: Authority<'_>,
+        cancel: &Cancel,
+    ) -> Result<Outcome, Failure> {
+        let risk = action.spec().risk;
+        let interface = matches!(authority, Authority::Interface { .. });
+        // Consultas da própria tela não são ações do usuário e só encheriam o registro.
+        let entry = if risk == Risk::Query && interface {
+            None
+        } else {
+            match self.audit.begin(action.id(), authority.name(), now_ms()) {
+                Ok(id) => Some(id),
+                // Sem registro, nada sensível roda sozinho.
+                Err(_) if risk == Risk::Sensitive && !interface => {
+                    return Err(
+                        "O registro de ações está indisponível. A ação não foi feita.".into(),
+                    )
+                }
+                Err(_) => None,
+            }
+        };
+        let result = self.authorize(action, authority).and_then(|()| {
+            if cancel.is_cancelled() {
+                return Err(Failure::new(Reason::Cancelled, "Cancelado."));
+            }
+            effects.perform(action, cancel)
+        });
+        if let Some(id) = entry {
+            let text = match &result {
+                Ok(outcome) if outcome.stage == Stage::Requested => "requested",
+                Ok(_) => "completed",
+                Err(failure) => match failure.reason {
+                    Reason::NeedsConfirmation | Reason::Unauthorized => "refused",
+                    Reason::Cancelled => "cancelled",
+                    Reason::Failed => "failed",
+                },
+            };
+            let _ = self.audit.finish(id, text);
+        }
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Default)]
+    struct Fake(AtomicUsize);
+    impl Effects for Fake {
+        fn perform(&self, _: &Action, _: &Cancel) -> Result<Outcome, Failure> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            Ok(Outcome::requested("feito", Value::Null))
+        }
+    }
+
+    fn core() -> (tempfile::TempDir, ActionCore) {
+        let directory = tempfile::tempdir().unwrap();
+        let core = ActionCore::new(Some(directory.path()));
+        (directory, core)
+    }
+
+    const SHUTDOWN: Action = Action::ShutdownThisComputer {};
+
+    #[test]
+    fn sensitive_actions_need_their_own_authorization_from_every_origin() {
+        let (_directory, core) = core();
+        let effects = Fake::default();
+        let cancel = Cancel::default();
+        let run = |action: &Action, authority| core.run(&effects, action, authority, &cancel);
+        for refused in [
+            Authority::Interface { confirmed: false },
+            Authority::Automation {
+                allows_sensitive: false,
+            },
+            Authority::Assistant { approval: None },
+            Authority::Assistant {
+                approval: Some("inventada"),
+            },
+        ] {
+            assert!(run(&SHUTDOWN, refused).is_err());
+        }
+        assert_eq!(effects.0.load(Ordering::Relaxed), 0);
+        run(&SHUTDOWN, Authority::Interface { confirmed: true }).unwrap();
+        run(
+            &SHUTDOWN,
+            Authority::Automation {
+                allows_sensitive: true,
+            },
+        )
+        .unwrap();
+
+        // Para o Assistente, até uma ação reversível pede aprovação, válida uma vez.
+        let game = Action::LaunchGame { game: "a".into() };
+        assert!(run(&game, Authority::Assistant { approval: None }).is_err());
+        let approval = core.approve(game.clone()).unwrap();
+        let authority = Authority::Assistant {
+            approval: Some(&approval),
+        };
+        run(&game, authority).unwrap();
+        assert!(run(&game, authority).is_err());
+        run(
+            &Action::ListDevices {},
+            Authority::Assistant { approval: None },
+        )
+        .unwrap();
+        assert_eq!(effects.0.load(Ordering::Relaxed), 4);
+    }
+
+    #[test]
+    fn the_audit_tells_a_refusal_from_a_request_and_never_stores_the_target() {
+        let (directory, core) = core();
+        let effects = Fake::default();
+        let secret = Action::OpenRemoteAccess {
+            device: "alvo-privado".into(),
+        };
+        core.run(
+            &effects,
+            &secret,
+            Authority::Interface { confirmed: false },
+            &Cancel::default(),
+        )
+        .unwrap();
+        let _ = core.run(
+            &effects,
+            &SHUTDOWN,
+            Authority::Interface { confirmed: false },
+            &Cancel::default(),
+        );
+        let results: Vec<_> = core
+            .audit
+            .recent(5)
+            .unwrap()
+            .into_iter()
+            .map(|entry| entry.result)
+            .collect();
+        assert_eq!(results, ["refused", "requested"]);
+        let bytes = std::fs::read(directory.path().join("activity.sqlite3")).unwrap();
+        assert!(!bytes
+            .windows("alvo-privado".len())
+            .any(|part| part == b"alvo-privado"));
+    }
+
+    #[test]
+    fn without_an_audit_nothing_sensitive_runs_unattended() {
+        let core = ActionCore::new(None);
+        let effects = Fake::default();
+        let cancel = Cancel::default();
+        let unattended = Authority::Automation {
+            allows_sensitive: true,
+        };
+        assert!(core.run(&effects, &SHUTDOWN, unattended, &cancel).is_err());
+        assert!(core
+            .run(
+                &effects,
+                &SHUTDOWN,
+                Authority::Interface { confirmed: true },
+                &cancel
+            )
+            .is_ok());
+    }
+
+    #[test]
+    fn cancelling_stops_before_the_effect_and_interrupts_a_wait() {
+        let (_directory, core) = core();
+        let effects = Fake::default();
+        let cancel = Cancel::default();
+        let waiting = {
+            let cancel = cancel.clone();
+            std::thread::spawn(move || cancel.wait(Duration::from_secs(30)))
+        };
+        cancel.cancel();
+        assert!(!waiting.join().unwrap());
+        assert!(Cancel::default().wait(Duration::from_millis(5)));
+        let result = core.run(
+            &effects,
+            &Action::LaunchGame { game: "a".into() },
+            Authority::Interface { confirmed: false },
+            &cancel,
+        );
+        assert_eq!(result.unwrap_err().reason, Reason::Cancelled);
+        assert_eq!(effects.0.load(Ordering::Relaxed), 0);
+    }
+}

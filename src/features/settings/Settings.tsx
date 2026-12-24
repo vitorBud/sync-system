@@ -4,6 +4,7 @@ import { motionModes } from '../../design-system/motion/preferences';
 import { macTitlebar, native } from '../../platform/window';
 import { loginItemStatus, setLoginItem, type LoginItemStatus } from './loginItem';
 import { useConnect } from '../connect/useConnect';
+import { ActionLog } from './ActionLog';
 
 function runtimeLabel() {
   const agent = navigator.userAgent;
@@ -117,5 +118,6 @@ export function Settings({ onOpenDevices }: { onOpenDevices: () => void }) {
           ? 'Aguardando disponibilidade do endereço privado.' : 'Configure o recebimento pela rede privada em Dispositivos.'}</p></div>
       <button className="ui-button" type="button" onClick={onOpenDevices}>Abrir Dispositivos</button>
     </div>}
+    {native && <ActionLog />}
   </section>;
 }
