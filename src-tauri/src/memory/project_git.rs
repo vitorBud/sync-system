@@ -17,6 +17,7 @@ mod worktree;
 pub(crate) use worktree::Worktree;
 
 const OUTPUT_LIMIT: u64 = 512 * 1024;
+const TIMEOUT: Duration = Duration::from_millis(1800);
 const HISTORY_LIMIT: usize = 50;
 
 #[derive(Serialize)]
@@ -230,28 +231,27 @@ struct Git {
     program: PathBuf,
     root: PathBuf,
     directory: PathBuf,
+    excludes: PathBuf,
 }
 
 impl Git {
     fn read(&self, args: &[&str]) -> io::Result<Option<Vec<u8>>> {
-        self.run(args, true)
+        self.run(args, true, OUTPUT_LIMIT, TIMEOUT)
     }
 
-    fn run(&self, args: &[&str], explicit: bool) -> io::Result<Option<Vec<u8>>> {
+    fn run(
+        &self,
+        args: &[&str],
+        explicit: bool,
+        limit: u64,
+        timeout: Duration,
+    ) -> io::Result<Option<Vec<u8>>> {
         let mut git_dir = OsString::from("--git-dir=");
         git_dir.push(display_path(&self.directory));
         let mut worktree = OsString::from("--work-tree=");
         worktree.push(display_path(&self.root));
         let mut command = Command::new(&self.program);
-        for (key, _) in std::env::vars_os() {
-            if key
-                .to_string_lossy()
-                .to_ascii_uppercase()
-                .starts_with("GIT_")
-            {
-                command.env_remove(key);
-            }
-        }
+        without_git_variables(&mut command);
         let null_device = if cfg!(windows) { "NUL" } else { "/dev/null" };
         command.args(["--no-pager", "--no-optional-locks", "--no-replace-objects"]);
         if explicit {
@@ -267,7 +267,10 @@ impl Git {
                 "core.untrackedCache=false",
             ])
             .arg("-c")
-            .arg(format!("core.excludesFile={null_device}"))
+            .arg(format!(
+                "core.excludesFile={}",
+                display_path(&self.excludes)
+            ))
             .args(args)
             .env("GIT_CONFIG_GLOBAL", null_device)
             .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -275,62 +278,109 @@ impl Git {
             .env("GIT_ALLOW_PROTOCOL", "")
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_ATTR_NOSYSTEM", "1")
-            .current_dir(&self.root)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null());
-        #[cfg(windows)]
+            .current_dir(&self.root);
+        capture(command, limit, timeout, |code| {
+            code == 1
+                && matches!(
+                    args.first(),
+                    Some(&("symbolic-ref" | "rev-parse" | "config"))
+                )
+        })
+    }
+}
+
+fn without_git_variables(command: &mut Command) {
+    for (key, _) in std::env::vars_os() {
+        if key
+            .to_string_lossy()
+            .to_ascii_uppercase()
+            .starts_with("GIT_")
         {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x08000000);
-        }
-        let mut child = command.spawn()?;
-        let timeout = Duration::from_millis(1800);
-        let started = Instant::now();
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| io::Error::other("Git output"))?;
-        let (send, receive) = mpsc::sync_channel(1);
-        let reader = thread::spawn(move || {
-            let mut bytes = Vec::new();
-            let result = stdout
-                .take(OUTPUT_LIMIT + 1)
-                .read_to_end(&mut bytes)
-                .map(|_| bytes);
-            let _ = send.send(result);
-        });
-        let received = receive.recv_timeout(timeout);
-        let result = if matches!(&received, Ok(Ok(data)) if data.len() as u64 <= OUTPUT_LIMIT) {
-            loop {
-                match child.try_wait()? {
-                    Some(status) => break Ok(status),
-                    None if started.elapsed() < timeout => thread::sleep(Duration::from_millis(4)),
-                    None => {
-                        let _ = child.kill();
-                        let _ = child.wait();
-                        break Err(io::Error::new(io::ErrorKind::TimedOut, "Git timeout"));
-                    }
-                }
-            }
-        } else {
-            let _ = child.kill();
-            child.wait()
-        };
-        let _ = reader.join();
-        let bytes = received.map_err(io::Error::other)??;
-        if bytes.len() as u64 > OUTPUT_LIMIT {
-            return Err(io::Error::other("Git output limit"));
-        }
-        let status = result?;
-        match status.code() {
-            Some(0) => Ok(Some(bytes)),
-            Some(1) if matches!(args.first().copied(), Some("symbolic-ref" | "rev-parse")) => {
-                Ok(None)
-            }
-            _ => Err(io::Error::other("Git command failed")),
+            command.env_remove(key);
         }
     }
+}
+
+/// Saída limitada em tamanho e tempo. `None` quando `empty` aceita o código de saída.
+fn capture(
+    mut command: Command,
+    limit: u64,
+    timeout: Duration,
+    empty: impl Fn(i32) -> bool,
+) -> io::Result<Option<Vec<u8>>> {
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000);
+    }
+    let mut child = command.spawn()?;
+    let started = Instant::now();
+    let stdout = child
+        .stdout
+        .take()
+        .ok_or_else(|| io::Error::other("Git output"))?;
+    let (send, receive) = mpsc::sync_channel(1);
+    let reader = thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let result = stdout
+            .take(limit + 1)
+            .read_to_end(&mut bytes)
+            .map(|_| bytes);
+        let _ = send.send(result);
+    });
+    let received = receive.recv_timeout(timeout);
+    let result = if matches!(&received, Ok(Ok(data)) if data.len() as u64 <= limit) {
+        loop {
+            match child.try_wait()? {
+                Some(status) => break Ok(status),
+                None if started.elapsed() < timeout => thread::sleep(Duration::from_millis(4)),
+                None => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break Err(io::Error::new(io::ErrorKind::TimedOut, "Git timeout"));
+                }
+            }
+        }
+    } else {
+        let _ = child.kill();
+        child.wait()
+    };
+    let _ = reader.join();
+    let bytes = received.map_err(io::Error::other)??;
+    if bytes.len() as u64 > limit {
+        return Err(io::Error::other("Git output limit"));
+    }
+    let status = result?;
+    match status.code() {
+        Some(0) => Ok(Some(bytes)),
+        Some(code) if empty(code) => Ok(None),
+        _ => Err(io::Error::other("Git command failed")),
+    }
+}
+
+/// Lista de exclusões que a pessoa usa em todos os repositórios. As outras opções globais
+/// continuam de fora, porque algumas podem executar programas.
+fn global_excludes(program: &Path, home: &Path) -> PathBuf {
+    let mut command = Command::new(program);
+    without_git_variables(&mut command);
+    command
+        .args(["config", "--global", "--includes", "--type=path"])
+        .args(["--get", "core.excludesFile"])
+        .env("HOME", display_path(home))
+        .current_dir(home);
+    let chosen = capture(command, 4096, TIMEOUT, |code| code == 1)
+        .ok()
+        .flatten()
+        .and_then(|data| String::from_utf8(data).ok())
+        .map(|text| PathBuf::from(text.trim_end_matches(['\r', '\n'])));
+    let default = || home.join(".config").join("git").join("ignore");
+    Some(chosen.unwrap_or_else(default))
+        .filter(|path| path.is_absolute() && path.is_file())
+        .unwrap_or_else(|| PathBuf::from(if cfg!(windows) { "NUL" } else { "/dev/null" }))
 }
 
 fn clean(text: &str, limit: usize) -> String {
@@ -430,14 +480,25 @@ pub(super) fn snapshot(
     let Some(program) = git_executable() else {
         return unavailable("gitUnavailable");
     };
+    let excludes = if include_worktree {
+        global_excludes(&program, home)
+    } else {
+        PathBuf::new()
+    };
     let git = Git {
         program,
+        excludes,
         root: root.to_owned(),
         directory,
     };
     // Let Git apply its normal ownership checks with implicit discovery, then match the
     // discovered directory against the scope already validated by the application.
-    let discovered = git.run(&["rev-parse", "--absolute-git-dir"], false);
+    let discovered = git.run(
+        &["rev-parse", "--absolute-git-dir"],
+        false,
+        OUTPUT_LIMIT,
+        TIMEOUT,
+    );
     if !matches!(discovered, Ok(Some(path)) if std::str::from_utf8(&path).ok()
         .is_some_and(|path| filesystem::path_key(Path::new(path.trim_end_matches(['\r','\n'])))
             == filesystem::path_key(&git.directory)))

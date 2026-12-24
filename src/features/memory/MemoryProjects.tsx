@@ -4,6 +4,7 @@ import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { memoryApi, memoryErrorMessage } from './api';
 import { formatDateTime } from './time';
+import { partialReading, pendingWork } from './worktreeText';
 import type { Project, ProjectGit, ProjectSettings } from './types';
 
 export const gitStatus = (state: string) => ({
@@ -189,16 +190,16 @@ function ProjectGitDetail({ project, onBack, onHistory }: { project: Project; on
         {data.commits[0] && <div><dt>Último commit da referência</dt><dd><code>{data.commits[0].hash.slice(0, 12)}</code>
           {' · '}{formatDateTime(data.commits[0].committedAtUtcMs)}</dd></div>}
       </dl>
+      {data.worktree?.incomplete && <p role="note">{partialReading(data.worktree)}</p>}
       {data.worktree ? <dl className="memory-details">
         <div><dt>Preparados</dt><dd>{data.worktree.staged}</dd></div>
-        <div><dt>Não preparados por metadados</dt><dd>{data.worktree.unstaged}</dd></div>
+        <div><dt>Não preparados</dt><dd>{data.worktree.unstaged}</dd></div>
         <div><dt>Não rastreados</dt><dd>{data.worktree.untracked}</dd></div>
         <div><dt>Removidos</dt><dd>{data.worktree.removed}</dd></div>
         <div><dt>Renomeados no índice</dt><dd>{data.worktree.renamed}</dd></div>
         {data.worktree.conflicted > 0 && <div><dt>Conflitos</dt><dd>{data.worktree.conflicted}</dd></div>}
-        <div><dt>Árvore de trabalho</dt><dd>{data.worktree.incomplete ? 'Leitura parcial' :
-          data.worktree.staged + data.worktree.unstaged + data.worktree.untracked + data.worktree.conflicted > 0 ?
-            'Alterações detectadas' : 'Sem alterações detectadas'}</dd></div>
+        <div><dt>Árvore de trabalho</dt><dd>{pendingWork({ ...data.worktree, ahead: 0 }) ? 'Alterações detectadas'
+          : data.worktree.incomplete ? 'Nada detectado até aqui' : 'Sem alterações detectadas'}</dd></div>
         {data.worktree.ahead != null && data.worktree.behind != null && <div><dt>Upstream local</dt>
           <dd>{data.worktree.ahead} à frente · {data.worktree.behind} atrás</dd></div>}
       </dl> : data.stagedFiles !== null && <p>{data.stagedFiles} arquivos com alterações no índice do Git.</p>}

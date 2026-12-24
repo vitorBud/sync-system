@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 2, itens 1 a 9 implementados. Próximo: item 10, Git.
+Etapa 2, itens 1 a 10 implementados. Próximo: item 11, configuração inicial guiada.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -67,7 +67,7 @@ Etapa 2, itens 1 a 9 implementados. Próximo: item 10, Git.
 | 7. Vida em segundo plano | Implementado. O registro dos avisos foi confirmado no macOS; a chegada de cada aviso só foi testada com sinais simulados. Real: A1 e M4 |
 | 8. Medição (D18) | Implementado. CPU e memória do processo lidos no macOS; leitura no Windows só com tipos conferidos. Bateria e uso prolongado: V5 |
 | 9. Memória mais útil | Implementado. A posição da lista foi conferida no Chromium com a ancoragem do navegador desligada, para imitar o WKWebView; no aplicativo instalado: M5 |
-| 10. Git | Não iniciado |
+| 10. Git | Implementado. As contagens são comparadas com `git status` em repositórios reais temporários, incluindo um com 12 mil arquivos. Submódulos ativos ficam como leitura parcial. O comportamento no Git para Windows só será visto no CI |
 | 11. Configuração inicial guiada | Não iniciado |
 
 ## Decisões
@@ -100,6 +100,7 @@ Etapa 2, itens 1 a 9 implementados. Próximo: item 10, Git.
 | 2 | Compactar sozinho só na abertura, com 16 MiB e um quarto do banco sem uso | Compactar regrava o banco inteiro. Durante o uso, travaria a Memória. |
 | 2 | Limite de 300 mil itens na busca, somando as pastas | Várias pastas de 50 mil itens não tinham um teto comum. |
 | 2 | "Continue de onde parou" espera o cursor e o foco saírem para trocar a lista | Trocar um item sob o cursor levaria a abrir outra coisa. |
+| 2 | Um arquivo Git com o mesmo tamanho e outra data fica "a confirmar" | Afirmar que mudou seria falso depois de um `touch`, e a leitura do conteúdo não foi autorizada. |
 
 ## Dependências
 

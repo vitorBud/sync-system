@@ -14,6 +14,14 @@ export function pendingWork(worktree?: GitWorktree | null) {
   ].filter(Boolean).join(' · ');
 }
 
+/** Por que os números podem não ser todos. Vazio quando a leitura foi completa. */
+export function partialReading(worktree: GitWorktree) {
+  if (!worktree.incomplete) return '';
+  const uncertain = worktree.uncertain ?? 0;
+  if (!uncertain) return 'Leitura parcial. Um submódulo, um arquivo inacessível ou o tamanho do repositório impediu a contagem completa. Confira com git status.';
+  return `Leitura parcial. ${plural(uncertain, 'arquivo tem', 'arquivos têm')} outra data e o mesmo tamanho. O SYNC não lê o conteúdo, então não confirma se ${uncertain === 1 ? 'mudou' : 'mudaram'}.`;
+}
+
 /** Versão curta, para listas estreitas. */
 export function pendingSummary(worktree?: GitWorktree | null) {
   if (!worktree) return '';

@@ -102,7 +102,7 @@ fn text_ok(text: &str, limit: usize) -> bool {
         && !text.chars().any(|c| c.is_control() || c == '\u{202e}')
 }
 
-fn is_link(metadata: &Metadata) -> bool {
+pub(crate) fn is_link(metadata: &Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -113,7 +113,7 @@ fn is_link(metadata: &Metadata) -> bool {
     metadata.file_type().is_symlink()
 }
 
-fn disk_matches(a: &Metadata, b: &Metadata) -> bool {
+pub(crate) fn disk_matches(a: &Metadata, b: &Metadata) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;

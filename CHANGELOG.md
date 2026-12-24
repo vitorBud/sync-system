@@ -32,6 +32,7 @@
 - Os contextos ganham "Retomar projeto", e "Continue de onde parou" mostra as mudanças locais de cada projeto.
 - A busca no histórico ignora acentos, como já acontecia no índice.
 - Uma atualização da Memória não fecha mais o contexto aberto, não move a lista que você está lendo e não troca os itens recentes sob o cursor.
+- As contagens do Git agora coincidem com o `git status`: conflitos, renomeações com edição, permissões, links, pastas apagadas e o seu arquivo global de exclusões. Repositórios com milhares de arquivos são lidos por inteiro, e uma leitura parcial diz o motivo.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

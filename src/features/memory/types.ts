@@ -101,6 +101,8 @@ export type ProjectSettings = Pick<Project, 'name' | 'gitEnabled' | 'gitMessages
 export type GitCommit = { hash: string; committedAtUtcMs: number; subject: string | null };
 export type GitWorktree = {
   staged: number; unstaged: number; untracked: number; removed: number; renamed: number; conflicted: number;
+  /** Mesmo tamanho e outra data. O SYNC não lê o conteúdo para confirmar. */
+  uncertain?: number;
   incomplete: boolean; ahead: number | null; behind: number | null;
 };
 export type ProjectGit = {

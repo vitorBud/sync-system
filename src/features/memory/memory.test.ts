@@ -6,7 +6,7 @@ import type { Folder } from './indexTypes.ts';
 import { createMemoryApi, memoryErrorMessage } from './api.ts';
 import { activityContexts, contextCounts, keepContextIds } from './contexts.ts';
 import { matchRange, normalizeTerm } from './searchText.ts';
-import { pendingSummary, pendingWork } from './worktreeText.ts';
+import { partialReading, pendingSummary, pendingWork } from './worktreeText.ts';
 import { applicationNodes, categoryForRecord, contextNode, findRecordPath, groupNode, recordNode } from './neuralMapModel.ts';
 import { formatDuration, historyForDay, localDay } from './time.ts';
 import type { HistoryCursor, HistoryRecord } from './types.ts';
@@ -261,4 +261,7 @@ test('o trabalho pendente cita só o que existe', () => {
   assert.equal(pendingWork({ ...clean, unstaged: 1, untracked: 2, ahead: 1 }),
     '1 alteração não preparada · 2 arquivos novos · 1 commit por enviar');
   assert.equal(pendingSummary({ ...clean, unstaged: 1, untracked: 2, ahead: 1 }), '3 mudanças locais · 1 commit por enviar');
+  assert.equal(partialReading(clean), '');
+  assert.match(partialReading({ ...clean, incomplete: true, uncertain: 1 }), /1 arquivo tem outra data .* se mudou\.$/);
+  assert.match(partialReading({ ...clean, incomplete: true }), /submódulo/);
 });
