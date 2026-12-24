@@ -31,7 +31,9 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         .on_menu_event(|app, event| {
             let result = match event.id.as_ref() {
                 "show" => show(app),
-                "minimize" => app.get_webview_window("main").map_or(Ok(()), |w| w.minimize()),
+                "minimize" => app
+                    .get_webview_window("main")
+                    .map_or(Ok(()), |w| w.minimize()),
                 "quit" => {
                     app.exit(0);
                     Ok(())

@@ -87,9 +87,7 @@ unsafe fn wide(text: *const u16) -> String {
     if text.is_null() {
         return String::new();
     }
-    let length = (0..256)
-        .take_while(|&index| *text.add(index) != 0)
-        .count();
+    let length = (0..256).take_while(|&index| *text.add(index) != 0).count();
     String::from_utf16_lossy(std::slice::from_raw_parts(text, length))
 }
 

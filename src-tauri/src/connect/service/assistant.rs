@@ -55,12 +55,14 @@ impl Connect {
                     _ => Subject::Activity,
                 },
                 id: hit.item.id,
+                // A continuidade é sempre a de um projeto.
+                project: (category == Category::Continuity).then(|| hit.item.title.clone()),
                 title: hit.item.title,
                 detail: hit.item.detail,
                 place: None,
-                project: None,
                 owner: Some(Owner {
                     fingerprint: hit.fingerprint,
+                    registered: None,
                     name: hit.name,
                 }),
                 observed_at_utc_ms: hit.item.observed_at_utc_ms,

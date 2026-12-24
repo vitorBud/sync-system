@@ -775,4 +775,4 @@ impl Connect {
 #[cfg(all(test, any(windows, target_os = "macos")))]
 mod delivery_tests;
 #[cfg(all(test, any(windows, target_os = "macos")))]
-mod tests;
+pub(crate) mod tests;

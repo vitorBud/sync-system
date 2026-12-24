@@ -190,7 +190,7 @@ pub(super) fn display_path(path: &Path) -> &str {
     text
 }
 
-fn git_executable() -> Option<PathBuf> {
+pub(super) fn git_executable() -> Option<PathBuf> {
     #[cfg(windows)]
     {
         let bases = [

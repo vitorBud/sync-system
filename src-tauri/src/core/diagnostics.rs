@@ -14,7 +14,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 use super::{actions::ActionCore, metrics};
-use crate::{connect, memory};
+use crate::{assistant, connect, memory};
 
 /// Compactar custa ler e gravar o banco inteiro. Só compensa com bastante espaço vago.
 const COMPACT_BYTES: u64 = 16 * 1024 * 1024;
@@ -189,6 +189,7 @@ fn collect(app: &AppHandle) -> Report {
         databases: [
             memory::measure(app),
             connect::measure(app),
+            assistant::measure(app),
             app.state::<ActionCore>().audit.measure(),
         ]
         .into_iter()
@@ -224,13 +225,18 @@ pub(crate) async fn diagnostics_read(window: WebviewWindow) -> Result<Report, St
 pub(crate) async fn diagnostics_compact(window: WebviewWindow) -> Result<u64, String> {
     run(window, |app| {
         let size = |app: &AppHandle| {
-            [memory::measure(app), connect::measure(app)]
-                .into_iter()
-                .flatten()
-                .map(|database| database.bytes)
-                .sum::<u64>()
+            [
+                memory::measure(app),
+                connect::measure(app),
+                assistant::measure(app),
+            ]
+            .into_iter()
+            .flatten()
+            .map(|database| database.bytes)
+            .sum::<u64>()
         };
         let before = size(app);
+        assistant::compact(app);
         if !(memory::compact(app) && connect::compact(app)) {
             return Err(
                 "Não foi possível compactar agora. Confira o espaço livre no disco e tente de novo."

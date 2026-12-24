@@ -6,7 +6,7 @@
 pub(crate) mod approvals;
 pub(crate) mod audit;
 pub(crate) mod commands;
-mod effects;
+pub(crate) mod effects;
 pub(crate) mod queries;
 pub(crate) mod runner;
 
@@ -33,8 +33,8 @@ pub(crate) enum Action {
         term: String,
     },
     GetDeviceStatus {
-        /// Cadastro local ou chave do Connect.
-        device: String,
+        /// Cadastro local ou chave do Connect. Vazio é este computador.
+        device: Option<String>,
     },
     SearchMemory {
         term: String,
@@ -356,7 +356,10 @@ mod tests {
                     (spec.id, field.as_str()),
                     ("wake_device", "expectedTarget")
                         | ("search_memory", "topic" | "period")
-                        | ("get_recent_context" | "get_project_status", "device")
+                        | (
+                            "get_device_status" | "get_recent_context" | "get_project_status",
+                            "device"
+                        )
                 );
                 assert_eq!(
                     serde_json::from_value::<Action>(incomplete).is_ok(),

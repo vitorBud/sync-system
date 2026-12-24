@@ -19,7 +19,7 @@ pub(crate) use personal_index::fold as connect_fold;
 pub(crate) use personal_index::{connect_test_file_change, connect_test_index};
 pub(crate) mod service;
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
 
 use std::path::PathBuf;
 

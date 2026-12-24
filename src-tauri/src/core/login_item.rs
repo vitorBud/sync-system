@@ -60,7 +60,9 @@ mod platform {
                 .map_err(|_| "Não foi possível localizar o executável do app.".to_owned())?;
             let command = format!("\"{}\" {LOGIN_ARG}", exe.display());
             let out = Command::new("reg")
-                .args(["add", KEY, "/v", VALUE, "/t", "REG_SZ", "/d", &command, "/f"])
+                .args([
+                    "add", KEY, "/v", VALUE, "/t", "REG_SZ", "/d", &command, "/f",
+                ])
                 .creation_flags(NO_WINDOW)
                 .output()
                 .map_err(|_| "Falha ao configurar o início com o Windows.".to_owned())?;
@@ -98,7 +100,9 @@ mod platform {
     }
 
     fn bundle() -> Option<PathBuf> {
-        std::env::current_exe().ok().and_then(|exe| app_bundle(&exe))
+        std::env::current_exe()
+            .ok()
+            .and_then(|exe| app_bundle(&exe))
     }
 
     pub fn status() -> LoginItemStatus {
@@ -111,9 +115,8 @@ mod platform {
     pub fn set(enabled: bool) -> Result<(), String> {
         let path = agent_path().ok_or("Pasta do usuário indisponível.")?;
         if enabled {
-            let bundle = bundle().ok_or(
-                "Instale o Sync System em Aplicativos para iniciar com o macOS.",
-            )?;
+            let bundle =
+                bundle().ok_or("Instale o Sync System em Aplicativos para iniciar com o macOS.")?;
             let plist = launch_agent_plist(LABEL, &bundle.to_string_lossy());
             if let Some(parent) = path.parent() {
                 std::fs::create_dir_all(parent)
@@ -200,7 +203,10 @@ mod tests {
             app_bundle(exe),
             Some(PathBuf::from("/Applications/Sync System.app"))
         );
-        assert_eq!(app_bundle(Path::new("/Users/dev/sync/target/debug/sync-system")), None);
+        assert_eq!(
+            app_bundle(Path::new("/Users/dev/sync/target/debug/sync-system")),
+            None
+        );
     }
 
     #[test]

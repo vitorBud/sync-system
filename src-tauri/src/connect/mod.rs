@@ -25,6 +25,8 @@ use crate::{
     memory::{models::MemoryError, service::MemoryService},
 };
 use commands::ConnectError;
+#[cfg(test)]
+pub(crate) use service::tests as fixture;
 pub(crate) use service::Connect;
 
 /// O serviço pode faltar quando o banco não abre. Nesse caso a tela oferece uma cópia de

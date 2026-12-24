@@ -19,7 +19,6 @@ pub(crate) enum Authority<'a> {
     /// Uma regra que o usuário ativou. Ação sensível exige autorização na regra.
     Automation { allows_sensitive: bool },
     /// O Assistente. Só consulta livremente; todo efeito exige aprovação de uso único.
-    #[cfg_attr(not(test), allow(dead_code))] // Usado pela etapa 3.
     Assistant { approval: Option<&'a str> },
 }
 
@@ -139,7 +138,6 @@ impl Serialize for Failure {
 pub(crate) struct Cancel(Arc<(Mutex<bool>, Condvar)>);
 
 impl Cancel {
-    #[cfg_attr(not(test), allow(dead_code))] // O botão de cancelar chega com a etapa 4.
     pub(crate) fn cancel(&self) {
         if let Ok(mut cancelled) = self.0 .0.lock() {
             *cancelled = true;
@@ -199,7 +197,6 @@ impl ActionCore {
     }
 
     /// Cria a aprovação de uma ação exata. Só um gesto do usuário na tela chama isto.
-    #[cfg_attr(not(test), allow(dead_code))] // Usado pela etapa 3.
     pub(crate) fn approve(&self, action: Action) -> Option<String> {
         self.approvals.lock().ok()?.issue(action, Instant::now())
     }

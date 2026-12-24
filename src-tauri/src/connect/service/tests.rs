@@ -23,11 +23,11 @@ fn fixture_peer(
     connect
 }
 
-pub(super) fn isolated_peer(directory: &std::path::Path, name: &str) -> Connect {
+pub(crate) fn isolated_peer(directory: &std::path::Path, name: &str) -> Connect {
     isolated_peer_with_index(directory, name, None)
 }
 
-fn isolated_peer_with_index(
+pub(crate) fn isolated_peer_with_index(
     directory: &std::path::Path,
     name: &str,
     memory: Option<MemoryService>,
@@ -59,20 +59,68 @@ pub(super) fn peer_with_identity(
     connect
 }
 
-pub(super) fn key_of(connect: &Connect) -> String {
+pub(crate) fn key_of(connect: &Connect) -> String {
     let state = connect.state().unwrap();
     state.running.as_ref().unwrap().tls.fingerprint.clone()
 }
 
-pub(super) fn pair(a: &Connect, b: &Connect) {
+pub(crate) fn pair(a: &Connect, b: &Connect) {
     a.ask_pair(None, b.status().unwrap().address).unwrap();
     let left = wait_for(|| a.status().unwrap().pairings.into_iter().next());
     let right = wait_for(|| b.status().unwrap().pairings.into_iter().next());
     let code = a.pairing_code(&left.id).unwrap();
     a.decide(&left.id, Some(&code)).unwrap();
     b.decide(&right.id, Some(&code)).unwrap();
+    let (a_key, b_key) = (key_of(a), key_of(b));
+    wait_for(|| (a.is_paired(&b_key) && b.is_paired(&a_key)).then_some(()));
+}
+
+/// Autoriza `reader` a receber tudo o que `owner` tem e espera a primeira cópia chegar.
+pub(crate) fn share_everything(owner: &Connect, reader: &Connect) {
+    let (owner_key, reader_key) = (key_of(owner), key_of(reader));
+    let (_, choices) = owner.sharing(&reader_key).unwrap();
+    let scopes = |choices: Vec<shared::Choice>| choices.into_iter().map(|choice| choice.scope);
+    let grant = Grant {
+        categories: [
+            shared::Category::Files,
+            shared::Category::Projects,
+            shared::Category::Continuity,
+        ]
+        .into(),
+        folders: scopes(choices.folders).collect(),
+        projects: scopes(choices.projects).collect(),
+    };
+    owner.save_sharing(&reader_key, &grant).unwrap();
+    owner.sync_now(&reader_key).unwrap();
     wait_for(|| {
-        (a.status().unwrap().peers.len() == 1 && b.status().unwrap().peers.len() == 1).then_some(())
+        let copies = reader.copies(Some(&owner_key), shared::Category::Files, "");
+        (!copies.unwrap().is_empty()).then_some(())
+    });
+}
+
+pub(crate) fn let_assistant_use(owner: &Connect, reader: &Connect, allowed: bool) {
+    let (owner_key, reader_key) = (key_of(owner), key_of(reader));
+    owner.allow_assistant(&reader_key, allowed).unwrap();
+    wait_for(|| {
+        probe_soon(owner, &reader_key);
+        (reader.assistant_owners().unwrap().contains(&owner_key) == allowed).then_some(())
+    });
+}
+
+pub(crate) fn close(peer: &Connect) {
+    let _ = peer.stop(false);
+}
+
+pub(crate) fn turn_off(peer: &Connect, reader: &Connect) {
+    let key = key_of(peer);
+    peer.stop(false).unwrap();
+    wait_for(|| {
+        probe_soon(reader, &key);
+        let peers = reader.peer_summaries().unwrap();
+        peers
+            .iter()
+            .any(|peer| peer.fingerprint == key && !peer.responding)
+            .then_some(())
     });
 }
 
@@ -83,7 +131,7 @@ fn probe_soon(agent: &Connect, key: &str) {
 }
 
 #[track_caller]
-pub(super) fn wait_for<T>(mut condition: impl FnMut() -> Option<T>) -> T {
+pub(crate) fn wait_for<T>(mut condition: impl FnMut() -> Option<T>) -> T {
     let end = Instant::now() + Duration::from_secs(12);
     loop {
         if let Some(value) = condition() {

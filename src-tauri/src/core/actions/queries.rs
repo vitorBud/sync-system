@@ -4,15 +4,16 @@
 use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
-use super::{Cancel, Failure, Period};
+use super::{effects::to_value, Action, Cancel, Failure, Outcome, Period};
 use crate::{
     connect::{shared::Category, Connect},
     memory::{models::MemoryError, service::MemoryService},
     remote_computers::RemoteSettings,
 };
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Topic {
     Files,
@@ -28,6 +29,8 @@ pub(crate) enum Topic {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Owner {
     pub(crate) fingerprint: String,
+    /// Cadastro local ligado a esta chave.
+    pub(crate) registered: Option<String>,
     pub(crate) name: String,
 }
 
@@ -150,7 +153,46 @@ fn memory_failure(error: MemoryError) -> Failure {
 }
 
 impl Sources<'_> {
-    pub(crate) fn computers(&self) -> Result<Vec<Computer>, Failure> {
+    pub(crate) fn perform(&self, action: &Action, cancel: &Cancel) -> Result<Outcome, Failure> {
+        let (message, data) = match action {
+            Action::ListDevices {} => ("Computadores consultados.", to_value(self.computers()?)?),
+            Action::GetDeviceStatus { device } => (
+                "Computador consultado.",
+                to_value(self.computer(device.as_deref())?)?,
+            ),
+            Action::SearchMemory {
+                term,
+                topic,
+                period,
+            } => (
+                "Memória consultada.",
+                to_value(self.search(term, *topic, *period)?)?,
+            ),
+            Action::GetRecentContext { device } => (
+                "Contexto consultado.",
+                to_value(self.recent(device.as_deref())?)?,
+            ),
+            Action::GetProjectStatus { project, device } => (
+                "Projeto consultado.",
+                to_value(self.project(project, device.as_deref())?)?,
+            ),
+            Action::GetProjectTime { project, period } => (
+                "Tempo do projeto consultado.",
+                to_value(self.project_time(project, *period)?)?,
+            ),
+            Action::ListUncommittedProjects {} => {
+                let (projects, unchecked) = self.uncommitted(cancel)?;
+                (
+                    "Projetos conferidos.",
+                    json!({ "projects": to_value(projects)?, "unchecked": unchecked }),
+                )
+            }
+            _ => return Err("Esta ação não é uma consulta.".into()),
+        };
+        Ok(Outcome::completed(message, data))
+    }
+
+    fn computers(&self) -> Result<Vec<Computer>, Failure> {
         let mut peers: HashMap<_, _> = match &self.connect {
             Some(connect) => connect
                 .peer_summaries()
@@ -207,12 +249,16 @@ impl Sources<'_> {
         Ok(computers)
     }
 
-    pub(crate) fn computer(&self, device: &str) -> Result<Computer, Failure> {
+    /// Sem `device`, é este computador.
+    fn computer(&self, device: Option<&str>) -> Result<Computer, Failure> {
         self.computers()?
             .into_iter()
-            .find(|computer| {
-                computer.registered.as_deref() == Some(device)
-                    || computer.fingerprint.as_deref() == Some(device)
+            .find(|computer| match device {
+                Some(device) => {
+                    computer.registered.as_deref() == Some(device)
+                        || computer.fingerprint.as_deref() == Some(device)
+                }
+                None => computer.reach == Reach::ThisComputer,
             })
             .ok_or_else(|| "Este computador não está mais cadastrado.".into())
     }
@@ -220,12 +266,13 @@ impl Sources<'_> {
     /// Nome escolhido no cadastro. O nome anunciado pelo outro computador fica em segundo plano.
     fn named(&self, mut found: Vec<Found>) -> Vec<Found> {
         for owner in found.iter_mut().filter_map(|item| item.owner.as_mut()) {
-            if let Some((_, name, _, _)) = self
+            if let Some((id, name, _, _)) = self
                 .registered
                 .entries()
                 .find(|(_, _, key, _)| *key == Some(owner.fingerprint.as_str()))
             {
                 owner.name = name.to_owned();
+                owner.registered = Some(id.to_owned());
             }
         }
         found
@@ -251,7 +298,7 @@ impl Sources<'_> {
         Ok(self.named(found))
     }
 
-    pub(crate) fn search(
+    fn search(
         &self,
         term: &str,
         topic: Option<Topic>,
@@ -308,11 +355,15 @@ impl Sources<'_> {
             })
             .collect();
         let mut copies = self.copies(None, &categories, term)?;
-        if let Some(period) = period {
-            copies.retain(|item| {
+        let mut kept = HashMap::new();
+        copies.retain(|item| {
+            let inside = period.is_none_or(|period| {
                 (period.from_utc_ms..period.to_utc_ms).contains(&item.observed_at_utc_ms)
             });
-        }
+            let count: &mut usize = kept.entry(item.topic).or_default();
+            *count += usize::from(inside);
+            inside && *count <= LIMIT
+        });
         // Com cópias de outros computadores, uma Memória desligada aqui não esconde o resto.
         match problem {
             Some(error) if found.is_empty() && copies.is_empty() => Err(memory_failure(error)),
@@ -323,12 +374,12 @@ impl Sources<'_> {
         }
     }
 
-    pub(crate) fn recent(&self, device: Option<&str>) -> Result<Vec<Found>, Failure> {
+    fn recent(&self, device: Option<&str>) -> Result<Vec<Found>, Failure> {
         let mut found = match device {
             None => self.memory.answer_recent().map_err(memory_failure)?,
             Some(device) => {
                 let key = self
-                    .computer(device)?
+                    .computer(Some(device))?
                     .fingerprint
                     .ok_or("Este computador não compartilha dados pelo SYNC Connect.")?;
                 self.copies(
@@ -343,11 +394,7 @@ impl Sources<'_> {
         Ok(found)
     }
 
-    pub(crate) fn project(
-        &self,
-        project: &str,
-        device: Option<&str>,
-    ) -> Result<ProjectReport, Failure> {
+    fn project(&self, project: &str, device: Option<&str>) -> Result<ProjectReport, Failure> {
         let Some(device) = device else {
             return self.memory.answer_project(project).map_err(memory_failure);
         };
@@ -377,20 +424,13 @@ impl Sources<'_> {
         })
     }
 
-    pub(crate) fn project_time(
-        &self,
-        project: &str,
-        period: Period,
-    ) -> Result<ProjectTime, Failure> {
+    fn project_time(&self, project: &str, period: Period) -> Result<ProjectTime, Failure> {
         self.memory
             .answer_project_time(project, (period.from_utc_ms, period.to_utc_ms))
             .map_err(memory_failure)
     }
 
-    pub(crate) fn uncommitted(
-        &self,
-        cancel: &Cancel,
-    ) -> Result<(Vec<ProjectReport>, usize), Failure> {
+    fn uncommitted(&self, cancel: &Cancel) -> Result<(Vec<ProjectReport>, usize), Failure> {
         self.memory
             .answer_uncommitted(|| cancel.is_cancelled())
             .map_err(memory_failure)

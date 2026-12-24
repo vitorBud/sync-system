@@ -1,3 +1,4 @@
+mod assistant;
 mod connect;
 mod core;
 mod desktop;
@@ -41,6 +42,7 @@ pub fn run() {
             core::automation::start_automation_loop(app.handle().clone());
             memory::setup(app);
             connect::setup(app);
+            assistant::setup(app);
             desktop::setup(app)
         });
 
@@ -162,6 +164,23 @@ pub fn run() {
         connect::commands::connect_open_received,
         connect::commands::connect_request_file,
         connect::commands::connect_approve_file_request,
+        assistant::commands::assistant_status,
+        assistant::commands::assistant_conversations,
+        assistant::commands::assistant_read,
+        assistant::commands::assistant_send,
+        assistant::commands::assistant_retry,
+        assistant::commands::assistant_cancel,
+        assistant::commands::assistant_decide,
+        assistant::commands::assistant_rename,
+        assistant::commands::assistant_delete,
+        assistant::commands::assistant_raise_limit,
+        assistant::commands::assistant_models,
+        assistant::commands::assistant_choose,
+        assistant::commands::assistant_save_key,
+        assistant::commands::assistant_remove_key,
+        assistant::commands::assistant_consent,
+        assistant::commands::assistant_preview,
+        assistant::commands::assistant_blocked,
         desktop::minimize_window,
         desktop::privacy_session_unlocked,
         desktop::toggle_maximize_window,
@@ -188,6 +207,7 @@ pub fn run() {
                 }
             }
             if matches!(event, tauri::RunEvent::Exit) {
+                assistant::stop(app);
                 connect::stop(app);
                 memory::stop(app);
                 window_geometry::save(app);

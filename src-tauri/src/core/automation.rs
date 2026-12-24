@@ -96,7 +96,7 @@ impl AutomationConfig {
 }
 
 impl AutomationRule {
-    fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate(&self) -> Result<(), String> {
         if self.id.trim().is_empty() || self.name.trim().is_empty() {
             return Err("Toda automação precisa de ID e nome válidos.".into());
         }

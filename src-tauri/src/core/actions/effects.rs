@@ -23,7 +23,7 @@ use crate::{
 
 pub(crate) struct Desktop(pub(crate) AppHandle);
 
-fn to_value(value: impl serde::Serialize) -> Result<Value, Failure> {
+pub(super) fn to_value(value: impl serde::Serialize) -> Result<Value, Failure> {
     serde_json::to_value(value).map_err(|_| "Não foi possível preparar o resultado.".into())
 }
 
@@ -47,41 +47,13 @@ impl Effects for Desktop {
     fn perform(&self, action: &Action, cancel: &Cancel) -> Result<Outcome, Failure> {
         let app = &self.0;
         match action {
-            Action::ListDevices {} => Ok(Outcome::completed(
-                "Computadores consultados.",
-                to_value(self.sources()?.computers()?)?,
-            )),
-            Action::GetDeviceStatus { device } => Ok(Outcome::completed(
-                "Computador consultado.",
-                to_value(self.sources()?.computer(device)?)?,
-            )),
-            Action::SearchMemory {
-                term,
-                topic,
-                period,
-            } => Ok(Outcome::completed(
-                "Memória consultada.",
-                to_value(self.sources()?.search(term, *topic, *period)?)?,
-            )),
-            Action::GetRecentContext { device } => Ok(Outcome::completed(
-                "Contexto consultado.",
-                to_value(self.sources()?.recent(device.as_deref())?)?,
-            )),
-            Action::GetProjectStatus { project, device } => Ok(Outcome::completed(
-                "Projeto consultado.",
-                to_value(self.sources()?.project(project, device.as_deref())?)?,
-            )),
-            Action::GetProjectTime { project, period } => Ok(Outcome::completed(
-                "Tempo do projeto consultado.",
-                to_value(self.sources()?.project_time(project, *period)?)?,
-            )),
-            Action::ListUncommittedProjects {} => {
-                let (projects, unchecked) = self.sources()?.uncommitted(cancel)?;
-                Ok(Outcome::completed(
-                    "Projetos conferidos.",
-                    json!({ "projects": to_value(projects)?, "unchecked": unchecked }),
-                ))
-            }
+            Action::ListDevices {}
+            | Action::GetDeviceStatus { .. }
+            | Action::SearchMemory { .. }
+            | Action::GetRecentContext { .. }
+            | Action::GetProjectStatus { .. }
+            | Action::GetProjectTime { .. }
+            | Action::ListUncommittedProjects {} => self.sources()?.perform(action, cancel),
             Action::GetTransferStatus {} => {
                 let status = to_value(
                     connect::with(app, |connect| connect.status())

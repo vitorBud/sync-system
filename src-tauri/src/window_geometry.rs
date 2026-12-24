@@ -18,7 +18,9 @@ struct Frame {
 
 impl Frame {
     fn read(window: &WebviewWindow) -> tauri::Result<Self> {
-        let size = window.inner_size()?.to_logical::<f64>(window.scale_factor()?);
+        let size = window
+            .inner_size()?
+            .to_logical::<f64>(window.scale_factor()?);
         let position = window.outer_position()?;
         Ok(Self {
             width: size.width,
@@ -41,7 +43,8 @@ impl Frame {
             if saved_monitor.is_some() {
                 let physical = size.to_physical::<u32>(scale);
                 let max_x = area.position.x + area.size.width.saturating_sub(physical.width) as i32;
-                let max_y = area.position.y + area.size.height.saturating_sub(physical.height) as i32;
+                let max_y =
+                    area.position.y + area.size.height.saturating_sub(physical.height) as i32;
                 window.set_position(PhysicalPosition::new(
                     self.x.clamp(area.position.x, max_x),
                     self.y.clamp(area.position.y, max_y),
@@ -76,7 +79,10 @@ impl Geometry {
     }
 
     fn is_maximizing(&self) -> bool {
-        self.maximizing_until.lock().unwrap().is_some_and(|until| Instant::now() < until)
+        self.maximizing_until
+            .lock()
+            .unwrap()
+            .is_some_and(|until| Instant::now() < until)
     }
 
     fn save(&self) -> std::io::Result<()> {

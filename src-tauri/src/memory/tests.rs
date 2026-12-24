@@ -1380,3 +1380,112 @@ fn migration_does_not_start_without_a_backup() {
         .unwrap();
     assert!(service.identity().is_ok());
 }
+
+/// Uma Memória com uma pasta indexada, um projeto com Git e um histórico, para outros módulos.
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) struct Fixture {
+    pub(crate) memory: MemoryService,
+    pub(crate) home: std::path::PathBuf,
+    data: std::path::PathBuf,
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+impl Fixture {
+    /// `None` quando não há Git nesta máquina.
+    pub(crate) fn new(base: &Path, project: &str, files: &[&str]) -> Option<Self> {
+        use super::{models::CollectorKind, projects::ProjectSettings};
+        let program = super::project_git::git_executable()?;
+        let home = base.canonicalize().unwrap().join("perfil");
+        let documents = home.join("Documentos");
+        let root = documents.join(project);
+        let downloads = home.join("Downloads");
+        fs::create_dir_all(&root).unwrap();
+        fs::create_dir_all(&downloads).unwrap();
+        for file in files {
+            fs::write(documents.join(file), b"conteudo").unwrap();
+        }
+        let git = |args: &[&str]| {
+            let done = std::process::Command::new(&program)
+                .args([
+                    "-c",
+                    "user.name=Fixture",
+                    "-c",
+                    "user.email=f@example.invalid",
+                ])
+                .args(args)
+                .current_dir(&root)
+                .env("HOME", base)
+                .env("GIT_CONFIG_NOSYSTEM", "1")
+                .status()
+                .unwrap();
+            assert!(done.success());
+        };
+        fs::write(root.join("main.rs"), b"um").unwrap();
+        git(&["init", "-q", "--initial-branch=main"]);
+        git(&["add", "-A"]);
+        git(&["commit", "-q", "-m", "primeiro"]);
+        fs::write(root.join("main.rs"), b"dois").unwrap();
+
+        let data = base.join("memoria");
+        let memory = super::connect_test_index(&documents, home.clone(), data.clone()).unwrap();
+        memory
+            .authorize_folder(&documents, CollectorKind::Files)
+            .unwrap();
+        memory
+            .authorize_folder(&downloads, CollectorKind::Downloads)
+            .unwrap();
+        let authorized = memory.authorize_project(&root).unwrap();
+        memory
+            .save_project(
+                &authorized.id,
+                ProjectSettings {
+                    name: project.into(),
+                    git_enabled: true,
+                    git_accepted: true,
+                    git_consent_version: 1,
+                    git_messages: true,
+                    editor: None,
+                },
+            )
+            .unwrap();
+        Some(Self { memory, home, data })
+    }
+
+    /// Registra um arquivo que já existe, como o coletor faria.
+    pub(crate) fn record(&self, download: bool, file: &str, at: i64) {
+        let connection = sqlite(&self.data);
+        let device = self.memory.identity().unwrap().id;
+        let event = add_event(&connection, &device, at);
+        let (category, kind) = if download {
+            ("download", "file_created")
+        } else {
+            ("file", "file_modified")
+        };
+        connection
+            .execute(
+                "UPDATE activity_events SET category=?2,type=?3,source='filesystem' WHERE id=?1",
+                params![event, category, kind],
+            )
+            .unwrap();
+        let folder = self
+            .memory
+            .watched_folders()
+            .unwrap()
+            .into_iter()
+            .find(|folder| {
+                Path::new(&folder.path).ends_with(if download { "Downloads" } else { "Documentos" })
+            })
+            .unwrap();
+        connection
+            .execute(
+                "INSERT INTO file_activities VALUES (?1,?2,?3,?4)",
+                params![
+                    event,
+                    folder.id,
+                    Path::new(file).file_name().unwrap().to_str(),
+                    file
+                ],
+            )
+            .unwrap();
+    }
+}

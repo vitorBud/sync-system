@@ -140,9 +140,8 @@ pub(crate) fn running() -> Option<HashSet<String>> {
     let names: HashSet<_> = pids
         .into_iter()
         .filter_map(|pid| {
-            let length = unsafe {
-                libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32)
-            };
+            let length =
+                unsafe { libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32) };
             let path = std::str::from_utf8(path.get(..usize::try_from(length).ok()?)?).ok()?;
             let name = path.rsplit('/').next()?;
             (!name.is_empty()).then(|| name.to_lowercase())
@@ -199,9 +198,7 @@ mod tests {
             .arg("20")
             .spawn()
             .unwrap();
-        let expect = |running| {
-            matches!(games.next(Some(Duration::from_secs(5))), Received::Event(Event::Game { running: now, .. }) if now == running)
-        };
+        let expect = |running| matches!(games.next(Some(Duration::from_secs(5))), Received::Event(Event::Game { running: now, .. }) if now == running);
         let opened = expect(true);
         let _ = child.kill();
         let _ = child.wait();

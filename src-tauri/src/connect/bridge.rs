@@ -165,11 +165,7 @@ pub(super) fn wants_awake(db: &Connection) -> rusqlite::Result<bool> {
     )
 }
 
-pub(super) fn set_options(
-    db: &Connection,
-    keep_awake: bool,
-    link: Option<&str>,
-) -> io::Result<()> {
+pub(super) fn set_options(db: &Connection, keep_awake: bool, link: Option<&str>) -> io::Result<()> {
     if link.is_some_and(|id| id.is_empty() || id.len() > 128 || id.chars().any(char::is_control)) {
         return Err(io::ErrorKind::InvalidInput.into());
     }
