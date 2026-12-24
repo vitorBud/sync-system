@@ -8,6 +8,8 @@
 - Interface e automações usam um registro único de ações, com a mesma confirmação. Configurações ganha o "Registro de ações", que mostra o que foi feito e quem pediu, sem guardar destinos, nomes ou conteúdo.
 - Notificações do sistema para pedidos, transferências, automações e, se você ligar, computadores. Aparecem só com o SYNC em segundo plano e não mostram nomes de arquivos ou computadores.
 - As automações não consultam mais o sistema em intervalo fixo quando não há nada para acompanhar. Uma falha ao ler os programas abertos deixou de ser entendida como "jogo fechado".
+- "Usar fora de casa" configura a rota privada em poucos passos: o SYNC encontra o endereço da sua VPN e uma porta livre, troca os dados com o outro computador depois de um aceite em cada lado e testa a rota.
+- A porta do Connect na rede local fica igual entre reinícios. Uma VPN não é mais confundida com a rede da casa.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

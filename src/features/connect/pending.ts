@@ -1,4 +1,4 @@
-import type { ConnectStatus, FileRequest, Pairing, Transfer } from './api.ts';
+import type { ConnectStatus, FileRequest, Pairing, RouteOffer, Transfer } from './api.ts';
 
 /** Prazo do backend para aceitar uma transferência recebida (`transfer::WAIT`). */
 export const TRANSFER_WAIT_MS = 75_000;
@@ -6,6 +6,7 @@ export const TRANSFER_WAIT_MS = 75_000;
 export type PendingAction =
   | { kind: 'pairing'; id: string; pairing: Pairing; expiresAtUtcMs: number }
   | { kind: 'fileRequest'; id: string; request: FileRequest; expiresAtUtcMs: number | null }
+  | { kind: 'route'; id: string; offer: RouteOffer; expiresAtUtcMs: number }
   | { kind: 'incoming'; id: string; transfer: Transfer; expiresAtUtcMs: number }
   | { kind: 'outgoing'; id: string; transfer: Transfer; expiresAtUtcMs: number };
 
@@ -20,6 +21,7 @@ export function pendingActions(status: ConnectStatus | undefined): PendingAction
       .map(transfer => ({ kind: 'incoming' as const, id: transfer.id, transfer, expiresAtUtcMs: transfer.atUtcMs + TRANSFER_WAIT_MS })),
     ...status.fileRequests.map(request => ({ kind: 'fileRequest' as const, id: request.id, request,
       expiresAtUtcMs: request.expiresAtUtcMs ?? null })),
+    ...(status.routeOffers ?? []).map(offer => ({ kind: 'route' as const, id: offer.id, offer, expiresAtUtcMs: offer.expiresAtUtcMs })),
     ...status.pairings.filter(pairing => !pairing.confirmed)
       .map(pairing => ({ kind: 'pairing' as const, id: pairing.id, pairing, expiresAtUtcMs: pairing.expiresAtUtcMs })),
     ...status.transfers.filter(transfer => !transfer.incoming && transfer.state === 'waitingForAcceptance')

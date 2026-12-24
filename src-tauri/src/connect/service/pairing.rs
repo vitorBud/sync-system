@@ -120,6 +120,9 @@ impl Connect {
         state.receive_errors.remove(fingerprint);
         state.export_errors.remove(fingerprint);
         state.features.remove(fingerprint);
+        state
+            .route_offers
+            .retain(|_, offer| offer.fingerprint != fingerprint);
         state.announced.remove(fingerprint);
         state
             .file_requests

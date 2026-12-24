@@ -6,7 +6,7 @@ use tauri_plugin_opener::OpenerExt;
 use super::shared::{Choices, Grant, Search, SearchPage};
 use super::{
     bridge,
-    service::{Connect, Status},
+    service::{Connect, RouteTest, Status},
     Managed,
 };
 use crate::{
@@ -31,7 +31,16 @@ pub(crate) enum ConnectError {
     ConnectFileMissing,
     ConnectPrivateAddress,
     ConnectBridgeDestination,
+    ConnectOtherNetwork,
     ConnectUpdateRequired,
+}
+
+fn private_address(cause: ConnectError) -> ConnectError {
+    if cause == ConnectError::ConnectInvalidFile {
+        ConnectError::ConnectPrivateAddress
+    } else {
+        cause
+    }
 }
 
 async fn call<T: Send + 'static>(
@@ -61,6 +70,7 @@ impl From<std::io::Error> for ConnectError {
             }
             std::io::ErrorKind::NotFound => ConnectError::ConnectFileMissing,
             std::io::ErrorKind::Unsupported => ConnectError::ConnectUpdateRequired,
+            std::io::ErrorKind::HostUnreachable => ConnectError::ConnectOtherNetwork,
             _ => ConnectError::ConnectUnavailable,
         }
     }
@@ -84,13 +94,7 @@ pub(crate) async fn connect_set_private_listener(
         connect.set_private_listener(endpoint)
     })
     .await
-    .map_err(|cause| {
-        if cause == ConnectError::ConnectInvalidFile {
-            ConnectError::ConnectPrivateAddress
-        } else {
-            cause
-        }
-    })
+    .map_err(private_address)
 }
 
 #[tauri::command]
@@ -104,13 +108,52 @@ pub(crate) async fn connect_set_private_endpoint(
         connect.set_private_endpoint(&fingerprint, endpoint)
     })
     .await
-    .map_err(|cause| {
-        if cause == ConnectError::ConnectInvalidFile {
-            ConnectError::ConnectPrivateAddress
-        } else {
-            cause
-        }
+    .map_err(private_address)
+}
+
+#[tauri::command]
+pub(crate) async fn connect_route_suggestions(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+) -> Result<Vec<String>> {
+    call(window, state, |connect| connect.route_suggestions()).await
+}
+
+#[tauri::command]
+pub(crate) async fn connect_offer_route(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    fingerprint: String,
+    endpoint: String,
+) -> Result<bool> {
+    call(window, state, move |connect| {
+        connect.offer_route(&fingerprint, &endpoint)
     })
+    .await
+    .map_err(private_address)
+}
+
+#[tauri::command]
+pub(crate) async fn connect_answer_route(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    offer_id: String,
+    endpoint: Option<String>,
+) -> Result<bool> {
+    call(window, state, move |connect| {
+        connect.answer_route(&offer_id, endpoint)
+    })
+    .await
+    .map_err(private_address)
+}
+
+#[tauri::command]
+pub(crate) async fn connect_test_route(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    fingerprint: String,
+) -> Result<RouteTest> {
+    call(window, state, move |connect| connect.test_route(&fingerprint)).await
 }
 
 #[tauri::command]

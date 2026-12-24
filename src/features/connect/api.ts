@@ -36,12 +36,22 @@ export type Transfer = {
   state: keyof typeof transferLabels; bytesPerSecond: number; atUtcMs: number; saved: boolean;
 };
 export type FileRequest = { id: string; title: string; peerName: string; expiresAtUtcMs?: number };
+export type RouteOffer = { id: string; peerName: string; expiresAtUtcMs: number };
+export type RouteTest = 'ready' | 'notConfigured' | 'noAnswer' | 'wrongComputer' | 'notAuthorized';
+export const routeTestText: Record<RouteTest, string> = {
+  ready: 'O outro computador respondeu pela rede privada. A rota está pronta para usar fora de casa.',
+  notConfigured: 'Esta rota ainda não tem um endereço.',
+  noAnswer: 'O outro computador não respondeu pela rede privada. Confira se a VPN está conectada nos dois. No Windows, permita o SYNC no firewall para essa rede.',
+  wrongComputer: 'Outro computador respondeu nesse endereço. Configure a rota de novo.',
+  notAuthorized: 'O outro computador respondeu, mas a rota não está configurada lá. Faça a configuração de novo.',
+};
 export type ConnectStatus = {
   enabled: boolean; active: boolean; localName: string; address: string | null;
   discoveryAvailable: boolean; nearby: Nearby[]; peers: Peer[]; pairings: Pairing[]; issue: string | null; sharedRevision: number;
   pairingConnecting: boolean;
   transfers: Transfer[]; transferHistory: Transfer[];
   fileRequests: FileRequest[];
+  routeOffers?: RouteOffer[];
   privateListener?: string | null;
   privateListenerReady?: boolean;
   privateListenerIssue?: string | null;
@@ -91,6 +101,10 @@ export const connectApi = {
   status: () => invoke<ConnectStatus>('connect_status'),
   setPrivateListener: (endpoint: string | null) => invoke<void>('connect_set_private_listener', { endpoint }),
   setPrivateEndpoint: (fingerprint: string, endpoint: string | null) => invoke<void>('connect_set_private_endpoint', { fingerprint, endpoint }),
+  routeSuggestions: () => invoke<string[]>('connect_route_suggestions'),
+  offerRoute: (fingerprint: string, endpoint: string) => invoke<boolean>('connect_offer_route', { fingerprint, endpoint }),
+  answerRoute: (offerId: string, endpoint: string | null) => invoke<boolean>('connect_answer_route', { offerId, endpoint }),
+  testRoute: (fingerprint: string) => invoke<RouteTest>('connect_test_route', { fingerprint }),
   bridgeStatus: () => invoke<BridgeStatus>('connect_bridge_status'),
   enableBridge: (enabled: boolean) => invoke<void>('connect_enable_bridge', { enabled }),
   saveBridgeTarget: (target: BridgeTarget) => invoke<void>('connect_save_bridge_target', { target }),
@@ -128,6 +142,7 @@ export function connectError(cause: unknown) {
     : cause === 'connectPairExpired' ? 'A solicitação terminou. Inicie um novo pareamento.'
     : cause === 'connectAddressInUse' ? 'A porta local está ocupada.'
     : cause === 'connectPrivateAddress' ? 'Informe um endereço IPv4 privado ou da sua VPN, seguido da porta.'
+    : cause === 'connectOtherNetwork' ? 'O outro computador não foi alcançado pela rede local. Conecte os dois à mesma rede e tente de novo.'
     : cause === 'connectUpdateRequired' ? updateRequiredText
     : cause === 'connectBridgeDestination' ? 'Confira o MAC da placa de rede e o broadcast específico da rede de casa.'
     : cause === 'connectInvalidFile' ? 'Confira a pasta ou selecione até quatro arquivos locais de até 512 MiB cada.'

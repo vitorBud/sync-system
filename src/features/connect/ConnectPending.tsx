@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Dialog } from '../../components/Dialog';
 import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
-import { connectApi, connectError, type FileRequest, type Pairing } from './api';
+import { connectApi, connectError, type FileRequest, type Pairing, type RouteOffer } from './api';
+import { RouteAnswer } from './RouteSetup';
 import { TransferList } from './TransferList';
 import { useConnect } from './useConnect';
 
@@ -35,6 +36,7 @@ export function ConnectPending() {
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [fileRequest, setFileRequest] = useState<FileRequest>();
+  const [offer, setOffer] = useState<RouteOffer>();
 
   async function perform(operation: () => Promise<unknown>, onSuccess?: () => void) {
     setBusy(true);
@@ -44,8 +46,8 @@ export function ConnectPending() {
     finally { refresh(); setBusy(false); }
   }
 
-  const waiting = !!status && (status.pairings.length > 0 || status.fileRequests.length > 0 || status.transfers.length > 0);
-  if (!waiting && !feedback && !status?.pairingConnecting) return null;
+  const waiting = !!status && (status.pairings.length > 0 || status.fileRequests.length > 0 || !!status.routeOffers?.length || status.transfers.length > 0);
+  if (!waiting && !feedback && !offer && !status?.pairingConnecting) return null;
   return <section className="connect-pending glass-surface" aria-labelledby="connect-pending-title">
     <h2 id="connect-pending-title" tabIndex={-1}>Aguardando você</h2>
     {status?.pairingConnecting && <p className="motion-loading" role="status">Conectando para obter o código de pareamento…</p>}
@@ -59,8 +61,16 @@ export function ConnectPending() {
       <div className="device-actions"><button type="button" className="ui-button ui-button-primary" disabled={busy}
         onClick={() => setFileRequest(request)}>Revisar pedido</button></div>
     </li>)}</ul>}
+    {!!status?.routeOffers?.length && <ul className="connect-list">{status.routeOffers.map(item => <li key={item.id}>
+      <div className="device-heading"><strong>Usar fora de casa</strong>
+        <SensitiveValue kind="name" label="Computador que pediu a rota" value={item.peerName} /></div>
+      <small>Ele quer se conectar a este computador também pela rede privada.</small>
+      <div className="device-actions"><button type="button" className="ui-button ui-button-primary" disabled={busy}
+        onClick={() => setOffer(item)}>Revisar pedido</button></div>
+    </li>)}</ul>}
     {status && <TransferList active={status.transfers} history={[]} busy={busy} perform={perform} />}
     {feedback && <p className="control-feedback" role="status">{feedback}</p>}
+    {offer && <RouteAnswer offer={offer} dismiss={() => { setOffer(undefined); refresh(); }} />}
     {fileRequest && <Dialog title="Autorizar envio de arquivo" onCancel={() => setFileRequest(undefined)} busy={busy}>
       {close => <>
         <p><SensitiveValue kind="name" label="Dispositivo solicitante" value={fileRequest.peerName} /> pediu <strong><PrivateText value={fileRequest.title} /></strong> pelo Memory.</p>

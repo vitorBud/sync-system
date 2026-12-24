@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SensitiveInput } from '../../design-system/privacy/SensitiveValue';
-import { connectApi, type ConnectStatus, type Peer } from './api';
+import { connectApi, connectError, routeTestText, type ConnectStatus, type Peer } from './api';
+import { RouteSetup } from './RouteSetup';
 
 type Operation = (operation: () => Promise<unknown>) => Promise<void>;
 
@@ -27,18 +28,43 @@ function EndpointForm({ saved, label, busy, onSave, perform }: {
 export function AnywhereLocal({ status, busy, perform }: { status: ConnectStatus; busy: boolean; perform: Operation }) {
   return <details className="connect-anywhere">
     <summary className="module-summary">SYNC Anywhere</summary>
-    <p>Em cada computador pareado, conecte sua rede privada e informe aqui o endereço IPv4 dela com uma porta, por exemplo 44763. Depois, salve o endereço do outro computador no pareamento dele.</p>
+    <p>Com uma VPN sua ligada nos dois computadores, abra o computador pareado e escolha "Usar fora de casa". O SYNC encontra o endereço e a porta.</p>
     <p role="status">{status.privateListenerReady ? 'Recebimento pela rede privada ativo.' : status.privateListener
       ? status.privateListenerIssue ?? 'Verificando o endereço e a porta da rede privada…' : 'Recebimento pela rede privada desativado.'}</p>
-    <EndpointForm saved={status.privateListener ?? null} label="Endereço e porta deste computador na rede privada"
-      busy={busy} perform={perform} onSave={connectApi.setPrivateListener} />
+    <details className="connect-anywhere">
+      <summary>Preencher manualmente</summary>
+      <EndpointForm saved={status.privateListener ?? null} label="Endereço e porta deste computador na rede privada"
+        busy={busy} perform={perform} onSave={connectApi.setPrivateListener} />
+    </details>
   </details>;
 }
 
 export function AnywherePeer({ peer, busy, perform }: { peer: Peer; busy: boolean; perform: Operation }) {
+  const [setup, setSetup] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [result, setResult] = useState('');
+  async function test() {
+    setTesting(true);
+    setResult('');
+    try { setResult(routeTestText[await connectApi.testRoute(peer.fingerprint)]); }
+    catch (cause) { setResult(connectError(cause)); }
+    finally { setTesting(false); }
+  }
   return <details className="connect-anywhere">
-    <summary>Rota privada{peer.privateEndpoint ? ' · Configurada' : ' · Sem configuração'}</summary>
-    <EndpointForm saved={peer.privateEndpoint ?? null} label="Endereço e porta do outro computador na rede privada"
-      busy={busy} perform={perform} onSave={endpoint => connectApi.setPrivateEndpoint(peer.fingerprint, endpoint)} />
+    <summary>Usar fora de casa{peer.privateEndpoint ? ' · Configurado' : ' · Sem configuração'}</summary>
+    <p>Usa uma VPN sua, ligada nos dois computadores. O SYNC não abre portas para a internet.</p>
+    <div className="device-actions">
+      <button type="button" className={`ui-button${peer.privateEndpoint ? '' : ' ui-button-primary'}`} disabled={busy}
+        onClick={() => setSetup(true)}>{peer.privateEndpoint ? 'Configurar de novo' : 'Configurar'}</button>
+      {peer.privateEndpoint && <button type="button" className="ui-button" disabled={busy || testing}
+        onClick={() => void test()}>{testing ? 'Testando…' : 'Testar rota'}</button>}
+    </div>
+    {result && <p role="status">{result}</p>}
+    <details className="connect-anywhere">
+      <summary>Preencher manualmente</summary>
+      <EndpointForm saved={peer.privateEndpoint ?? null} label="Endereço e porta do outro computador na rede privada"
+        busy={busy} perform={perform} onSave={endpoint => connectApi.setPrivateEndpoint(peer.fingerprint, endpoint)} />
+    </details>
+    {setup && <RouteSetup peer={peer} dismiss={() => setSetup(false)} />}
   </details>;
 }

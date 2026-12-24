@@ -1087,3 +1087,65 @@ fn the_local_port_stays_the_same_and_has_an_alternative() {
     assert_eq!(port(&third), saved);
     stop(third);
 }
+
+#[test]
+fn a_private_route_is_exchanged_only_after_both_sides_agree() {
+    let directory = tempfile::tempdir().unwrap();
+    let a = isolated_peer(&directory.path().join("a"), "MacBook");
+    let b = isolated_peer(&directory.path().join("b"), "Avell");
+    pair(&a, &b);
+    let (a_key, b_key) = (key_of(&a), key_of(&b));
+    probe_soon(&a, &b_key);
+    probe_soon(&b, &a_key);
+    wait_for(|| {
+        let state = a.state().unwrap();
+        (Connect::require(&state, &b_key, Feature::Routes).is_ok()
+            && Connect::transfer_target(&state, &b_key).is_ok())
+        .then_some(())
+    });
+    assert_eq!(a.test_route(&b_key).unwrap(), RouteTest::NotConfigured);
+    let endpoint = || {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        listener.local_addr().unwrap().to_string()
+    };
+    let (own, other) = (endpoint(), endpoint());
+    let configured = |agent: &Connect, key: &str| {
+        let state = agent.state().unwrap();
+        let peer = store::find(&state.db, key).unwrap().unwrap();
+        (
+            state.private_listener.map(|address| address.to_string()),
+            peer.private_endpoint,
+        )
+    };
+    assert!(a.offer_route(&b_key, "8.8.8.8:44763").is_err());
+
+    let offer = |answer: Option<String>| {
+        thread::scope(|scope| {
+            let asking = scope.spawn(|| a.offer_route(&b_key, &own));
+            let view = wait_for(|| b.status().unwrap().route_offers.into_iter().next());
+            assert!(b.answer_route(&view.id, answer).unwrap());
+            asking.join().unwrap().unwrap()
+        })
+    };
+    assert!(!offer(None));
+    assert_eq!(configured(&a, &b_key), (None, None));
+    assert_eq!(configured(&b, &a_key), (None, None));
+
+    assert!(offer(Some(other.clone())));
+    assert_eq!(
+        configured(&a, &b_key),
+        (Some(own.clone()), Some(other.clone()))
+    );
+    assert_eq!(configured(&b, &a_key), (Some(other), Some(own)));
+    assert!(b.status().unwrap().route_offers.is_empty());
+    wait_for(|| (a.test_route(&b_key).unwrap() == RouteTest::Ready).then_some(()));
+    wait_for(|| (b.test_route(&a_key).unwrap() == RouteTest::Ready).then_some(()));
+
+    // Remover a rota de um lado basta para que ele deixe de aceitá-la.
+    b.set_private_endpoint(&a_key, None).unwrap();
+    assert_eq!(a.test_route(&b_key).unwrap(), RouteTest::NotAuthorized);
+    a.set_private_endpoint(&b_key, Some(endpoint())).unwrap();
+    assert_eq!(a.test_route(&b_key).unwrap(), RouteTest::NoAnswer);
+    a.stop(false).unwrap();
+    b.stop(false).unwrap();
+}

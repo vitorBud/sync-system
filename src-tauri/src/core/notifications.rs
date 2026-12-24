@@ -75,6 +75,9 @@ fn message(event: &Event, wanted: Preferences) -> Option<&'static str> {
                 RequestKind::Pairing => {
                     "Um computador quer parear com este. Compare o código no SYNC."
                 }
+                RequestKind::Route => {
+                    "Um computador pareado quer configurar o acesso de fora de casa."
+                }
                 RequestKind::SharedFile => "Um computador pareado pediu um arquivo.",
                 RequestKind::IncomingFile => {
                     "Um computador pareado quer enviar um arquivo. Escolha onde salvar."

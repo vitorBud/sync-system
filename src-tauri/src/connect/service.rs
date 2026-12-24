@@ -33,6 +33,7 @@ use super::{
     transport::{Channel, Tls},
 };
 
+mod anywhere;
 mod capabilities;
 mod pairing;
 mod relay;
@@ -41,6 +42,8 @@ mod session;
 mod sync;
 mod transfers;
 
+use anywhere::{RouteOffer, RouteOfferView};
+pub(in crate::connect) use anywhere::RouteTest;
 use routes::{discovery_socket, local_address};
 
 const PAIR_WAIT: Duration = Duration::from_secs(75);
@@ -178,6 +181,7 @@ pub(crate) struct Status {
     transfers: Vec<TransferView>,
     transfer_history: Vec<TransferView>,
     file_requests: Vec<FileRequestView>,
+    route_offers: Vec<RouteOfferView>,
 }
 
 struct Reachability {
@@ -210,6 +214,7 @@ struct State {
     export_errors: HashMap<String, &'static str>,
     shared_revision: u32,
     file_requests: HashMap<String, FileRequest>,
+    route_offers: HashMap<String, RouteOffer>,
     features: HashMap<String, Known>,
     /// Última presença avisada aos outros módulos.
     announced: HashMap<String, bool>,
@@ -322,6 +327,7 @@ impl Connect {
                 export_errors: HashMap::new(),
                 shared_revision: 0,
                 file_requests: HashMap::new(),
+                route_offers: HashMap::new(),
                 features: HashMap::new(),
                 announced: HashMap::new(),
             }),
@@ -480,6 +486,7 @@ impl Connect {
         state.pending.clear();
         state.outgoing_pair = None;
         state.file_requests.clear();
+        state.route_offers.clear();
         state.features.clear();
         // Desligar o Connect não diz nada sobre os outros computadores.
         state.announced.clear();
@@ -639,6 +646,11 @@ impl Connect {
                 .values()
                 .filter(|request| request.expires > Instant::now())
                 .map(|request| request.view.clone())
+                .collect(),
+            route_offers: state
+                .route_offers
+                .values()
+                .map(|offer| offer.view.clone())
                 .collect(),
         })
     }

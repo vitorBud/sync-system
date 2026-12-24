@@ -6,6 +6,18 @@ O Connect tenta a LAN primeiro e usa a rota privada cadastrada se a conexão loc
 
 Cada computador precisa estar ligado com o SYNC Connect ativo para responder ou transferir. O Memory pode mostrar a última cópia recebida de uma origem sem comunicação. A cópia tem horário de sincronização e pode estar desatualizada, inclusive após uma revogação feita no outro computador enquanto ele estava inacessível. Revogar na origem interrompe novos envios imediatamente. A cópia remota recebe a revogação na próxima sincronização autenticada.
 
+## Configurar com o assistente
+
+1. Ligue a mesma VPN nos dois computadores e conecte os dois à rede local de casa.
+2. Em Dispositivos, abra o computador pareado e escolha "Usar fora de casa" e "Configurar".
+3. Escolha o endereço deste computador na rede privada. O SYNC já indica uma porta livre, a partir da 44763.
+4. Aceite o pedido no outro computador e escolha o endereço dele.
+5. O SYNC grava os dois endereços e testa a rota.
+
+A troca só acontece pela rede local, entre computadores já pareados, e exige um gesto em cada lado. Ela não muda o pareamento nem as permissões. "Testar rota" repete a verificação e diz se o outro computador respondeu, se outro computador atende naquele endereço ou se falta configurar o outro lado. Os dois precisam desta versão; com a 0.2.3, use "Preencher manualmente".
+
+Um adaptador de VPN nunca conta como rede local, mesmo quando se apresenta ao sistema como placa comum. Por isso, um pareamento novo não funciona pela VPN, e o endereço local de um computador só é usado na mesma rede. A porta da rede local fica igual entre reinícios. Se outro programa a ocupar, o SYNC usa outra naquela sessão.
+
 ## Escolher uma rede privada
 
 | Opção | Infraestrutura e licença |

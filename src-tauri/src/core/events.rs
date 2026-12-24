@@ -19,6 +19,7 @@ pub(crate) enum RequestKind {
     Pairing,
     SharedFile,
     IncomingFile,
+    Route,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

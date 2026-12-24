@@ -120,6 +120,18 @@ export function PendingActions({ onReview, compact }: {
           {peer(request.peerName)} pediu <b><PrivateText value={request.title} /></b>. Depois de autorizar, aceite o recebimento lá.
         </Card>;
       }
+      case 'route': {
+        const { offer } = action;
+        return <Card key={action.id} icon="route" title="Usar fora de casa"
+          expiresAtUtcMs={action.expiresAtUtcMs} now={now}
+          actions={<>
+            <button type="button" className="ui-button" disabled={disabled}
+              onClick={() => void perform(action.id, () => connectApi.answerRoute(offer.id, null))}>Recusar</button>
+            <button type="button" className="ui-button ui-button-primary" onClick={onReview}>Revisar pedido</button>
+          </>}>
+          {peer(offer.peerName)} quer se conectar a este computador também pela rede privada.
+        </Card>;
+      }
       case 'pairing': {
         const { pairing } = action;
         return <Card key={action.id} icon="connect" title={pairing.incoming ? 'Pedido de pareamento' : 'Pareamento em andamento'}

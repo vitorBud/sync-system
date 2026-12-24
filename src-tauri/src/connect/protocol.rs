@@ -124,6 +124,10 @@ pub(super) enum Operation {
     Features {
         names: Names,
     },
+    /// Endereço de quem pede na rede privada. Só pela rede local e com `Feature::Routes`.
+    RouteOffer {
+        endpoint: String,
+    },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -142,4 +146,6 @@ pub(super) enum Reply {
     BridgeReceived,
     BridgeWake { outcome: bridge::Outcome },
     Features { names: Names },
+    /// Sem endereço quando a oferta não foi aceita.
+    RouteDecision { endpoint: Option<String> },
 }

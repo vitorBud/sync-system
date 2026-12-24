@@ -19,10 +19,16 @@ pub(super) enum Feature {
     SharedMemory,
     Files,
     Bridge,
+    Routes,
 }
 
 /// O que esta versão oferece.
-const LOCAL: &[Feature] = &[Feature::SharedMemory, Feature::Files, Feature::Bridge];
+const LOCAL: &[Feature] = &[
+    Feature::SharedMemory,
+    Feature::Files,
+    Feature::Bridge,
+    Feature::Routes,
+];
 /// O que a 0.2.3 já fazia, sem anunciar.
 const BASELINE: &[Feature] = &[Feature::SharedMemory, Feature::Files, Feature::Bridge];
 
@@ -32,6 +38,7 @@ impl Feature {
             Self::SharedMemory => "sharedMemory",
             Self::Files => "files",
             Self::Bridge => "bridge",
+            Self::Routes => "routes",
         }
     }
 }

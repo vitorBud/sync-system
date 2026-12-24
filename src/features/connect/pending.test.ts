@@ -12,12 +12,13 @@ test('a central lista primeiro o que vence ao chegar e só conta o que pede aç�
     transfers: [transfer('saindo', false, 'waitingForAcceptance'), transfer('chegando', true, 'awaitingDestination'),
       transfer('copiando', true, 'streaming')],
     fileRequests: [{ id: 'pedido', title: 'teste.txt', peerName: 'Outro', expiresAtUtcMs: 9_000 }],
+    routeOffers: [{ id: 'rota', peerName: 'Outro', expiresAtUtcMs: 7_000 }],
     pairings: [{ id: 'par', name: 'Outro', incoming: true, expiresAtUtcMs: 5_000, confirmed: false },
       { id: 'confirmado', name: 'Outro', incoming: true, expiresAtUtcMs: 5_000, confirmed: true }],
   }));
   assert.deepEqual(actions.map(action => action.kind + ':' + action.id),
-    ['incoming:chegando', 'fileRequest:pedido', 'pairing:par', 'outgoing:saindo']);
-  assert.equal(actionCount(actions), 3);
+    ['incoming:chegando', 'fileRequest:pedido', 'route:rota', 'pairing:par', 'outgoing:saindo']);
+  assert.equal(actionCount(actions), 4);
   assert.equal(actions[0].expiresAtUtcMs, 1_000 + TRANSFER_WAIT_MS);
   assert.deepEqual(pendingActions(undefined), []);
 });

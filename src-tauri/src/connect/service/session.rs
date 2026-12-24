@@ -183,6 +183,9 @@ impl Connect {
                 self.changed();
                 channel.send(&Frame::new(id, Reply::BridgeWake { outcome }))
             }
+            Operation::RouteOffer { endpoint } => {
+                self.receive_route_offer(live, &mut channel, id, &body.from, &endpoint)
+            }
             Operation::Features { names } => {
                 if !channel.features || !names.valid() {
                     return Err(denied());
