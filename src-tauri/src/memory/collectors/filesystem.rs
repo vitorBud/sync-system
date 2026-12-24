@@ -6,6 +6,7 @@ use std::{
     time::SystemTime,
 };
 
+use super::volume;
 use crate::memory::models::{CollectorKind, MemoryError, MemoryResult, WatchedFolder};
 
 const MAX_PENDING: usize = 256;
@@ -202,6 +203,180 @@ pub(crate) fn validate_folder(selected: &Path, home: &Path) -> MemoryResult<Path
     Ok(canonical_home.join(relative))
 }
 
+/// Uma pasta escolhida agora, com o disco dela quando não é o do sistema.
+pub(crate) struct Selected {
+    pub(crate) path: PathBuf,
+    pub(crate) volume: Option<String>,
+}
+
+/// Aceita pastas do usuário e, com autorização explícita, pastas de outro disco fixo.
+/// A recusa diz o motivo.
+pub(crate) fn select_folder(
+    selected: &Path,
+    home: &Path,
+    other_disk: bool,
+) -> MemoryResult<Selected> {
+    if within_home(selected, home).is_some() {
+        return match validate_folder(selected, home) {
+            Ok(path) => Ok(Selected { path, volume: None }),
+            Err(MemoryError::InvalidFolder) => Err(refusal(selected, home)),
+            Err(error) => Err(error),
+        };
+    }
+    let (path, volume) = external_folder(selected, home)?;
+    if !other_disk {
+        return Err(MemoryError::FolderOtherDisk);
+    }
+    Ok(Selected {
+        path,
+        volume: Some(volume),
+    })
+}
+
+fn within_home(selected: &Path, home: &Path) -> Option<PathBuf> {
+    relative_under(selected, home).or_else(|| relative_under(selected, &home.canonicalize().ok()?))
+}
+
+fn external_folder(selected: &Path, home: &Path) -> MemoryResult<(PathBuf, String)> {
+    if !selected.is_absolute()
+        || selected
+            .components()
+            .any(|part| part == Component::ParentDir)
+        || !text_ok(selected.to_str().unwrap_or_default(), 3_500)
+    {
+        return Err(MemoryError::InvalidFolder);
+    }
+    let path = selected.canonicalize().map_err(folder_error)?;
+    if path_key(&path) != path_key(selected) {
+        return Err(MemoryError::FolderLinked);
+    }
+    let disk = volume::fixed(&path, home)?;
+    let relative = relative_under(&path, &disk.root).ok_or(MemoryError::InvalidFolder)?;
+    if relative.as_os_str().is_empty() {
+        return Err(MemoryError::FolderRoot);
+    }
+    if !relative_ok(&relative, false) || system_folder(&relative) {
+        return Err(MemoryError::FolderProtected);
+    }
+    match inspect(&disk.root, &relative) {
+        Ok(Some(metadata)) if metadata.is_dir() => Ok((path, disk.id)),
+        Ok(_) => Err(MemoryError::FolderUnavailable),
+        Err(MemoryError::InvalidFolder) => Err(MemoryError::FolderLinked),
+        Err(error) => Err(error),
+    }
+}
+
+/// Outro disco pode ter um sistema instalado ou perfis de outras pessoas.
+fn system_folder(relative: &Path) -> bool {
+    let parts = relative
+        .iter()
+        .map(|part| part.to_string_lossy().to_lowercase())
+        .collect::<Vec<_>>();
+    match parts[0].as_str() {
+        "windows"
+        | "windows.old"
+        | "program files"
+        | "program files (x86)"
+        | "programdata"
+        | "perflogs"
+        | "recovery"
+        | "$recycle.bin"
+        | "system volume information"
+        | "system"
+        | "applications"
+        | "private" => true,
+        "users" => parts.len() < 3,
+        _ => false,
+    }
+}
+
+/// Explica por que uma pasta dentro da pasta do usuário foi recusada.
+fn refusal(selected: &Path, home: &Path) -> MemoryError {
+    let Some(relative) = within_home(selected, home) else {
+        return MemoryError::FolderOutsideHome;
+    };
+    if relative.as_os_str().is_empty() {
+        return MemoryError::FolderRoot;
+    }
+    if !relative_ok(&relative, false) {
+        return MemoryError::FolderProtected;
+    }
+    match inspect(home, &relative) {
+        Err(MemoryError::InvalidFolder) => MemoryError::FolderLinked,
+        _ => MemoryError::InvalidFolder,
+    }
+}
+
+/// Por que uma subpasta de uma pasta autorizada fica fora do índice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Skip {
+    Excluded,
+    Hidden,
+    Generated,
+    /// Credenciais, chaves e perfis. O nome da pasta nunca é guardado.
+    Protected,
+    Linked,
+    Permission,
+    Depth,
+    Limit,
+}
+
+impl Skip {
+    pub(crate) fn as_str(self) -> &'static str {
+        match self {
+            Self::Excluded => "excluded",
+            Self::Hidden => "hidden",
+            Self::Generated => "generated",
+            Self::Protected => "protected",
+            Self::Linked => "linked",
+            Self::Permission => "permission",
+            Self::Depth => "depth",
+            Self::Limit => "limit",
+        }
+    }
+
+    /// Classifica uma subpasta recusada por `index_metadata`.
+    pub(crate) fn of(name: &str) -> Self {
+        let lower = name.to_lowercase();
+        if sensitive_name(&lower)
+            || matches!(lower.as_str(), "credentials" | "secrets" | "keychains")
+            || lower.starts_with("credentials.")
+            || lower.starts_with("secrets.")
+        {
+            Self::Protected
+        } else if lower.starts_with('.') {
+            Self::Hidden
+        } else if private_component(&lower) {
+            Self::Generated
+        } else {
+            Self::Linked
+        }
+    }
+}
+
+fn sensitive_name(name: &str) -> bool {
+    matches!(
+        name,
+        "login data"
+            | "cookies"
+            | "history"
+            | "profiles"
+            | "browser profiles"
+            | "authentication"
+            | "auth"
+            | "keyring"
+            | "credential manager"
+            | "user data"
+            | "tokens"
+            | "oauth"
+            | "vault"
+            | "1password"
+            | "bitwarden"
+    ) || name.starts_with("password")
+        || name.starts_with("credential")
+        || name.ends_with(".kdb")
+}
+
 fn relative_ok(path: &Path, allow_temporary_leaf: bool) -> bool {
     if !path.to_str().is_some_and(|text| text_ok(text, 3_500)) {
         return false;
@@ -225,28 +400,9 @@ fn relative_ok(path: &Path, allow_temporary_leaf: bool) -> bool {
 
 pub(crate) fn index_metadata(root: &Path, relative: &Path) -> MemoryResult<Option<Metadata>> {
     if !relative_ok(relative, false)
-        || relative.components().any(|part| {
-            let name = part.as_os_str().to_string_lossy().to_ascii_lowercase();
-            matches!(
-                name.as_str(),
-                "login data"
-                    | "cookies"
-                    | "history"
-                    | "profiles"
-                    | "browser profiles"
-                    | "authentication"
-                    | "auth"
-                    | "keyring"
-                    | "credential manager"
-                    | "user data"
-            ) || name.starts_with("password")
-                || name.starts_with("credential")
-                || matches!(
-                    name.as_str(),
-                    "tokens" | "oauth" | "vault" | "1password" | "bitwarden"
-                )
-                || name.ends_with(".kdb")
-        })
+        || relative
+            .components()
+            .any(|part| sensitive_name(&part.as_os_str().to_string_lossy().to_ascii_lowercase()))
     {
         return Err(MemoryError::InvalidFolder);
     }
@@ -273,6 +429,8 @@ pub(crate) struct Policy {
     pub(crate) folders: Vec<WatchedFolder>,
     pub(crate) excluded: Vec<String>,
     pub(crate) allowed: [bool; 3],
+    /// Pastas autorizadas em outros discos, com a identidade do disco.
+    pub(crate) volumes: Vec<(String, String)>,
 }
 
 pub(crate) struct Location<'a> {
@@ -286,9 +444,21 @@ impl Policy {
     pub(crate) fn validate_root(&self, root: &Path) -> MemoryResult<()> {
         let home = self.home.as_deref().ok_or(MemoryError::FolderUnavailable)?;
         if self.excluded_path(root) {
-            return Err(MemoryError::InvalidFolder);
+            return Err(MemoryError::FolderExcluded);
         }
-        validate_folder(root, home)?;
+        if within_home(root, home).is_some() {
+            return validate_folder(root, home).map(|_| ());
+        }
+        let key = path_key(root);
+        let (_, authorized) = self
+            .volumes
+            .iter()
+            .find(|(path, _)| *path == key)
+            .ok_or(MemoryError::FolderOtherDisk)?;
+        let (_, current) = external_folder(root, home)?;
+        if current != *authorized {
+            return Err(MemoryError::FolderUnavailable);
+        }
         Ok(())
     }
     pub(crate) fn excluded_path(&self, path: &Path) -> bool {

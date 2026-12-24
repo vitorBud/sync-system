@@ -3,6 +3,7 @@ mod collectors;
 pub(crate) mod commands;
 mod connect_export;
 mod db;
+pub(crate) mod folders;
 mod insights;
 mod migrations;
 pub(crate) mod models;

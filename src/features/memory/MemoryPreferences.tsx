@@ -4,6 +4,7 @@ import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryCollectors } from './MemoryCollectors';
+import { MemoryFolders } from './MemoryFolders';
 import { MemoryIndexSources } from './MemoryIndexSources';
 import { formatDateTime } from './time';
 import type { DeviceIdentity, Exclusion, MemoryStatus, RecordCounts, Retention, MemoryPreferences as Preferences } from './types';
@@ -224,6 +225,7 @@ export function MemoryPreferences({ initialPanel, status, onClose, onPreferences
         </details>
       </section>
       <MemoryCollectors status={status} busy={busy} perform={perform} onStatus={onStatus} onFeedback={setFeedback} />
+      <MemoryFolders enabled={storage.preferences.enabled} paused={storage.preferences.paused} />
       <MemoryIndexSources enabled={storage.preferences.enabled} paused={storage.preferences.paused} />
       <form className="memory-preference-section memory-retention" onSubmit={event => {
         event.preventDefault();

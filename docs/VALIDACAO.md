@@ -105,6 +105,12 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 2. No Mac, abra Dispositivos. **Esperado:** o pareamento novo oferece "Vincular a um cadastro", ou o próprio cartão do Avell pede a confirmação.
 3. Desligue o SYNC da conta antiga e vincule ao cadastro do Avell. **Esperado:** um só cartão, com o mesmo nome, RustDesk e despertar, e nenhuma pasta compartilhada até você escolher de novo.
 
+### P1. Pastas autorizadas (PC Gamer com segundo disco e MacBook)
+1. Antes de atualizar, anote quais pastas estão no histórico e no Índice pessoal. Atualize e abra Memória, Fontes e privacidade. **Esperado:** cada pasta aparece uma vez, com as mesmas permissões de antes.
+2. Adicione uma pasta de outro disco sem marcar a opção. **Esperado:** recusa explicada. Marque e escolha de novo. **Esperado:** pasta com o selo "Outro disco" e busca funcionando.
+3. Compartilhe essa pasta e desligue a busca dela. **Esperado:** os resultados saem do outro computador na próxima conexão.
+4. Tente um pendrive. **Esperado:** recusa explicada.
+
 ## Resultados
 
 | Data | Roteiro | Versões | Computadores | Resultado |

@@ -181,7 +181,7 @@ impl Connect {
         } else {
             let Some((memory, revision)) = self.0.memory.as_ref().and_then(|memory| {
                 memory
-                    .export_revision()
+                    .export_revision(&grant)
                     .ok()
                     .map(|revision| (memory, revision))
             }) else {
@@ -205,7 +205,9 @@ impl Connect {
         };
         let mut state = self.state()?;
         self.trusted(&state, live, channel, remote)?;
-        if shared::read_grant(&state.db, fingerprint).map_err(io::Error::other)? != (grant, epoch) {
+        if shared::read_grant(&state.db, fingerprint).map_err(io::Error::other)?
+            != (grant.clone(), epoch)
+        {
             return Err(denied());
         }
         if has_selection
@@ -213,7 +215,7 @@ impl Connect {
                 .0
                 .memory
                 .as_ref()
-                .and_then(|service| service.export_revision().ok())
+                .and_then(|service| service.export_revision(&grant).ok())
                 != Some(revision)
         {
             state.export_errors.insert(

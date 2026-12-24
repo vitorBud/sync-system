@@ -71,9 +71,9 @@ export function ShareDialog({ peer, dismiss }: { peer: Peer; dismiss: () => void
         {(['folders', 'projects'] as const).filter(kind => kind === 'folders' ?
           grant.categories.includes('files') : grant.categories.some(category => projectCategories.includes(category)))
           .map(kind => <fieldset key={kind} disabled={busy}>
-            <legend>{kind === 'folders' ? 'Pastas do índice pessoal' : 'Projetos autorizados'}</legend>
-            {kind === 'folders' ? <p>{choices.folders.length ? 'Pastas usadas só no histórico ficam fora desta lista.'
-              : 'Adicione uma pasta ao Índice pessoal em Memória, Fontes e privacidade.'}</p>
+            <legend>{kind === 'folders' ? 'Pastas' : 'Projetos autorizados'}</legend>
+            {kind === 'folders' ? <p>{choices.folders.length ? 'Aparecem aqui as pastas com a busca ligada.'
+              : 'Ligue a busca de uma pasta em Memória, Fontes e privacidade.'}</p>
               : !choices.projects.length && <p>Autorize um projeto na Memória.</p>}
             {choices[kind].map(item => <label className="check-label" key={item.scope.id}>
               <input type="checkbox" checked={grant[kind].some(scope => sameScope(scope, item.scope))}

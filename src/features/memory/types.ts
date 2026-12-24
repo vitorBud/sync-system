@@ -10,7 +10,6 @@ export type MemoryStatus = {
 };
 
 export type CollectorKind = 'applications' | 'files' | 'downloads';
-export type FolderKind = Exclude<CollectorKind, 'applications'>;
 export type CollectorState = 'disabled' | 'awaitingConsent' | 'initializing' | 'recording' | 'idle' |
   'paused' | 'unavailable' | 'permissionRequired' | 'error' | 'noFolders';
 export type CollectorStatus = { kind: CollectorKind; authorized: boolean; state: CollectorState; requiredConsentVersion: number };
@@ -20,7 +19,6 @@ export type ActiveApplication = {
   startedAtUtcMs: number;
   lastActivityAtUtcMs: number;
 };
-export type WatchedFolder = { id: string; path: string; kind: FolderKind };
 export type FileLocation = { path: string; exists: boolean };
 
 export type MemoryPreferences = {

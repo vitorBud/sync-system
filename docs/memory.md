@@ -77,11 +77,28 @@ Os comandos são registrados para uso pela janela principal e operam através do
 | `memory_remove_exclusion` | Mesmo argumento da inclusão. Retorna se houve remoção. |
 | `memory_clear_history` | `{ confirmed: true }`. Retorna as quantidades removidas. |
 | `memory_retry` | Repete a inicialização após falha e devolve o estado atual. |
-| `memory_set_collector` | `{ kind, enabled, accepted, consentVersion }` autoriza ou desativa `applications`, `files` ou `downloads`. Ao habilitar, exige aceite explícito. |
-| `memory_watched_folders` | Lista os IDs, caminhos e finalidades das pastas autorizadas. |
-| `memory_choose_folder` | `{ kind }` abre o seletor nativo para `files` ou `downloads`. Retorna a lista atualizada ou `null` quando cancelado. |
-| `memory_revoke_folder` | `{ folderId }` retira a autorização e retorna a lista atualizada. |
+| `memory_set_collector` | `{ kind, enabled, accepted, consentVersion }` autoriza ou desativa `applications`. O histórico de arquivos é ligado por pasta. |
+| `memory_folders` | Lista única de pastas: histórico, busca, disco, motivo de indisponibilidade e subpastas que ficaram de fora. |
+| `memory_choose_folder` | `{ uses, otherDisk, accepted, consentVersion }` abre o seletor nativo. `uses` aceita `history` e `search`. Retorna a lista ou `null` quando cancelado. |
+| `memory_set_folder_use` | `{ folderId, folderUse, enabled, accepted, consentVersion }` liga ou desliga um uso de uma pasta já listada. |
+| `memory_remove_folder` | `{ folderId }` retira todos os usos e retorna a lista. Arquivos e histórico ficam. |
 | `memory_record_location` | `{ recordId }` retorna o caminho revalidado e informa se o arquivo está presente. Retorna `null` quando a localização não pode mais ser consultada. |
+
+## Pastas
+
+**Memória → Fontes e privacidade → Pastas** mostra uma lista só. Cada pasta tem três permissões independentes:
+
+- **Busca neste computador**. Guarda nome, extensão, tamanho e datas. Desligar apaga esses dados e encerra o compartilhamento da pasta.
+- **Histórico**. Registra alterações de arquivos ou, na pasta de downloads do sistema, só os downloads concluídos. Ligar numa pasta não liga nas outras. Desligar mantém o que já foi registrado.
+- **Compartilhamento**. Exige a busca ligada e continua sendo escolhido por computador, em **Dispositivos**.
+
+A migração (esquema v6) leva cada escolha anterior para a mesma pasta, sem ligar nada. Uma pasta que estava só no histórico continua só no histórico, e uma pasta cujo coletor estava desligado continua sem histórico.
+
+Pastas em outro disco fixo exigem marcar essa opção ao autorizar. A permissão vale para aquele disco: outro disco montado no mesmo lugar não a herda. Pendrives, imagens de disco, pastas de rede, raízes de disco, pastas do sistema e perfis de outras pessoas são recusados, com o motivo na tela. Projetos continuam restritos à pasta do usuário.
+
+Depois de cada leitura, a pasta informa quantas subpastas ficaram de fora e por quê. Nomes de pastas de senha, chave ou perfil não são guardados.
+
+O Connect só refaz a lista compartilhada quando muda algo que aquele computador pode receber. Triggers do banco marcam mudanças no índice, nos projetos, no histórico, nas sessões e nas exclusões. Sessões, Git e continuidade são revistos também a cada hora.
 
 ## Interface da memória
 
@@ -94,7 +111,7 @@ O painel **Privacidade** reúne o aceite, o estado de cada coletor, as pastas au
 ## Sprint 1 · Projetos, contextos e continuidade
 
 - **Contextos** é a visualização inicial. A Memória também oferece **Timeline**, com opção de **Lista**, e **Resumo**. A pesquisa combina termos, categoria, projeto e o dia selecionado ou os 30 dias terminados nessa data. O resumo usa todos os registros correspondentes no banco local.
-- Em **Gerenciar projetos**, selecione uma pasta na janela nativa e edite seu nome. A autorização de projeto é separada das pastas do coletor de arquivos. Para ver alterações de arquivos de um projeto, habilite esse coletor em **Privacidade** e autorize uma pasta que o inclua. O projeto autorizado mais específico recebe a relação com cada arquivo. O identificador do projeto continua estável se ele for revogado e autorizado novamente.
+- Em **Gerenciar projetos**, selecione uma pasta na janela nativa e edite seu nome. A autorização de projeto é separada das pastas do coletor de arquivos. Para ver alterações de arquivos de um projeto, ligue o histórico de uma pasta que o inclua em **Fontes e privacidade → Pastas**. O projeto autorizado mais específico recebe a relação com cada arquivo. O identificador do projeto continua estável se ele for revogado e autorizado novamente.
 - A leitura Git exige consentimento por projeto e usa o Git de instalações convencionais do Windows ou macOS. Uma subpasta é identificada como parte do repositório. Para consultar o Git, autorize a raiz. Worktrees vinculadas usam os metadados locais validados da árvore principal. A leitura tem tempo e saída limitados e usa comandos sem gravação nem busca remota. O estado de alterações Git conta arquivos no índice. O histórico mostra alterações em arquivos observados pelo coletor separadamente.
 - A primeira leitura define uma referência inicial. As leituras seguintes registram mudanças de branch e commits novos para o observador quando a referência avança no histórico consultado. Um commit identificado pode ter chegado por outra pessoa ou por sincronização Git externa. Mudanças de referência que extrapolam a janela de 50 commits aparecem como mudanças de referência. **Consultar Git** lê os 50 commits mais recentes da referência atual sob demanda.
 - Mensagens de commit exigem outra escolha explícita. O Memory limita o assunto a 160 caracteres e omite assuntos que sinalizem credenciais em formatos conhecidos. Revogar o projeto ou desligar a opção remove os assuntos armazenados. Os registros originais de atividade continuam disponíveis conforme a política de retenção.
@@ -137,7 +154,7 @@ TypeScript, build Vite e 28 testes passaram. A verificação no Chromium do Wind
 
 ### Fontes e estabilidade
 
-Em **Fontes e privacidade → Índice pessoal**, cada fonte exige aceite próprio. Para arquivos preexistentes, use o seletor nativo e escolha uma pasta específica, como Documentos ou uma pasta de projeto. A autorização do histórico de alterações, dos Downloads ou do Git continua com seu próprio escopo.
+Em **Fontes e privacidade**, cada fonte exige aceite próprio. Para arquivos preexistentes, use o seletor nativo e escolha uma pasta específica, como Documentos ou uma pasta de projeto. A autorização do histórico de alterações, dos Downloads ou do Git continua com seu próprio escopo.
 
 | Fonte | Dados disponíveis |
 | --- | --- |

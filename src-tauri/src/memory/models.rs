@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-pub(crate) const SCHEMA_VERSION: i32 = 5;
+pub(crate) const SCHEMA_VERSION: i32 = 6;
 pub(crate) const CONSENT_VERSION: u16 = 1;
 pub(crate) const COLLECTOR_CONSENT_VERSION: u16 = 1;
 pub(super) const DAY_MS: i64 = 86_400_000;
@@ -17,7 +17,10 @@ pub(crate) enum MemoryError {
     BackupFailed,
     RestoreFailed,
     InvalidSchema,
-    UnsupportedSchema { found: i32, supported: i32 },
+    UnsupportedSchema {
+        found: i32,
+        supported: i32,
+    },
     Initializing,
     InvalidConsent,
     MemoryDisabled,
@@ -34,12 +37,40 @@ pub(crate) enum MemoryError {
     FolderOverlap,
     FolderUnavailable,
     FolderPermissionRequired,
+    /// Pasta grande demais: a do usuário inteira ou um disco inteiro.
+    FolderRoot,
+    FolderProtected,
+    FolderLinked,
+    FolderExcluded,
+    FolderOutsideHome,
+    /// Está em outro disco fixo e a pessoa não autorizou isso.
+    FolderOtherDisk,
+    FolderNotFixed,
     CollectorUnavailable,
     InvalidExclusion,
     DuplicateExclusion,
     ConfirmationRequired,
     Clock,
     Forbidden,
+}
+
+impl MemoryError {
+    /// A pasta autorizada não pode ser lida agora, ao contrário de uma falha do banco.
+    pub(super) fn about_folder(&self) -> bool {
+        matches!(
+            self,
+            Self::InvalidFolder
+                | Self::FolderUnavailable
+                | Self::FolderPermissionRequired
+                | Self::FolderRoot
+                | Self::FolderProtected
+                | Self::FolderLinked
+                | Self::FolderExcluded
+                | Self::FolderOutsideHome
+                | Self::FolderOtherDisk
+                | Self::FolderNotFixed
+        )
+    }
 }
 
 impl From<rusqlite::Error> for MemoryError {
@@ -170,6 +201,7 @@ pub(crate) struct WatchedFolder {
     pub(super) id: String,
     pub(super) path: String,
     pub(super) kind: CollectorKind,
+    pub(super) enabled: bool,
 }
 
 #[derive(Debug, Serialize)]

@@ -347,10 +347,13 @@ fn creates_database_and_current_schema_with_private_defaults_and_no_history() {
             "devices",
             "file_activities",
             "foreground_sessions",
+            "memory_export_marks",
             "memory_index_entities",
+            "memory_index_skipped",
             "memory_index_sources",
             "memory_projects",
             "memory_settings",
+            "memory_volumes",
             "privacy_exclusions",
             "project_git_events",
             "usage_sessions",
@@ -1180,6 +1183,7 @@ fn file_policy_does_not_follow_symlinks_or_watch_the_home_itself() {
             path: root.to_string_lossy().into_owned(),
             kind: CollectorKind::Files,
             id: "test-folder".into(),
+            enabled: true,
         }],
         allowed: [false, true, false],
         ..Default::default()
@@ -1210,6 +1214,7 @@ fn native_event_classification_distinguishes_rename_move_delete_and_debounce() {
     let policy = Policy {
         home: Some(home),
         folders: vec![WatchedFolder {
+            enabled: true,
             path: root.to_string_lossy().into_owned(),
             kind: CollectorKind::Files,
             id: "id".into(),

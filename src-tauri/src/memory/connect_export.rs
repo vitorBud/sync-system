@@ -29,6 +29,43 @@ fn clean(value: &str, limit: usize) -> String {
     out.trim().into()
 }
 
+fn export_stamp(db: &rusqlite::Connection, grant: &Grant) -> MemoryResult<u64> {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let has = |options: &[Category]| options.iter().any(|item| grant.categories.contains(item));
+    let index = has(&[
+        Category::Files,
+        Category::Applications,
+        Category::Device,
+        Category::Games,
+    ]);
+    let projects = !grant.projects.is_empty();
+    let history = projects && has(&[Category::Continuity]);
+    let sessions = has(&[Category::Activities]);
+    let mut stamp = DefaultHasher::new();
+    let mut marks =
+        db.prepare_cached("SELECT part,revision FROM memory_export_marks ORDER BY part")?;
+    let mut rows = marks.query([])?;
+    while let Some(row) = rows.next()? {
+        let part: String = row.get(0)?;
+        let relevant = match part.as_str() {
+            "index" => index,
+            "projects" => projects,
+            "history" => history,
+            "sessions" => sessions,
+            _ => true,
+        };
+        if relevant {
+            (part, row.get::<_, i64>(1)?).hash(&mut stamp);
+        }
+    }
+    // Janelas de tempo e o horário da última consulta ao Git andam sem nenhuma gravação nova.
+    if projects || sessions {
+        (db::utc_now_ms()? / 3_600_000).hash(&mut stamp);
+    }
+    // Zero é reservado para quem não compartilha nada.
+    Ok(stamp.finish().max(1))
+}
+
 fn read_choice(row: &rusqlite::Row<'_>) -> rusqlite::Result<Choice> {
     Ok(Choice {
         scope: Scope {
@@ -101,13 +138,14 @@ impl MemoryService {
         Ok(self.sharing_choices()?.gap(grant))
     }
 
-    pub(crate) fn export_revision(&self) -> MemoryResult<u64> {
-        self.with_connection(|db| Ok(db.total_changes()))
+    /// Muda só quando algo que este par pode receber mudou.
+    pub(crate) fn export_revision(&self, grant: &Grant) -> MemoryResult<u64> {
+        self.with_connection(|db| export_stamp(db, grant))
     }
 
     pub(crate) fn export_shared(&self, grant: &Grant) -> MemoryResult<(u64, Vec<Item>)> {
         self.with_connection(|db| {
-            let stamp = db.total_changes();
+            let stamp = export_stamp(db, grant)?;
             if grant.categories.is_empty() || !repository::preferences(db)?.enabled { return Ok((stamp, vec![])); }
             let now = db::utc_now_ms()?;
             let mut items = Vec::new();
@@ -269,7 +307,10 @@ mod tests {
         }).unwrap();
         let grant = Grant {
             categories: BTreeSet::from([Category::Files]),
-            folders: BTreeSet::from([Scope { id: source.clone(), authorized_at_utc_ms: authorized }]),
+            folders: BTreeSet::from([Scope {
+                id: source.clone(),
+                authorized_at_utc_ms: authorized,
+            }]),
             ..Grant::default()
         };
         let (before, initial) = memory.export_shared(&grant).unwrap();

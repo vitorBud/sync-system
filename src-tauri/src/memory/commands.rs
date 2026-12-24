@@ -2,6 +2,7 @@ use serde::Deserialize;
 use tauri::{AppHandle, State, WebviewWindow};
 
 use super::{
+    folders::{Folder, FolderUse},
     insights, local_directory,
     models::{
         DeviceIdentity, Exclusion, HistoryPage, HistoryQuery, MemoryError, MemoryResult,
@@ -29,44 +30,18 @@ pub(crate) async fn memory_index_authorize(
     kind: IndexKind,
     accepted: bool,
     consent_version: u16,
-) -> MemoryResult<Option<IndexSource>> {
-    #[cfg(any(target_os = "windows", target_os = "macos"))]
-    {
-        use tauri::{Emitter, Manager};
-        use tauri_plugin_dialog::DialogExt;
-        let parent = window.clone();
-        run(window, service, move |service| {
-            if !accepted || consent_version != 1 {
-                return Err(MemoryError::InvalidConsent);
-            }
-            let path = if kind == IndexKind::Files {
-                let mut picker = app
-                    .dialog()
-                    .file()
-                    .set_parent(&parent)
-                    .set_title("Autorizar índice de uma pasta");
-                if let Ok(documents) = app.path().document_dir() {
-                    picker = picker.set_directory(documents);
-                }
-                let Some(path) = picker.blocking_pick_folder() else {
-                    return Ok(None);
-                };
-                Some(path.into_path().map_err(|_| MemoryError::InvalidFolder)?)
-            } else {
-                None
-            };
-            let result =
-                service.authorize_index(kind, path.as_deref(), accepted, consent_version)?;
-            let _ = app.emit("memory:index-changed", false);
-            Ok(Some(result))
-        })
-        .await
-    }
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    {
-        let _ = (app, window, service, kind, accepted, consent_version);
-        Err(MemoryError::CollectorUnavailable)
-    }
+) -> MemoryResult<IndexSource> {
+    use tauri::Emitter;
+    run(window, service, move |service| {
+        // Pastas entram pela lista única, com o uso escolhido.
+        if kind == IndexKind::Files {
+            return Err(MemoryError::InvalidFolder);
+        }
+        let result = service.authorize_index(kind, None, accepted, consent_version)?;
+        let _ = app.emit("memory:index-changed", false);
+        Ok(result)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -299,70 +274,126 @@ pub(crate) async fn memory_set_collector(
     consent_version: u16,
 ) -> MemoryResult<MemoryStatus> {
     run(window, service, move |service| {
+        // O histórico de arquivos é ligado pasta a pasta.
+        if kind != super::models::CollectorKind::Applications {
+            return Err(MemoryError::InvalidConsent);
+        }
         service.set_collector(kind, enabled, accepted, consent_version)
     })
     .await
 }
 
 #[tauri::command]
-pub(crate) async fn memory_watched_folders(
+pub(crate) async fn memory_folders(
     window: WebviewWindow,
     service: State<'_, MemoryService>,
-) -> MemoryResult<Vec<super::models::WatchedFolder>> {
-    run(window, service, MemoryService::watched_folders).await
+) -> MemoryResult<Vec<Folder>> {
+    run(window, service, MemoryService::folders).await
 }
 
+fn downloads(app: &AppHandle) -> Option<std::path::PathBuf> {
+    use tauri::Manager;
+    app.path().download_dir().ok()?.canonicalize().ok()
+}
+
+fn folders_changed(app: &AppHandle, revoked: bool) {
+    use tauri::Emitter;
+    let _ = app.emit("memory:changed", false);
+    let _ = app.emit("memory:index-changed", revoked);
+}
+
+/// A tela diz para que a pasta serve. O caminho vem só do seletor do sistema.
 #[tauri::command]
 pub(crate) async fn memory_choose_folder(
     app: AppHandle,
     window: WebviewWindow,
     service: State<'_, MemoryService>,
-    kind: super::models::CollectorKind,
-) -> MemoryResult<Option<Vec<super::models::WatchedFolder>>> {
+    uses: Vec<FolderUse>,
+    other_disk: bool,
+    accepted: bool,
+    consent_version: u16,
+) -> MemoryResult<Option<Vec<Folder>>> {
     #[cfg(any(target_os = "windows", target_os = "macos"))]
     {
-        if kind == super::models::CollectorKind::Applications {
-            return Err(MemoryError::InvalidFolder);
-        }
         let parent = window.clone();
         run(window, service, move |service| {
-            use tauri::{Emitter, Manager};
+            use tauri::Manager;
             use tauri_plugin_dialog::DialogExt;
+            folder_consent(accepted, consent_version)?;
             let mut picker = app
                 .dialog()
                 .file()
-                .set_title("Autorizar pasta para o SYNC Memory")
+                .set_title("Autorizar uma pasta no SYNC")
                 .set_parent(&parent);
-            if kind == super::models::CollectorKind::Downloads {
-                if let Ok(downloads) = app.path().download_dir() {
-                    picker = picker.set_directory(downloads);
-                }
+            if let Ok(documents) = app.path().document_dir() {
+                picker = picker.set_directory(documents);
             }
             let Some(path) = picker.blocking_pick_folder() else {
                 return Ok(None);
             };
             let path = path.into_path().map_err(|_| MemoryError::InvalidFolder)?;
-            let folders = service.authorize_folder(&path, kind)?;
-            let _ = app.emit("memory:changed", false);
+            let folders =
+                service.add_folder(&path, &uses, other_disk, downloads(&app).as_deref())?;
+            folders_changed(&app, false);
             Ok(Some(folders))
         })
         .await
     }
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     {
-        let _ = (app, window, service, kind);
+        let _ = (
+            app,
+            window,
+            service,
+            uses,
+            other_disk,
+            accepted,
+            consent_version,
+        );
         Err(MemoryError::CollectorUnavailable)
     }
 }
 
+fn folder_consent(accepted: bool, version: u16) -> MemoryResult<()> {
+    (accepted && version == super::models::COLLECTOR_CONSENT_VERSION)
+        .then_some(())
+        .ok_or(MemoryError::InvalidConsent)
+}
+
 #[tauri::command]
-pub(crate) async fn memory_revoke_folder(
+pub(crate) async fn memory_set_folder_use(
+    app: AppHandle,
     window: WebviewWindow,
     service: State<'_, MemoryService>,
     folder_id: String,
-) -> MemoryResult<Vec<super::models::WatchedFolder>> {
+    folder_use: FolderUse,
+    enabled: bool,
+    accepted: bool,
+    consent_version: u16,
+) -> MemoryResult<Vec<Folder>> {
     run(window, service, move |service| {
-        service.revoke_folder(&folder_id)
+        if enabled {
+            folder_consent(accepted, consent_version)?;
+        }
+        let folders =
+            service.set_folder_use(&folder_id, folder_use, enabled, downloads(&app).as_deref())?;
+        folders_changed(&app, !enabled);
+        Ok(folders)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn memory_remove_folder(
+    app: AppHandle,
+    window: WebviewWindow,
+    service: State<'_, MemoryService>,
+    folder_id: String,
+) -> MemoryResult<Vec<Folder>> {
+    run(window, service, move |service| {
+        let folders = service.remove_folder(&folder_id)?;
+        folders_changed(&app, true);
+        Ok(folders)
     })
     .await
 }

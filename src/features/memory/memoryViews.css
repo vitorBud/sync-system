@@ -168,7 +168,6 @@
 .memory-preferences-dialog .memory-source-name { display: flex; align-items: center; gap: 8px; }
 .memory-source-name .memory-collector-state { display: block; margin: 3px 0 0; }
 .memory-preferences-dialog .memory-collector { padding: 9px 10px; background: #93b6dc10; border-radius: var(--radius-control); }
-.memory-preferences-dialog .memory-watched-folders > summary { padding: 3px 0; color: var(--color-silver); }
 .memory-preferences-dialog .memory-retention label { font-weight: var(--font-semibold); }
 
 @media (max-width: 850px) {
@@ -196,3 +195,12 @@
     clip-path: inset(50%);
   }
 }
+
+.memory-folder-path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; overflow-wrap: anywhere; }
+.memory-folder-path strong { color: var(--color-text); }
+.memory-folder-path small { padding: 1px 8px; border: 1px solid var(--glass-edge); border-radius: var(--radius-pill); }
+.memory-folder-use { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 9px; }
+.memory-folder-use p { margin-top: 2px; font-size: 12px; }
+.memory-folder > .module-tools { margin-top: 10px; }
+.memory-folder-skipped ul { margin: 3px 0 0; padding-inline-start: 18px; color: var(--color-muted); }
+.memory-collector-consent .check-label { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; line-height: 1.4; }

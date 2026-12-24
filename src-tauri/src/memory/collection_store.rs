@@ -47,8 +47,8 @@ pub(super) fn set_permission(
 }
 
 pub(super) fn folders(connection: &Connection) -> MemoryResult<Vec<WatchedFolder>> {
-    let mut query =
-        connection.prepare("SELECT id, path, kind FROM watched_folders ORDER BY kind, path_key")?;
+    let mut query = connection
+        .prepare("SELECT id, path, kind, enabled FROM watched_folders ORDER BY kind, path_key")?;
     let mut rows = query.query([])?;
     let mut folders = Vec::new();
     while let Some(row) = rows.next()? {
@@ -56,6 +56,7 @@ pub(super) fn folders(connection: &Connection) -> MemoryResult<Vec<WatchedFolder
             id: row.get(0)?,
             path: row.get(1)?,
             kind: CollectorKind::from_storage(&row.get::<_, String>(2)?)?,
+            enabled: row.get(3)?,
         });
     }
     Ok(folders)
@@ -80,7 +81,8 @@ pub(super) fn add_folder(
         return Err(MemoryError::FolderOverlap);
     }
     let changed = tx.execute(
-        "INSERT INTO watched_folders VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(path_key) DO NOTHING",
+        "INSERT INTO watched_folders (id, path, path_key, kind, authorized_at_utc_ms)
+         VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(path_key) DO NOTHING",
         params![
             Uuid::new_v4().to_string(),
             path_text,
@@ -100,6 +102,12 @@ pub(super) fn remove_folder(tx: &Transaction<'_>, id: &str) -> MemoryResult<()> 
     Ok(())
 }
 
+fn volumes(connection: &Connection) -> MemoryResult<Vec<(String, String)>> {
+    let mut query = connection.prepare_cached("SELECT path_key, volume FROM memory_volumes")?;
+    let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 pub(crate) struct Policy {
     pub(crate) files: filesystem::Policy,
     pub(crate) excluded_apps: Vec<String>,
@@ -111,7 +119,11 @@ pub(super) fn policy(connection: &Connection, home: Option<PathBuf>) -> MemoryRe
     let permissions = permissions(connection)?;
     let mut files = filesystem::Policy {
         home,
-        folders: folders(connection)?,
+        folders: folders(connection)?
+            .into_iter()
+            .filter(|folder| folder.enabled)
+            .collect(),
+        volumes: volumes(connection)?,
         ..Default::default()
     };
     for kind in KINDS {
@@ -268,6 +280,7 @@ pub(super) fn location(
         return Ok(None);
     };
     let mut policy = policy(connection, home)?.files;
+    policy.folders = folders(connection)?;
     // Pausing capture does not change an existing folder grant. Revocations and exclusions still apply.
     policy.allowed = [true; 3];
     let path = Path::new(&root).join(relative);

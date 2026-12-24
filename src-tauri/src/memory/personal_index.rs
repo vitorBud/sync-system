@@ -1,4 +1,7 @@
-use std::path::{Path, PathBuf};
+use std::{
+    collections::HashMap,
+    path::{Path, PathBuf},
+};
 
 use rusqlite::{named_params, params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
@@ -15,9 +18,9 @@ use super::{
 
 mod inventory;
 mod worker;
+pub(super) use worker::run;
 #[cfg(all(test, any(windows, target_os = "macos")))]
 pub(crate) use worker::{connect_test_file_change, connect_test_index};
-pub(super) use worker::run;
 
 const CONSENT: u16 = 1;
 const MAX_FOLDERS: usize = 24;
@@ -272,11 +275,108 @@ fn get_source(connection: &Connection, id: &str) -> MemoryResult<IndexSource> {
         .ok_or(MemoryError::IndexSourceUnavailable)
 }
 
-fn list_sources(connection: &Connection) -> MemoryResult<Vec<IndexSource>> {
+pub(super) fn list_sources(connection: &Connection) -> MemoryResult<Vec<IndexSource>> {
     let mut statement =
         connection.prepare_cached(&format!("{SOURCES} ORDER BY authorized_at_utc_ms,id"))?;
     let rows = statement.query_map([], source)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub(super) fn folder_label(root: &Path) -> String {
+    root.file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("Pasta autorizada")
+        .to_owned()
+}
+
+/// Inclui uma pasta já validada. A mesma pasta não vira duas fontes.
+pub(super) fn add_folder(tx: &Connection, root: &Path) -> MemoryResult<IndexSource> {
+    let key = filesystem::path_key(root);
+    let existing = list_sources(tx)?;
+    let mut count = 0;
+    for source in &existing {
+        let Some(other) = source.root.as_deref().map(Path::new) else {
+            continue;
+        };
+        let other = filesystem::path_key(other);
+        if other == key {
+            return Ok(source.clone());
+        }
+        if filesystem::under(&key, &other) || filesystem::under(&other, &key) {
+            return Err(MemoryError::FolderOverlap);
+        }
+        count += 1;
+    }
+    if count >= MAX_FOLDERS {
+        return Err(MemoryError::IndexSourceLimit);
+    }
+    let path = root.to_str().ok_or(MemoryError::InvalidFolder)?;
+    insert_source(
+        tx,
+        IndexKind::Files,
+        &folder_label(root),
+        Some((path, &key)),
+    )
+}
+
+fn insert_source(
+    tx: &Connection,
+    kind: IndexKind,
+    label: &str,
+    folder: Option<(&str, &str)>,
+) -> MemoryResult<IndexSource> {
+    let id = Uuid::new_v4().to_string();
+    let (root, key) = folder.unzip();
+    tx.execute(
+        "INSERT INTO memory_index_sources
+        (id,kind,label,root,root_key,consent_version,authorized_at_utc_ms,state)
+        VALUES (?1,?2,?3,?4,?5,?6,?7,'queued')",
+        params![
+            id,
+            kind.as_str(),
+            label,
+            root,
+            key,
+            CONSENT,
+            db::utc_now_ms()?
+        ],
+    )?;
+    get_source(tx, &id)
+}
+
+/// Subpastas que a última indexação deixou de fora, agrupadas por motivo.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Skipped {
+    reason: String,
+    total: i64,
+    examples: Vec<String>,
+}
+
+pub(super) fn skipped(connection: &Connection) -> MemoryResult<HashMap<String, Vec<Skipped>>> {
+    let mut statement = connection.prepare_cached(
+        "SELECT source_id,reason,total,examples FROM memory_index_skipped ORDER BY source_id,total DESC,reason",
+    )?;
+    let mut rows = statement.query([])?;
+    let mut result = HashMap::<_, Vec<_>>::new();
+    while let Some(row) = rows.next()? {
+        result.entry(row.get(0)?).or_default().push(Skipped {
+            reason: row.get(1)?,
+            total: row.get(2)?,
+            examples: serde_json::from_str(row.get_ref(3)?.as_str().unwrap_or("[]"))
+                .unwrap_or_default(),
+        });
+    }
+    Ok(result)
+}
+
+impl IndexSource {
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+    pub(super) fn root(&self) -> Option<&str> {
+        self.root.as_deref()
+    }
 }
 
 impl MemoryService {
@@ -300,72 +400,24 @@ impl MemoryService {
                 return Err(MemoryError::MemoryDisabled);
             }
             let tx = connection.transaction()?;
-            let mut label = kind.label().to_string();
-            let (root, key) = match (kind, selected) {
+            let result = match (kind, selected) {
                 (IndexKind::Files, Some(path)) => {
                     let home = self.home.as_deref().ok_or(MemoryError::FolderUnavailable)?;
                     let root = filesystem::validate_folder(path, home)?;
                     collection_store::policy(&tx, self.home.clone())?
                         .files
                         .validate_root(&root)?;
-                    let key = filesystem::path_key(&root);
-                    let existing = list_sources(&tx)?;
-                    if let Some(current) = existing.iter().find(|item| {
-                        item.root
-                            .as_ref()
-                            .is_some_and(|root| filesystem::path_key(Path::new(root)) == key)
-                    }) {
-                        return Ok(current.clone());
-                    }
-                    let roots = existing.iter().filter_map(|item| item.root.as_ref());
-                    if roots.clone().count() >= MAX_FOLDERS {
-                        return Err(MemoryError::IndexSourceLimit);
-                    }
-                    for path in roots {
-                        let candidate = filesystem::path_key(Path::new(path));
-                        if filesystem::under(&key, &candidate)
-                            || filesystem::under(&candidate, &key)
-                        {
-                            return Err(MemoryError::FolderOverlap);
-                        }
-                    }
-                    label = root
-                        .file_name()
-                        .and_then(|name| name.to_str())
-                        .unwrap_or("Pasta autorizada")
-                        .to_owned();
-                    (
-                        Some(root.to_str().ok_or(MemoryError::InvalidFolder)?.to_owned()),
-                        Some(key),
-                    )
+                    add_folder(&tx, &root)?
                 }
                 (IndexKind::Files, None) | (_, Some(_)) => return Err(MemoryError::InvalidFolder),
-                _ => {
-                    if let Some(current) = list_sources(&tx)?
-                        .into_iter()
-                        .find(|item| item.kind == kind)
-                    {
-                        return Ok(current);
-                    }
-                    (None, None)
-                }
+                _ => match list_sources(&tx)?
+                    .into_iter()
+                    .find(|item| item.kind == kind)
+                {
+                    Some(current) => return Ok(current),
+                    None => insert_source(&tx, kind, kind.label(), None)?,
+                },
             };
-            let id = Uuid::new_v4().to_string();
-            tx.execute(
-                "INSERT INTO memory_index_sources
-                (id,kind,label,root,root_key,consent_version,authorized_at_utc_ms,state)
-                VALUES (?1,?2,?3,?4,?5,?6,?7,'queued')",
-                params![
-                    id,
-                    kind.as_str(),
-                    label,
-                    root,
-                    key,
-                    CONSENT,
-                    db::utc_now_ms()?
-                ],
-            )?;
-            let result = get_source(&tx, &id)?;
             tx.commit()?;
             Ok(result)
         })
@@ -490,7 +542,11 @@ impl MemoryService {
         })
     }
 
-    pub(super) fn index_file(&self, connection: &Connection, id: &str) -> MemoryResult<Option<PathBuf>> {
+    pub(super) fn index_file(
+        &self,
+        connection: &Connection,
+        id: &str,
+    ) -> MemoryResult<Option<PathBuf>> {
         let (root, relative, identity): (String,String,Option<String>) = connection.query_row(
             "SELECT s.root,e.relative_path,e.native_key FROM memory_index_entities e JOIN memory_index_sources s
              ON e.source_id=s.id WHERE e.id=?1 AND s.kind='files'", [id],

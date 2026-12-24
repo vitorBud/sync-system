@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 2, itens 1 a 4 implementados. Próximo: item 5, índice (D17, D8).
+Etapa 2, itens 1 a 6 implementados. Próximo: item 7, vida em segundo plano.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -62,8 +62,8 @@ Etapa 2, itens 1 a 4 implementados. Próximo: item 5, índice (D17, D8).
 | 2. Bridge (D3, D11) | Implementado; equipamentos reais: A2, G3 e M3. O bloqueio de suspensão foi testado só no macOS |
 | 3. Transferências (D13) | Implementado. Queda, reinício do destino, bloco danificado, origem alterada, cancelamento e revogação cobertos em loopback; máquinas reais: T1 e T2 |
 | 4. Identidade (D14, D15) | Implementado. Troca de chave, Memória recriada e chave perdida cobertas com bancos temporários; máquinas reais: I1. A perda da chave no DPAPI não foi executada |
-| 5. Índice (D17, D8) | Não iniciado |
-| 6. Autorização única de pasta | Não iniciado |
+| 5. Índice (D17, D8) | Implementado. Um segundo disco foi conferido no macOS com uma imagem de disco, ignorando só a marca de mídia removível; disco físico e Windows: P1 |
+| 6. Autorização única de pasta | Implementado. Migração testada sem ampliar permissão; aplicativo instalado: P1 |
 | 7. Vida em segundo plano | Não iniciado |
 | 8. Medição (D18) | Não iniciado |
 | 9. Memória mais útil | Não iniciado |
@@ -92,6 +92,9 @@ Etapa 2, itens 1 a 4 implementados. Próximo: item 5, índice (D17, D8).
 | 2 | Envios pausados expiram em 7 dias sem progresso | Evita arquivos incompletos esquecidos e um aceite sem prazo. |
 | 2 | O Connect guarda o próprio identificador de instalação | Recriar a Memória não pode desfazer pareamentos. |
 | 2 | Religar um cadastro sempre pede confirmação e não herda permissões | A mesma instalação anunciada com outra chave é um indício, não uma prova. |
+| 2 | Histórico e busca seguem em tabelas separadas, unidos só na lista | O compartilhamento aponta para a autorização de busca. Fundir as tabelas mudaria permissões já dadas. |
+| 2 | A autorização de outro disco guarda a identidade do disco | Uma letra ou um ponto de montagem pode passar a ser outro disco. |
+| 2 | Triggers do SQLite marcam o que mudou para o Connect | Cobrem todo caminho de gravação, sem depender de lembrar de avisar em cada um. |
 
 ## Dependências
 

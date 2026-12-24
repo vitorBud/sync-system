@@ -493,4 +493,4 @@
 .memory-collector-state[data-state="recording"] { color: var(--color-lavender); }
 .memory-collector-state:is([data-state="error"], [data-state="permissionRequired"]) { color: #ffc5ae; }
 .memory-collector-consent { margin-top: 8px; padding: 8px; border-radius: var(--radius-control); }
-.memory-collector-consent .module-tools, .memory-watched-folders > button { margin-top: 6px; }
+.memory-collector-consent .module-tools { margin-top: 6px; }

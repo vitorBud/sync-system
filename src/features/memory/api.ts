@@ -1,8 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
-import type { IndexAction, IndexDetail, IndexKind, IndexPage, IndexQuery, IndexSource } from './indexTypes.ts';
+import type { Folder, FolderUse, IndexAction, IndexDetail, IndexKind, IndexPage, IndexQuery, IndexSource } from './indexTypes.ts';
 import type {
   DeviceIdentity, Exclusion, HistoryPage, HistoryQuery, MemoryPreferences, MemoryStatus, RecordCounts, Retention,
-  CollectorKind, FileLocation, FolderKind, WatchedFolder,
+  CollectorKind, FileLocation,
   MemoryFilter, MemoryRecovery, MemorySummary, Project, ProjectGit, ProjectSettings,
 } from './types.ts';
 
@@ -25,9 +25,12 @@ export function createMemoryApi(call: typeof invoke = invoke) {
     retry: () => call<MemoryStatus>('memory_retry'),
     setCollector: (kind: CollectorKind, enabled: boolean, consentVersion: number) =>
       call<MemoryStatus>('memory_set_collector', { kind, enabled, accepted: enabled, consentVersion }),
-    watchedFolders: () => call<WatchedFolder[]>('memory_watched_folders'),
-    chooseFolder: (kind: FolderKind) => call<WatchedFolder[] | null>('memory_choose_folder', { kind }),
-    revokeFolder: (folderId: string) => call<WatchedFolder[]>('memory_revoke_folder', { folderId }),
+    folders: () => call<Folder[]>('memory_folders'),
+    chooseFolder: (uses: FolderUse[], otherDisk: boolean) =>
+      call<Folder[] | null>('memory_choose_folder', { uses, otherDisk, accepted: true, consentVersion: 1 }),
+    setFolderUse: (folderId: string, folderUse: FolderUse, enabled: boolean) =>
+      call<Folder[]>('memory_set_folder_use', { folderId, folderUse, enabled, accepted: enabled, consentVersion: 1 }),
+    removeFolder: (folderId: string) => call<Folder[]>('memory_remove_folder', { folderId }),
     recordLocation: (recordId: string) => call<FileLocation | null>('memory_record_location', { recordId }),
     search: (query: HistoryQuery, filter: MemoryFilter) => call<HistoryPage>('memory_search', { query, filter }),
     summary: (query: HistoryQuery, filter: MemoryFilter) => call<MemorySummary>('memory_summary', { query, filter }),
@@ -43,7 +46,7 @@ export function createMemoryApi(call: typeof invoke = invoke) {
     openProject: (projectId: string, action: 'openFolder' | 'openEditor') => call<void>('memory_open_project', { projectId, action }),
     revealFile: (recordId: string) => call<void>('memory_reveal_file', { recordId }),
     indexSources: () => call<IndexSource[]>('memory_index_sources'),
-    authorizeIndex: (kind: IndexKind) => call<IndexSource | null>('memory_index_authorize', { kind, accepted: true, consentVersion: 1 }),
+    authorizeIndex: (kind: Exclude<IndexKind, 'files'>) => call<IndexSource>('memory_index_authorize', { kind, accepted: true, consentVersion: 1 }),
     indexAction: (sourceId: string, action: IndexAction) => call<IndexSource[]>('memory_index_action', { sourceId, action }),
     indexSearch: (query: IndexQuery) => call<IndexPage>('memory_index_search', { query }),
     indexDetail: (entityId: string) => call<IndexDetail>('memory_index_detail', { entityId }),
@@ -73,11 +76,18 @@ export function memoryErrorMessage(error: unknown, fallback: string) {
     case 'invalidProject': return 'Confira o nome, a pasta autorizada e a raiz do repositório Git.';
     case 'projectLimit': return 'Você pode autorizar até 24 projetos.';
     case 'projectActionUnavailable': return 'A ação está indisponível. Confira a autorização, o arquivo ou a instalação do editor.';
-    case 'invalidFolder': return 'Escolha uma pasta local dentro da sua pasta de usuário, fora das exclusões.';
+    case 'invalidFolder': return 'Esta pasta não pode ser usada. Escolha outra pasta deste computador.';
+    case 'folderRoot': return 'Esta pasta é ampla demais. Escolha uma pasta dentro dela, como Documentos.';
+    case 'folderProtected': return 'O SYNC não lê pastas ocultas, do sistema, de programas ou com nome de senha e chave. Escolha outra pasta.';
+    case 'folderLinked': return 'Esta pasta é um atalho ou está redirecionada. Escolha a pasta original.';
+    case 'folderExcluded': return 'Esta pasta está nas suas exclusões. Remova a exclusão para usá-la.';
+    case 'folderOutsideHome': return 'No disco do sistema, só valem pastas dentro da sua pasta de usuário.';
+    case 'folderOtherDisk': return 'Esta pasta fica em outro disco. Marque a opção de outro disco e escolha de novo.';
+    case 'folderNotFixed': return 'Pendrives, cartões, imagens de disco e pastas de rede não podem ser usados. Escolha uma pasta de um disco fixo.';
     case 'folderLimit': return 'Você pode autorizar até 24 pastas.';
     case 'folderOverlap': return 'Esta pasta já está coberta por uma autorização ou contém uma pasta autorizada.';
-    case 'folderUnavailable': return 'Não foi possível acessar a pasta selecionada.';
-    case 'folderPermissionRequired': return 'O sistema exige permissão para acessar a pasta selecionada.';
+    case 'folderUnavailable': return 'A pasta não foi encontrada. Confira se o disco está conectado e se ela não mudou de lugar.';
+    case 'folderPermissionRequired': return 'O sistema não deu ao SYNC acesso a esta pasta. Libere em Privacidade, nos ajustes do sistema.';
     case 'collectorUnavailable': return 'Este coletor está indisponível nesta plataforma.';
     default: return fallback;
   }

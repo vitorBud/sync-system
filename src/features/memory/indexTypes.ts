@@ -23,3 +23,14 @@ export type IndexDetail = {
   relations: { id?: string; fromId: string; toId: string; kind: 'authorizedSource' | 'projectFile' | 'deviceEntity';
     nature: 'structural'; evidence: string; observedAtUtcMs: number; deviceId: string }[];
 };
+export const indexStates: Record<IndexSource['state'], string> = {
+  queued: 'Na fila', running: 'Indexando', ready: 'Disponível', partial: 'Índice parcial',
+  paused: 'Pausada', cancelled: 'Indexação cancelada', unavailable: 'Fonte indisponível',
+};
+export type FolderUse = 'history' | 'search';
+export type SkipReason = 'excluded' | 'hidden' | 'generated' | 'protected' | 'linked' | 'permission' | 'depth' | 'limit';
+export type Folder = {
+  id: string; path: string; label: string; otherDisk: boolean; history: boolean; downloads: boolean;
+  search: IndexSource | null; skipped: { reason: SkipReason; total: number; examples: string[] }[];
+  problem: { code: string } | null;
+};

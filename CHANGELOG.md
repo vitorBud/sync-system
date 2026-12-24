@@ -20,6 +20,10 @@
 - Um computador reinstalado e pareado de novo volta para o cadastro que já existia, depois da sua confirmação, em vez de criar outro cartão. As permissões antigas não passam para a chave nova.
 - Recriar a Memória não desfaz mais os pareamentos. Se a chave do Connect se perder, o SYNC explica o que houve e só cria outra com a sua confirmação.
 - A tela não sobe mais inteira, com a barra superior e o dock, ao focar um item no fim de uma lista com dados ocultos.
+- As pastas da Memória ficam numa lista só. Em cada uma, você liga separadamente a busca e o histórico, e vê com quantos computadores ela é compartilhada. As escolhas anteriores foram mantidas, sem permissão nova.
+- Pastas em outros discos fixos podem ser autorizadas. A permissão vale só para aquele disco.
+- O SYNC diz por que recusou uma pasta e quais subpastas ficaram fora da busca.
+- O Connect só prepara a lista compartilhada quando algo dela muda, e não a cada registro da Memória.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

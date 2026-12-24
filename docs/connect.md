@@ -10,7 +10,7 @@
 
 Em **Permissões de compartilhamento**, autorize cada categoria para o dispositivo escolhido. Arquivos e projetos exigem a seleção de uma pasta ou de um projeto já autorizado no Memory. A busca do Memory permite escolher a origem. O Neural Map lista os dispositivos pareados e seus resultados compartilhados. Continuidade usa a última atividade de projeto disponível, com horário, evidência e informações Git quando autorizadas.
 
-As pastas oferecidas são as do **Índice pessoal**, em **Memória → Fontes e privacidade**. Uma pasta autorizada apenas nos coletores do histórico aparece na pesquisa local e fica fora do Connect. Para salvar a categoria de arquivos, escolha ao menos uma pasta. O cartão do pareamento avisa quando nenhuma fonte foi escolhida, quando uma fonte mudou ou está indisponível e quando a Memória está desativada. No outro computador, a pesquisa informa quais origens ainda não enviaram arquivos.
+As pastas oferecidas são as que têm a **busca** ligada em **Memória → Fontes e privacidade → Pastas**. Uma pasta só com histórico fica fora do Connect. Para salvar a categoria de arquivos, escolha ao menos uma pasta. O cartão do pareamento avisa quando nenhuma fonte foi escolhida, quando uma fonte mudou ou está indisponível e quando a Memória está desativada. No outro computador, a pesquisa informa quais origens ainda não enviaram arquivos.
 
 Acrescentar uma fonte envia somente os registros novos e mantém a cópia anterior. Retirar uma fonte ou categoria descarta a cópia do outro computador na próxima conexão autenticada e reenvia o que continua permitido. Uma falha interna na origem encerra a tentativa e preserva permissões e cópias.
 

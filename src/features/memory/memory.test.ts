@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { navigation } from '../../components/layout/navigation.ts';
+import { sharedText, skippedTotal, skipText } from './folderText.ts';
+import type { Folder } from './indexTypes.ts';
 import { createMemoryApi, memoryErrorMessage } from './api.ts';
 import { activityContexts, contextCounts } from './contexts.ts';
 import { applicationNodes, categoryForRecord, contextNode, findRecordPath, groupNode, recordNode } from './neuralMapModel.ts';
@@ -69,13 +71,13 @@ test('índice pessoal escolhe o escopo no backend e revela por identificador', a
     return {} as T;
   });
   const query = { term: 'pdf', offset: 12, limit: 12, kind: 'files' } as const;
-  await api.authorizeIndex('files');
+  await api.authorizeIndex('games');
   await api.indexSearch(query);
   await api.indexDetail('entity-id');
   await api.revealIndexedFile('entity-id');
   await api.indexAction('source-id', 'revoke');
   assert.deepEqual(calls, [
-    ['memory_index_authorize', { kind: 'files', accepted: true, consentVersion: 1 }],
+    ['memory_index_authorize', { kind: 'games', accepted: true, consentVersion: 1 }],
     ['memory_index_search', { query }],
     ['memory_index_detail', { entityId: 'entity-id' }],
     ['memory_index_reveal', { entityId: 'entity-id' }],
@@ -90,19 +92,38 @@ test('coletores enviam aceite por categoria e operam sobre identificadores e sel
     return {} as T;
   });
   await api.setCollector('applications', true, 1);
-  await api.setCollector('files', false, 1);
-  await api.watchedFolders();
-  await api.chooseFolder('downloads');
-  await api.revokeFolder('folder-id');
+  await api.setCollector('applications', false, 1);
+  await api.folders();
+  await api.chooseFolder(['search'], false);
+  await api.setFolderUse('folder-id', 'history', true);
+  await api.setFolderUse('folder-id', 'search', false);
+  await api.removeFolder('folder-id');
   await api.recordLocation('record-id');
   assert.deepEqual(calls, [
     ['memory_set_collector', { kind: 'applications', enabled: true, accepted: true, consentVersion: 1 }],
-    ['memory_set_collector', { kind: 'files', enabled: false, accepted: false, consentVersion: 1 }],
-    ['memory_watched_folders', undefined],
-    ['memory_choose_folder', { kind: 'downloads' }],
-    ['memory_revoke_folder', { folderId: 'folder-id' }],
+    ['memory_set_collector', { kind: 'applications', enabled: false, accepted: false, consentVersion: 1 }],
+    ['memory_folders', undefined],
+    ['memory_choose_folder', { uses: ['search'], otherDisk: false, accepted: true, consentVersion: 1 }],
+    ['memory_set_folder_use', { folderId: 'folder-id', folderUse: 'history', enabled: true, accepted: true, consentVersion: 1 }],
+    ['memory_set_folder_use', { folderId: 'folder-id', folderUse: 'search', enabled: false, accepted: false, consentVersion: 1 }],
+    ['memory_remove_folder', { folderId: 'folder-id' }],
     ['memory_record_location', { recordId: 'record-id' }],
   ]);
+});
+
+test('uma pasta explica o que ficou fora e só compartilha com a busca ligada', () => {
+  const folder: Folder = { id: 'f', path: '/x', label: 'x', otherDisk: false, history: true, downloads: false, search: null, problem: null,
+    skipped: [{ reason: 'hidden', total: 1, examples: ['.git'] }, { reason: 'generated', total: 3, examples: [] }, { reason: 'limit', total: 1, examples: [] }] };
+  assert.equal(skippedTotal(folder), 4);
+  assert.equal(skipText('hidden', 1), '1 pasta oculta');
+  assert.match(skipText('limit', 1), /50 mil/);
+  assert.match(sharedText(folder, 2), /Ligue a busca/);
+  const search = { id: 's', kind: 'files', label: 'x', root: '/x', state: 'ready', scanned: 2, updatedAtUtcMs: null } as const;
+  assert.equal(sharedText({ ...folder, search }, 0), 'Não compartilhada.');
+  assert.equal(sharedText({ ...folder, search }, 1), 'Compartilhada com 1 computador.');
+  for (const code of ['folderRoot', 'folderProtected', 'folderLinked', 'folderExcluded', 'folderOutsideHome', 'folderOtherDisk', 'folderNotFixed']) {
+    assert.notEqual(memoryErrorMessage({ code }, 'Falha'), 'Falha');
+  }
 });
 
 test('duração usa os timestamps do registro', () => {

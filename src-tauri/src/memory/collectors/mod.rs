@@ -1,6 +1,7 @@
 pub(super) mod application;
 pub(super) mod filesystem;
 mod platform;
+pub(super) mod volume;
 mod worker;
 
 use std::sync::{

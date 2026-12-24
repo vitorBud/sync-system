@@ -1,4 +1,5 @@
 use std::{
+    collections::BTreeMap,
     fs::{self, Metadata, ReadDir},
     path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
@@ -13,7 +14,7 @@ use super::{
 };
 use crate::memory::{
     collection_store,
-    collectors::filesystem,
+    collectors::filesystem::{self, Skip},
     db,
     models::{MemoryError, MemoryResult},
     repository,
@@ -21,6 +22,7 @@ use crate::memory::{
 };
 
 const BATCH: usize = 48;
+const SKIP_EXAMPLES: usize = 20;
 const OFFLINE_RECONCILE_DELAY_MS: i64 = 15_000;
 const UNAVAILABLE_RETRY_MS: i64 = 120_000;
 
@@ -263,7 +265,40 @@ fn write_batch(
     })
 }
 
-fn commit_scan(service: &MemoryService, job: &IndexSource, partial: bool) -> MemoryResult<()> {
+/// Subpastas deixadas de fora numa leitura, com até alguns exemplos por motivo.
+#[derive(Default)]
+struct Ignored(BTreeMap<Skip, (i64, Vec<String>)>);
+
+impl Ignored {
+    fn add(&mut self, reason: Skip, relative: &Path) {
+        let (total, examples) = self.0.entry(reason).or_default();
+        *total += 1;
+        if reason != Skip::Protected && examples.len() < SKIP_EXAMPLES {
+            examples.extend(relative.to_str().map(str::to_owned));
+        }
+    }
+
+    fn save(self, connection: &Connection, source: &str) -> MemoryResult<()> {
+        connection.execute(
+            "DELETE FROM memory_index_skipped WHERE source_id=?1",
+            [source],
+        )?;
+        for (reason, (total, examples)) in self.0 {
+            connection.execute(
+                "INSERT INTO memory_index_skipped (source_id,reason,total,examples) VALUES (?1,?2,?3,?4)",
+                params![source, reason.as_str(), total, serde_json::json!(examples).to_string()],
+            )?;
+        }
+        Ok(())
+    }
+}
+
+fn commit_scan(
+    service: &MemoryService,
+    job: &IndexSource,
+    partial: bool,
+    ignored: Ignored,
+) -> MemoryResult<()> {
     service.with_connection(|connection| {
         let tx=connection.transaction()?;
         if !permit(&tx,job,&["running"])? {return Ok(())}
@@ -277,6 +312,7 @@ fn commit_scan(service: &MemoryService, job: &IndexSource, partial: bool) -> Mem
                 params![job.id,job.generation,MAX_ENTRIES as i64])?;
         }
         prune_missing(&tx, &job.id, now)?;
+        ignored.save(&tx, &job.id)?;
         let status=if partial {"partial"} else {"ready"};
         tx.execute("UPDATE memory_index_sources SET state=?2,updated_at_utc_ms=?3,
             scanned=(SELECT count(*) FROM memory_index_entities WHERE source_id=?1 AND available=1)
@@ -337,6 +373,7 @@ fn scan_files(service: &MemoryService, job: &IndexSource) -> MemoryResult<()> {
     let mut partial = false;
     let mut counted = 0;
     let mut visited = 0;
+    let mut ignored = Ignored::default();
     while let Some((parent, cursor)) = stack.last_mut() {
         if service.control.stopped() {
             return Ok(());
@@ -352,6 +389,7 @@ fn scan_files(service: &MemoryService, job: &IndexSource) -> MemoryResult<()> {
         visited += 1;
         if visited > MAX_ENTRIES * 3 || counted >= MAX_ENTRIES {
             partial = true;
+            ignored.add(Skip::Limit, &parent);
             break;
         }
         if visited % BATCH == 0 {
@@ -361,25 +399,47 @@ fn scan_files(service: &MemoryService, job: &IndexSource) -> MemoryResult<()> {
             std::thread::yield_now();
         }
         let relative = parent.join(item.file_name());
+        let kind = item.file_type().ok();
+        let folder = kind.is_some_and(|kind| kind.is_dir());
         if policy.excluded_path(&root.join(&relative)) {
+            if folder {
+                ignored.add(Skip::Excluded, &relative);
+            }
+            continue;
+        }
+        if kind.is_some_and(|kind| kind.is_symlink()) {
+            ignored.add(Skip::Linked, &relative);
             continue;
         }
         let metadata = match filesystem::index_metadata(root, &relative) {
             Ok(Some(data)) => data,
-            Ok(None) | Err(MemoryError::InvalidFolder) => continue,
+            Ok(None) => continue,
+            Err(MemoryError::InvalidFolder) => {
+                if folder {
+                    ignored.add(Skip::of(&item.file_name().to_string_lossy()), &relative);
+                }
+                continue;
+            }
             Err(_) => {
                 partial = true;
+                if folder {
+                    ignored.add(Skip::Permission, &relative);
+                }
                 continue;
             }
         };
         if metadata.is_dir() {
             if relative.components().count() >= 32 {
                 partial = true;
+                ignored.add(Skip::Depth, &relative);
                 continue;
             }
             match reader(root, &relative) {
                 Ok(cursor) => stack.push((relative, cursor)),
-                Err(_) => partial = true,
+                Err(_) => {
+                    partial = true;
+                    ignored.add(Skip::Permission, &relative);
+                }
             }
         } else if metadata.is_file() {
             if let Some(entry) = indexed_file(root, &relative, &metadata) {
@@ -389,7 +449,7 @@ fn scan_files(service: &MemoryService, job: &IndexSource) -> MemoryResult<()> {
         }
     }
     if write_batch(service, job, pending)? {
-        commit_scan(service, job, partial)?
+        commit_scan(service, job, partial, ignored)?
     }
     Ok(())
 }
@@ -408,7 +468,7 @@ fn scan(app: &AppHandle, service: &MemoryService, job: &IndexSource) -> MemoryRe
             return Ok(());
         }
     }
-    commit_scan(service, job, false)
+    commit_scan(service, job, false, Ignored::default())
 }
 
 /// Resultado de uma atualização: se algo mudou e quais arquivos entraram agora no índice.
@@ -534,6 +594,7 @@ fn mark_unavailable(service: &MemoryService, job: &IndexSource) -> MemoryResult<
 
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 pub(crate) fn run(app: AppHandle, service: MemoryService) {
+    use crate::core::events::{Event as AppEvent, Events};
     use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
     use std::{
         collections::BTreeSet,
@@ -542,7 +603,6 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
             mpsc, Arc,
         },
     };
-    use crate::core::events::{Event as AppEvent, Events};
     let events = app.state::<Events>().inner().clone();
     let (tx, rx) = mpsc::sync_channel::<notify::Result<Event>>(256);
     let overflow = Arc::new(AtomicBool::new(false));
@@ -666,11 +726,7 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
                                     });
                                 }
                             }
-                            Err(
-                                MemoryError::FolderUnavailable
-                                | MemoryError::FolderPermissionRequired
-                                | MemoryError::InvalidFolder,
-                            ) => {
+                            Err(error) if error.about_folder() => {
                                 unavailable |= mark_unavailable(&service, job).unwrap_or(false);
                             }
                             Err(_) => {}
@@ -713,7 +769,10 @@ pub(crate) fn connect_test_index(
 
 #[cfg(all(test, any(windows, target_os = "macos")))]
 pub(crate) fn connect_test_file_change(service: &MemoryService, path: &Path) -> MemoryResult<bool> {
-    let job = service.index_sources()?.into_iter().find(|source| source.kind == IndexKind::Files)
+    let job = service
+        .index_sources()?
+        .into_iter()
+        .find(|source| source.kind == IndexKind::Files)
         .ok_or(MemoryError::IndexSourceUnavailable)?;
     Ok(incremental(service, &job, &[path.to_owned()], false)?.changed)
 }
@@ -829,6 +888,81 @@ mod tests {
         assert!(service.index_detail(id).is_err());
         assert!(service.with_index_file(id, |_| Ok(())).is_err());
         assert!(!write_batch(&service, &second, Vec::new()).unwrap());
+    }
+
+    #[test]
+    fn folders_left_out_are_explained_and_a_rescan_without_changes_exports_nothing() {
+        use crate::connect::shared::{Category, Grant, Scope};
+        use std::collections::BTreeSet;
+        let (_temp, docs, service) = setup();
+        for name in [
+            "node_modules/a",
+            ".git",
+            "Credentials",
+            "Particular",
+            "Fotos",
+        ] {
+            fs::create_dir_all(docs.join(name)).unwrap();
+        }
+        fs::write(docs.join("Fotos/praia.jpg"), b"x").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(docs.join("Fotos"), docs.join("atalho")).unwrap();
+        service
+            .add_exclusion(crate::memory::models::Exclusion {
+                kind: crate::memory::models::ExclusionKind::Folder,
+                value: docs.join("Particular").to_str().unwrap().into(),
+            })
+            .unwrap();
+        service
+            .authorize_index(IndexKind::Files, Some(&docs), true, CONSENT)
+            .unwrap();
+        scan_files(&service, &claim(&service).unwrap().unwrap()).unwrap();
+        let folders = serde_json::to_value(service.folders().unwrap()).unwrap();
+        let skipped = folders[0]["skipped"].as_array().unwrap();
+        let reasons = skipped
+            .iter()
+            .map(|item| item["reason"].as_str().unwrap())
+            .collect::<BTreeSet<_>>();
+        let mut expected = BTreeSet::from(["excluded", "generated", "hidden", "protected"]);
+        if cfg!(unix) {
+            expected.insert("linked");
+        }
+        assert_eq!(reasons, expected);
+        for item in skipped {
+            let hidden = item["reason"] == "protected";
+            assert_eq!(item["examples"].as_array().unwrap().is_empty(), hidden);
+        }
+
+        let choice = service.sharing_choices().unwrap().folders.remove(0);
+        let grant = Grant {
+            categories: BTreeSet::from([Category::Files]),
+            folders: BTreeSet::from([Scope { ..choice.scope }]),
+            ..Grant::default()
+        };
+        let before = service.export_revision(&grant).unwrap();
+        let source = service.index_sources().unwrap().remove(0);
+        service
+            .index_action(&source.id, IndexAction::Refresh)
+            .unwrap();
+        scan_files(&service, &claim(&service).unwrap().unwrap()).unwrap();
+        service.set_retention(Some(30)).unwrap();
+        service
+            .with_connection(|db| {
+                db.execute("INSERT INTO activity_events (id,device_id,category,type,source,occurred_at_utc_ms)
+                    SELECT ?1,local_device_id,'app','x','x',1 FROM memory_settings", [Uuid::new_v4().to_string()])?;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(service.export_revision(&grant).unwrap(), before);
+        fs::write(docs.join("Fotos/serra.jpg"), b"y").unwrap();
+        let ready = service.index_sources().unwrap().remove(0);
+        incremental(&service, &ready, &[docs.join("Fotos/serra.jpg")], false).unwrap();
+        let after = service.export_revision(&grant).unwrap();
+        assert_ne!(after, before);
+        service.set_paused(true).unwrap();
+        assert_eq!(service.export_revision(&grant).unwrap(), after);
+        service.disable().unwrap();
+        assert_ne!(service.export_revision(&grant).unwrap(), after);
     }
 
     #[test]

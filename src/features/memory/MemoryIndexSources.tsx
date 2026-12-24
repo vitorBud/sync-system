@@ -1,26 +1,21 @@
 import { useEffect, useState } from 'react';
-import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { listen } from '@tauri-apps/api/event';
 import { memoryApi, memoryErrorMessage } from './api';
-import type { IndexAction, IndexKind, IndexSource } from './indexTypes';
+import { indexStates, type IndexAction, type IndexKind, type IndexSource } from './indexTypes';
 import { formatDateTime } from './time';
 
-const sources: { kind: IndexKind; title: string; detail: string }[] = [
-  { kind: 'files', title: 'Arquivos e documentos', detail: 'Escolha uma pasta como Documentos, Downloads ou um projeto para indexar nomes, extensões, tamanhos e datas.' },
+type Inventory = Exclude<IndexKind, 'files'>;
+const sources: { kind: Inventory; title: string; detail: string }[] = [
   { kind: 'applications', title: 'Aplicativos instalados', detail: 'Consulta registros de instalação no Windows ou pastas convencionais no Mac. A lista pode ser parcial.' },
   { kind: 'device', title: 'Informações do computador', detail: 'Registra o nome e as informações de sistema e hardware que a plataforma disponibilizar.' },
   { kind: 'games', title: 'Biblioteca de jogos', detail: 'Usa nomes, identificadores e origens já disponíveis na Biblioteca do SYNC.' },
 ];
-const states: Record<IndexSource['state'], string> = {
-  queued: 'Na fila', running: 'Indexando', ready: 'Disponível', partial: 'Índice parcial',
-  paused: 'Pausada', cancelled: 'Indexação cancelada', unavailable: 'Fonte indisponível',
-};
 
 export function MemoryIndexSources({ enabled, paused }: { enabled: boolean; paused: boolean }) {
   const [items, setItems] = useState<IndexSource[]>([]);
   const [ready, setReady] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [authorize, setAuthorize] = useState<IndexKind>();
+  const [authorize, setAuthorize] = useState<Inventory>();
   const [revoking, setRevoking] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -65,8 +60,8 @@ export function MemoryIndexSources({ enabled, paused }: { enabled: boolean; paus
   }
 
   return <section className="memory-preference-section">
-    <h3>Índice pessoal</h3>
-    <p>Descubra informações que já estavam neste computador. Escolha cada fonte antes de indexar.</p>
+    <h3>Outras informações para a busca</h3>
+    <p>Escolha cada uma antes de o SYNC ler.</p>
     {(!enabled || paused) && <p role="status">{enabled ? 'Os trabalhos retomam quando a Memória sair da pausa.' : 'Ative a Memória para autorizar e indexar novas fontes.'}</p>}
     {!ready && !error && <p className="motion-loading" role="status">Consultando fontes…</p>}
     {sources.map(({ kind, title, detail }) => {
@@ -74,32 +69,30 @@ export function MemoryIndexSources({ enabled, paused }: { enabled: boolean; paus
       return <div className="memory-collector" key={kind}>
         <div className="memory-preference-line">
           <strong>{title}</strong>
-          {(kind === 'files' || matching.length === 0) && <button type="button" className="ui-button"
+          {matching.length === 0 && <button type="button" className="ui-button"
             disabled={!enabled || busy} onClick={() => setAuthorize(kind)}>
-            {kind === 'files' ? 'Autorizar pasta para o índice' : 'Autorizar'}
+            Autorizar
           </button>}
         </div>
         <p>{detail}</p>
         {authorize === kind && <div className="memory-collector-consent glass-surface">
           <p>Os metadados serão guardados no banco local. Você pode revogar a fonte e apagar seu índice a qualquer momento.</p>
-          {kind === 'files' && <p>A indexação consulta somente metadados dos arquivos da pasta escolhida.</p>}
           <div className="module-tools">
             <button type="button" className="ui-button" disabled={busy} onClick={() => setAuthorize(undefined)}>Cancelar</button>
             <button type="button" className="ui-button ui-button-primary" disabled={busy}
               onClick={() => void run(async () => { await memoryApi.authorizeIndex(kind); setAuthorize(undefined); })}>
-              {kind === 'files' ? 'Escolher pasta e autorizar' : 'Autorizar e indexar'}
+              Autorizar e indexar
             </button>
           </div>
         </div>}
         {matching.map(item => <div key={item.id} className="memory-index-source">
-          <p><strong>{item.root ? <SensitiveValue kind="path" label="Pasta indexada" value={item.root} /> : item.label}</strong></p>
-          <p role="status">{states[item.state]}
+          <p role="status">{indexStates[item.state]}
             {item.state === 'running' && ` · ${item.scanned} processados`}
             {(item.state === 'ready' || item.state === 'partial') && ` · ${item.scanned} encontrados`}
             {item.reconciliationPending && ' · Verificação agendada'}
             {item.updatedAtUtcMs !== null && ` · Atualizado em ${formatDateTime(item.updatedAtUtcMs)}`}</p>
           {revoking === item.id ? <div>
-            <p>Revogar apaga as entradas deste índice. Os arquivos originais e o histórico coletado ficam preservados.</p>
+            <p>Revogar apaga estas informações da busca. O histórico coletado fica.</p>
             <div className="module-tools">
               <button type="button" className="ui-button" onClick={() => setRevoking(undefined)}>Voltar</button>
               <button type="button" className="ui-button ui-button-danger" disabled={busy} onClick={() => act(item.id, 'revoke')}>

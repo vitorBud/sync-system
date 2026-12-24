@@ -12,8 +12,7 @@ use super::{
     models::{
         CollectorKind, CollectorState, CollectorStatus, DatabaseStatus, DeviceIdentity, Exclusion,
         FileLocation, HistoryPage, HistoryQuery, MemoryError, MemoryResult, MemoryStatus,
-        Preferences, RecordCounts, WatchedFolder, COLLECTOR_CONSENT_VERSION, CONSENT_VERSION,
-        SCHEMA_VERSION,
+        Preferences, RecordCounts, COLLECTOR_CONSENT_VERSION, CONSENT_VERSION, SCHEMA_VERSION,
     },
     privacy, repository,
 };
@@ -228,15 +227,17 @@ impl MemoryService {
         })
     }
 
-    pub(crate) fn watched_folders(&self) -> MemoryResult<Vec<WatchedFolder>> {
+    #[cfg(test)]
+    pub(crate) fn watched_folders(&self) -> MemoryResult<Vec<super::models::WatchedFolder>> {
         self.with_connection(|connection| collection_store::folders(connection))
     }
 
+    #[cfg(test)]
     pub(crate) fn authorize_folder(
         &self,
         path: &Path,
         kind: CollectorKind,
-    ) -> MemoryResult<Vec<WatchedFolder>> {
+    ) -> MemoryResult<Vec<super::models::WatchedFolder>> {
         if !collectors::supported() || kind == CollectorKind::Applications {
             return Err(MemoryError::CollectorUnavailable);
         }
@@ -250,7 +251,11 @@ impl MemoryService {
         })
     }
 
-    pub(crate) fn revoke_folder(&self, id: &str) -> MemoryResult<Vec<WatchedFolder>> {
+    #[cfg(test)]
+    pub(crate) fn revoke_folder(
+        &self,
+        id: &str,
+    ) -> MemoryResult<Vec<super::models::WatchedFolder>> {
         if uuid::Uuid::parse_str(id).is_err() {
             return Err(MemoryError::InvalidFolder);
         }
