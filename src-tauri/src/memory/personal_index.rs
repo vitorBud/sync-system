@@ -401,6 +401,9 @@ impl MemoryService {
             }
             let result = list_sources(&tx)?;
             tx.commit()?;
+            if matches!(action, IndexAction::Revoke) {
+                let _ = super::db::forget_copies(connection);
+            }
             Ok(result)
         })
     }

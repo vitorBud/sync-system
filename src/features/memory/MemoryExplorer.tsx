@@ -1,4 +1,4 @@
-import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Activity, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { hideSensitiveValues } from '../../design-system/privacy/visibility';
 import { maskedText } from '../../design-system/privacy/textPatterns';
@@ -42,10 +42,10 @@ function queryKey(query: Query) {
   return JSON.stringify([query.day.getTime(), query.days, query.filter]);
 }
 
-export function MemoryExplorer({ status, liveRevision, indexRevision, revision, historyPrivacyRevision, onEnable, onChange, onNavigate, unavailable, onRetry }: {
+export function MemoryExplorer({ status, liveRevision, indexRevision, revision, historyPrivacyRevision, onEnable, onChange, onNavigate, unavailable, recovery, onRetry }: {
   status?: MemoryStatus; liveRevision: number; indexRevision: number; revision: number; historyPrivacyRevision: number;
   onEnable?: () => void; onChange: () => void; onNavigate: (page: 'devices' | 'games') => void;
-  unavailable?: string; onRetry?: () => void;
+  unavailable?: string; recovery?: ReactNode; onRetry?: () => void;
 }) {
   const [view, setView] = useState<View>('overview');
   const [mapTarget, setMapTarget] = useState<MapTarget>();
@@ -407,6 +407,7 @@ export function MemoryExplorer({ status, liveRevision, indexRevision, revision, 
     {unavailable && <div className="memory-neural-notice" role="status">
       <p>{unavailable}</p>
       {onRetry && <button type="button" className="ui-button" onClick={onRetry}>Tentar novamente</button>}
+      {recovery}
     </div>}
     <Activity mode={view === 'overview' ? 'visible' : 'hidden'}>
       <NeuralMap available={ready} revision={historyRevision} indexRevision={indexRevision} sourceRevision={revision} target={mapTarget}

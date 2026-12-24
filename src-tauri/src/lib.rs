@@ -63,6 +63,8 @@ pub fn run() {
         core::automation::save_automation_config,
         core::automation::automation_logs,
         core::automation::run_automation_rule,
+        core::recovery::storage_copies,
+        core::recovery::storage_restore,
         core::login_item::login_item_status,
         core::login_item::set_login_item,
         memory::commands::memory_status,

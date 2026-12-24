@@ -38,7 +38,7 @@ async fn call<T: Send + 'static>(
     if window.label() != "main" {
         return Err(ConnectError::Forbidden);
     }
-    let connect = state.0.clone().ok_or(ConnectError::StorageUnavailable)?;
+    let connect = state.get().ok_or(ConnectError::StorageUnavailable)?;
     tauri::async_runtime::spawn_blocking(move || operation(connect))
         .await
         .map_err(|_| ConnectError::ConnectUnavailable)?

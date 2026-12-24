@@ -7,6 +7,8 @@ import { useMotionSettings } from '../../design-system/motion/MotionProvider';
 import { memoryApi, memoryErrorMessage } from './api';
 import { MemoryExplorer } from './MemoryExplorer';
 import { MemoryPreferences } from './MemoryPreferences';
+import { StorageRecovery } from '../recovery/StorageRecovery';
+import { canRecoverMemory } from '../recovery/copies';
 import { formatDuration } from './time';
 import type { MemoryPreferences as Preferences, MemoryStatus } from './types';
 import './memory.css';
@@ -14,7 +16,7 @@ import './neural.css';
 import './memoryViews.css';
 
 type StorageState = { kind: 'web' } | { kind: 'loading' } | { kind: 'available'; status: MemoryStatus }
-  | { kind: 'unavailable'; error: string };
+  | { kind: 'unavailable'; error: string; recoverable?: boolean };
 
 export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games') => void }) {
   const [storage, setStorage] = useState<StorageState>({ kind: native ? 'loading' : 'web' });
@@ -54,7 +56,8 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
         switch (result.database.state) {
           case 'available': setStorage({ kind: 'available', status: result }); break;
           case 'unavailable': setStorage({ kind: 'unavailable', error: memoryErrorMessage(
-            result.database.reason, 'Não foi possível abrir o armazenamento local.') }); break;
+            result.database.reason, 'Não foi possível abrir o armazenamento local.'),
+            recoverable: canRecoverMemory(result.database.reason) }); break;
           case 'initializing':
             if (remaining > 0) timer = window.setTimeout(() => void fetchStatus(remaining - 1, false), 300);
             else setStorage({ kind: 'unavailable', error: 'A inicialização do armazenamento demorou mais que o esperado.' });
@@ -197,6 +200,8 @@ export function Memory({ onNavigate }: { onNavigate: (page: 'devices' | 'games')
       onEnable={available && !storage.status.enabled ? () => setPrivacy('consent') : undefined}
       unavailable={!available && (storage.kind === 'web' ? 'A consulta dos dados locais está disponível no aplicativo desktop.'
         : storage.kind === 'loading' ? 'Preparando o banco local…' : storage.error) || undefined}
+      recovery={storage.kind === 'unavailable' && storage.recoverable && <StorageRecovery store="memory"
+        onRestored={() => { setStorage({ kind: 'loading' }); setAttempt(value => value + 1); }} />}
       onRetry={storage.kind === 'unavailable' ? () => { setStorage({ kind: 'loading' }); setAttempt(value => value + 1); } : undefined} />
 
     {storage.kind === 'available' && privacy && <MemoryPreferences initialPanel={privacy}

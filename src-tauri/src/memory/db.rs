@@ -1,7 +1,7 @@
 use std::{
     fs::{DirBuilder, OpenOptions},
     io::ErrorKind,
-    path::Path,
+    path::{Path, PathBuf},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
@@ -9,11 +9,18 @@ use rusqlite::{Connection, OpenFlags};
 
 use super::{
     collection_store, migrations,
-    models::{MemoryError, MemoryResult},
+    models::{MemoryError, MemoryResult, SCHEMA_VERSION},
     repository,
 };
+use crate::core::backup::{Copy, Source};
 
 pub(super) const FILE_NAME: &str = "memory.sqlite3";
+const COPIES: Source = Source {
+    name: "memory",
+    file: FILE_NAME,
+    application_id: migrations::APPLICATION_ID,
+    supported: SCHEMA_VERSION,
+};
 
 pub(super) fn utc_now_ms() -> MemoryResult<i64> {
     let elapsed = SystemTime::now()
@@ -70,6 +77,7 @@ pub(super) fn open(directory: &Path) -> MemoryResult<Connection> {
     super::insights::register_functions(&connection)?;
     super::personal_index::register_functions(&connection)?;
     let now = utc_now_ms()?;
+    back_up(&connection)?;
     migrations::migrate(&mut connection, now)?;
 
     // Only configure the journal and apply retention after identifying a supported schema.
@@ -94,5 +102,53 @@ pub(super) fn open(directory: &Path) -> MemoryResult<Connection> {
         repository::expire(&transaction, now, days)?;
     }
     transaction.commit()?;
+    if let Some(directory) = directory_of(&connection) {
+        COPIES.expire(&directory);
+    }
     Ok(connection)
+}
+
+fn directory_of(connection: &Connection) -> Option<PathBuf> {
+    Path::new(connection.path()?)
+        .parent()
+        .map(Path::to_path_buf)
+}
+
+/// Guarda uma cópia antes de mudar um banco existente de versão. Sem ela, a migração não começa.
+fn back_up(connection: &Connection) -> MemoryResult<()> {
+    let version: i32 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    let application: i32 =
+        connection.pragma_query_value(None, "application_id", |row| row.get(0))?;
+    if application != COPIES.application_id || !(1..SCHEMA_VERSION).contains(&version) {
+        return Ok(());
+    }
+    let directory = directory_of(connection).ok_or(MemoryError::BackupFailed)?;
+    COPIES
+        .before_migration(connection, &directory, version)
+        .map_err(|error| match error.kind() {
+            ErrorKind::InvalidData => MemoryError::Database,
+            _ => MemoryError::BackupFailed,
+        })
+}
+
+pub(super) fn copies(directory: &Path) -> Vec<Copy> {
+    COPIES.list(directory)
+}
+
+/// O histórico restaurado volta pausado: a coleta só continua quando o usuário decidir.
+pub(super) fn restore(directory: &Path, id: &str) -> MemoryResult<()> {
+    COPIES
+        .restore(directory, id, |copy| {
+            copy.execute("UPDATE memory_settings SET paused=1 WHERE enabled=1", [])
+                .map(|_| ())
+        })
+        .map_err(|_| MemoryError::RestoreFailed)
+}
+
+/// Dados apagados ou revogados não podem continuar nas cópias de segurança.
+pub(super) fn forget_copies(connection: &Connection) -> MemoryResult<()> {
+    let directory = directory_of(connection).ok_or(MemoryError::StorageUnavailable)?;
+    COPIES
+        .purge(&directory)
+        .map_err(|_| MemoryError::StorageUnavailable)
 }

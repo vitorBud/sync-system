@@ -1,5 +1,7 @@
 pub mod automation;
+pub(crate) mod backup;
 pub mod login_item;
+pub(crate) mod recovery;
 pub mod settings;
 
 use crate::integrations::power;

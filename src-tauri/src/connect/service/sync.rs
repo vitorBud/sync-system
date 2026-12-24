@@ -150,6 +150,7 @@ impl Connect {
         }
         let mut state = self.state()?;
         shared::clear_received(&state.db, fingerprint).map_err(io::Error::other)?;
+        let _ = store::COPIES.purge(&self.0.directory);
         state.shared_revision = state.shared_revision.wrapping_add(1);
         drop(state);
         self.changed();

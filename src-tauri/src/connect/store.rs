@@ -1,7 +1,16 @@
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use std::{fs, io, path::Path};
 
+use crate::core::backup::Source;
+
 const APP_ID: i32 = 0x5359434e;
+const SCHEMA_VERSION: i32 = 3;
+pub(super) const COPIES: Source = Source {
+    name: "connect",
+    file: "connect.sqlite3",
+    application_id: APP_ID,
+    supported: SCHEMA_VERSION,
+};
 const LIMIT: usize = 32;
 
 #[derive(Clone, Debug)]
@@ -24,7 +33,7 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
         // SQLite checks every component with NOFOLLOW. Resolve system aliases such as /var first.
         directory.canonicalize()?
     };
-    let path = directory.join("connect.sqlite3");
+    let path = directory.join(COPIES.file);
     let mut options = fs::OpenOptions::new();
     options.create_new(true).write(true);
     #[cfg(unix)]
@@ -58,6 +67,16 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
         .map_err(io::Error::other)?;
     db.execute_batch("PRAGMA foreign_keys=ON; PRAGMA trusted_schema=OFF;")
         .map_err(io::Error::other)?;
+    let existing: (i32, i32) = db
+        .query_row(
+            "SELECT application_id,user_version FROM pragma_application_id,pragma_user_version",
+            [],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(io::Error::other)?;
+    if existing.0 == APP_ID && (1..SCHEMA_VERSION).contains(&existing.1) {
+        COPIES.before_migration(&db, path.parent().unwrap_or(&path), existing.1)?;
+    }
     let tx = db.transaction().map_err(io::Error::other)?;
     let app: i32 = tx
         .pragma_query_value(None, "application_id", |row| row.get(0))
@@ -80,7 +99,7 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
             .map_err(io::Error::other)?;
         tx.pragma_update(None, "application_id", APP_ID)
             .map_err(io::Error::other)?;
-    } else if app != APP_ID || !(1..=3).contains(&version) {
+    } else if app != APP_ID || !(1..=SCHEMA_VERSION).contains(&version) {
         return Err(io::Error::other("unsupported Connect database"));
     }
     if version < 2 {
@@ -98,7 +117,30 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
     tx.commit().map_err(io::Error::other)?;
     db.pragma_update(None, "secure_delete", true)
         .map_err(io::Error::other)?;
+    COPIES.expire(path.parent().unwrap_or(&path));
     Ok(db)
+}
+
+/// Prepara uma cópia para voltar ao uso. O pareamento volta, mas nada é compartilhado até
+/// nova escolha: uma permissão retirada depois da cópia não pode reaparecer. A época avança
+/// para que o outro computador não fique com um ponto de sincronização à frente do nosso.
+pub(super) fn without_permissions(copy: &mut Connection) -> rusqlite::Result<()> {
+    let tx = copy.transaction()?;
+    let version: i32 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+    tx.execute_batch(
+        "INSERT INTO connect_policy(peer,policy,epoch,sequence)
+         SELECT fingerprint,'{\"categories\":[],\"folders\":[],\"projects\":[]}',1000001,0
+         FROM connect_peers WHERE true
+         ON CONFLICT(peer) DO UPDATE SET policy=excluded.policy,epoch=epoch+1000000,sequence=0;
+         DELETE FROM connect_export;
+         DELETE FROM connect_changes;",
+    )?;
+    if version >= 3 {
+        tx.execute_batch(
+            "UPDATE connect_bridge SET enabled=0; DELETE FROM connect_bridge_grants;",
+        )?;
+    }
+    tx.commit()
 }
 
 pub(super) fn preferences(db: &Connection) -> rusqlite::Result<(bool, String)> {
@@ -257,6 +299,7 @@ mod tests {
         drop(db);
 
         let migrated = open(directory.path()).unwrap();
+        assert_eq!(COPIES.list(directory.path())[0].schema_version, 1);
         let version: i32 = migrated
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
@@ -283,6 +326,55 @@ mod tests {
             )
             .unwrap();
         assert_eq!(count, 1);
+    }
+
+    #[test]
+    fn a_restored_copy_keeps_pairing_but_shares_nothing_until_chosen_again() {
+        use super::super::{bridge, shared};
+        let directory = tempfile::tempdir().unwrap();
+        let mut db = open(directory.path()).unwrap();
+        let (peer, relay) = ("a".repeat(64), "b".repeat(64));
+        for key in [&peer, &relay] {
+            db.execute(
+                "INSERT INTO connect_peers(fingerprint,installation,name,address) VALUES (?1,?2,'Peer','')",
+                params![key, uuid::Uuid::new_v4().to_string()],
+            )
+            .unwrap();
+        }
+        let grant = shared::Grant {
+            categories: [shared::Category::Device].into_iter().collect(),
+            ..Default::default()
+        };
+        shared::save_grant(&mut db, &peer, &grant).unwrap();
+        let (_, epoch) = shared::read_grant(&db, &peer).unwrap();
+        bridge::set_enabled(&db, true).unwrap();
+        COPIES
+            .before_migration(&db, directory.path(), SCHEMA_VERSION)
+            .unwrap();
+        db.pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+            .unwrap();
+        drop(db);
+        assert!(open(directory.path()).is_err());
+
+        let copy = COPIES.list(directory.path()).remove(0);
+        COPIES
+            .restore(directory.path(), &copy.id, without_permissions)
+            .unwrap();
+        let mut db = open(directory.path()).unwrap();
+        assert_eq!(peers(&db).unwrap().len(), 2);
+        let (restored, advanced) = shared::read_grant(&db, &peer).unwrap();
+        assert_eq!(restored, shared::Grant::default());
+        assert!(advanced > epoch + 1000);
+        let enabled: bool = db
+            .query_row("SELECT enabled FROM connect_bridge", [], |row| row.get(0))
+            .unwrap();
+        assert!(!enabled);
+        // O outro computador pode ter avançado depois da cópia: o ponto dele continua aceito.
+        let ahead = shared::Cursor {
+            epoch: epoch + 40,
+            sequence: 7,
+        };
+        assert!(shared::journal(&mut db, &peer, Some(Vec::new()), ahead).is_ok());
     }
 
     #[cfg(unix)]

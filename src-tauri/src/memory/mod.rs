@@ -34,6 +34,17 @@ fn local_directory(app: &AppHandle) -> MemoryResult<PathBuf> {
         .map_err(|_| MemoryError::StorageUnavailable)
 }
 
+pub(crate) fn copies(app: &AppHandle) -> Vec<crate::core::backup::Copy> {
+    local_directory(app).map_or_else(|_| Vec::new(), |directory| db::copies(&directory))
+}
+
+pub(crate) fn restore_copy(app: &AppHandle, id: &str) -> bool {
+    let service = app.state::<MemoryService>().inner().clone();
+    local_directory(app)
+        .and_then(|directory| service.restore_copy(&directory, id))
+        .is_ok_and(|status| matches!(status.database, models::DatabaseStatus::Available { .. }))
+}
+
 pub(crate) fn setup(app: &App) {
     let handle = app.handle().clone();
     let service = MemoryService::new().with_home(app.path().home_dir().ok());

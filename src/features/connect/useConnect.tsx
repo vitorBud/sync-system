@@ -3,11 +3,12 @@ import { listen } from '@tauri-apps/api/event';
 import { native } from '../../platform/window';
 import { connectApi, connectError, type ConnectStatus } from './api';
 
-const Connect = createContext<{ status?: ConnectStatus; error?: string; refresh: () => void }>({ refresh() {} });
+const Connect = createContext<{ status?: ConnectStatus; error?: string; storageFailed?: boolean; refresh: () => void }>({ refresh() {} });
 
 export function ConnectProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConnectStatus>();
   const [error, setError] = useState<string>();
+  const [storageFailed, setStorageFailed] = useState(false);
   const loadStatus = useRef<() => void>(() => {});
   const refresh = useCallback(() => loadStatus.current(), []);
   useEffect(() => {
@@ -19,7 +20,7 @@ export function ConnectProvider({ children }: { children: ReactNode }) {
     const load = () => {
       const id = ++latest;
       void connectApi.status().then(result => {
-        if (active && id === latest) { setStatus(result); setError(undefined); }
+        if (active && id === latest) { setStatus(result); setError(undefined); setStorageFailed(false); }
       }).catch(cause => {
         if (active && id === latest) {
           setStatus(current => current && { ...current,
@@ -27,6 +28,7 @@ export function ConnectProvider({ children }: { children: ReactNode }) {
             peers: current.peers.map(peer => ({ ...peer, state: 'offline', route: null, operationsReady: false, syncing: false })),
           });
           setError(connectError(cause));
+          setStorageFailed(cause === 'storageUnavailable');
         }
       });
     };
@@ -51,7 +53,7 @@ export function ConnectProvider({ children }: { children: ReactNode }) {
       window.clearTimeout(timer);
     };
   }, []);
-  return <Connect.Provider value={{ status, error, refresh }}>{children}</Connect.Provider>;
+  return <Connect.Provider value={{ status, error, storageFailed, refresh }}>{children}</Connect.Provider>;
 }
 
 export function useConnect() { return useContext(Connect); }

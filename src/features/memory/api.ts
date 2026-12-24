@@ -57,7 +57,8 @@ export function memoryErrorMessage(error: unknown, fallback: string) {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
   switch (code) {
     case 'storageUnavailable': return 'O armazenamento local da Memória está indisponível.';
-    case 'unsupportedSchema': return 'Este banco requer uma versão mais recente do SYNC.';
+    case 'unsupportedSchema': return 'Este banco requer uma versão mais recente do SYNC. Atualize o SYNC ou restaure uma cópia de segurança.';
+    case 'backupFailed': return 'O SYNC não conseguiu guardar uma cópia de segurança antes de atualizar a Memória. Nada foi alterado. Libere espaço no disco e tente novamente.';
     case 'invalidSchema': return 'O esquema do banco da Memória é incompatível.';
     case 'invalidConsent': return 'A versão do consentimento mudou. Reabra a Memória e tente novamente.';
     case 'invalidRetention': return 'Escolha um prazo de retenção disponível.';

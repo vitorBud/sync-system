@@ -10,36 +10,93 @@ mod store;
 mod transfer;
 mod transport;
 
-use std::{sync::Arc, thread, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    sync::{Arc, RwLock},
+    thread,
+    time::Duration,
+};
 use tauri::{App, AppHandle, Emitter, Manager};
 
-use crate::memory::service::MemoryService;
+use crate::{core::backup::Copy, memory::service::MemoryService};
 use service::Connect;
 
-pub(crate) struct Managed(Option<Connect>);
+/// O serviço pode faltar quando o banco não abre. Nesse caso a tela oferece uma cópia de
+/// segurança, e o serviço volta sem reabrir o aplicativo.
+pub(crate) struct Managed {
+    connect: RwLock<Option<Connect>>,
+    directory: Option<PathBuf>,
+}
 
 impl Managed {
+    fn get(&self) -> Option<Connect> {
+        self.connect.read().ok()?.clone()
+    }
+
     pub(crate) fn is_paired(&self, fingerprint: &str) -> bool {
-        self.0
-            .as_ref()
+        self.get()
             .is_some_and(|connect| connect.is_paired(fingerprint))
     }
 }
 
-pub(crate) fn setup(app: &App) {
-    let handle = app.handle().clone();
-    let memory = app.state::<MemoryService>().inner().clone();
+pub(crate) fn copies(app: &AppHandle) -> Vec<Copy> {
+    app.state::<Managed>()
+        .directory
+        .as_deref()
+        .map_or_else(Vec::new, |directory| store::COPIES.list(directory))
+}
+
+pub(crate) fn restore_copy(app: &AppHandle, id: &str) -> bool {
+    let state = app.state::<Managed>();
+    let Some(directory) = state.directory.as_deref() else {
+        return false;
+    };
+    {
+        let Ok(mut current) = state.connect.write() else {
+            return false;
+        };
+        if current.is_some()
+            || store::COPIES
+                .restore(directory, id, store::without_permissions)
+                .is_err()
+        {
+            return false;
+        }
+        *current = open(app, directory);
+    }
+    start(app);
+    let _ = app.emit_to("main", "connect:changed", ());
+    state.get().is_some()
+}
+
+fn open(app: &AppHandle, directory: &Path) -> Option<Connect> {
+    let handle = app.clone();
     let callback = Arc::new(move || {
         let _ = handle.emit_to("main", "connect:changed", ());
     });
-    let connect =
-        app.path().app_local_data_dir().ok().and_then(|path| {
-            Connect::open(path.join("connect"), callback, Some(memory.clone())).ok()
-        });
-    app.manage(Managed(connect.clone()));
-    let Some(connect) = connect else {
+    let memory = app.state::<MemoryService>().inner().clone();
+    Connect::open(directory.to_owned(), callback, Some(memory)).ok()
+}
+
+pub(crate) fn setup(app: &App) {
+    let handle = app.handle();
+    let directory = app
+        .path()
+        .app_local_data_dir()
+        .ok()
+        .map(|path| path.join("connect"));
+    app.manage(Managed {
+        connect: RwLock::new(directory.as_deref().and_then(|path| open(handle, path))),
+        directory,
+    });
+    start(handle);
+}
+
+fn start(app: &AppHandle) {
+    let Some(connect) = app.state::<Managed>().get() else {
         return;
     };
+    let memory = app.state::<MemoryService>().inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
         // Restauração persistente (D5): a identidade do Memory pode demorar no primeiro início,
         // e a abertura do serviço pode falhar por algo passageiro, como a rede ainda subindo.
@@ -99,7 +156,7 @@ mod restore_tests {
 
 pub(crate) fn stop(app: &AppHandle) {
     if let Some(state) = app.try_state::<Managed>() {
-        if let Some(connect) = &state.0 {
+        if let Some(connect) = state.get() {
             let _ = connect.stop(false);
         }
     }

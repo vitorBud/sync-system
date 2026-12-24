@@ -81,7 +81,9 @@ impl MemoryService {
                 )?;
             }
             Ok(())
-        })
+        })?;
+        self.forget_copies();
+        Ok(())
     }
 
     pub(crate) fn with_project_path<T>(

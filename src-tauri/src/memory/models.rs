@@ -13,6 +13,9 @@ pub(crate) type MemoryResult<T> = Result<T, MemoryError>;
 pub(crate) enum MemoryError {
     StorageUnavailable,
     Database,
+    /// A cópia de segurança antes da migração não pôde ser feita. O banco não foi alterado.
+    BackupFailed,
+    RestoreFailed,
     InvalidSchema,
     UnsupportedSchema { found: i32, supported: i32 },
     Initializing,

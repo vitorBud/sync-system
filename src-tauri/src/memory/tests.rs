@@ -1245,3 +1245,103 @@ fn native_event_classification_distinguishes_rename_move_delete_and_debounce() {
     );
     assert_eq!(batch.ready(&policy, 4_000)[0].change, Change::Removed);
 }
+
+fn old_database(directory: &std::path::Path, retention: bool) -> String {
+    let connection = Connection::open(directory.join(db::FILE_NAME)).unwrap();
+    for schema in [
+        include_str!("schema_v1.sql"),
+        include_str!("schema_v2.sql"),
+        include_str!("schema_v3.sql"),
+        include_str!("schema_v4.sql"),
+    ] {
+        connection.execute_batch(schema).unwrap();
+    }
+    let device = Uuid::new_v4().to_string();
+    connection
+        .execute("INSERT INTO devices VALUES (?1,10)", [&device])
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO memory_settings (singleton,local_device_id,enabled,consent_version,consented_at_utc_ms,retention_days)
+             VALUES (1,?1,1,1,20,?2)",
+            rusqlite::params![device, retention.then_some(30)],
+        )
+        .unwrap();
+    add_event(&connection, &device, 21);
+    connection
+        .pragma_update(None, "application_id", 0x53594E43)
+        .unwrap();
+    connection.pragma_update(None, "user_version", 4).unwrap();
+    device
+}
+
+#[test]
+fn a_database_from_a_newer_version_can_go_back_to_the_copy_made_before_migrating() {
+    let temporary = tempfile::tempdir().unwrap();
+    let device = old_database(temporary.path(), false);
+    let service = reopen(temporary.path());
+    let copies = db::copies(temporary.path());
+    assert_eq!(copies.len(), 1);
+    assert_eq!(copies[0].schema_version, 4);
+    // Um banco aberto nunca é trocado.
+    assert!(matches!(
+        service.restore_copy(temporary.path(), &copies[0].id),
+        Err(MemoryError::RestoreFailed)
+    ));
+    drop(service);
+
+    let newer = Connection::open(temporary.path().join(db::FILE_NAME)).unwrap();
+    newer.pragma_update(None, "user_version", 99).unwrap();
+    drop(newer);
+    let service = MemoryService::new();
+    service
+        .initialize(Ok(temporary.path().to_path_buf()))
+        .unwrap();
+    assert!(matches!(
+        service.identity(),
+        Err(MemoryError::UnsupportedSchema { found: 99, .. })
+    ));
+    let status = service
+        .restore_copy(temporary.path(), &copies[0].id)
+        .unwrap();
+    assert!(matches!(status.database, DatabaseStatus::Available { .. }));
+    assert_eq!(service.identity().unwrap().id, device);
+    assert_eq!(service.counts().unwrap().activity_events, 1);
+    // A coleta não recomeça sozinha.
+    assert!(status.enabled && status.paused);
+
+    // Apagar o histórico também apaga as cópias dele, inclusive o banco substituído.
+    service.clear_history(true).unwrap();
+    assert!(db::copies(temporary.path()).is_empty());
+    assert_eq!(
+        std::fs::read_dir(temporary.path().join("backups"))
+            .unwrap()
+            .count(),
+        0
+    );
+}
+
+#[test]
+fn migration_does_not_start_without_a_backup() {
+    let temporary = tempfile::tempdir().unwrap();
+    old_database(temporary.path(), true);
+    // Um arquivo no lugar da pasta impede a cópia, como um disco sem espaço ou sem permissão.
+    std::fs::write(temporary.path().join("backups"), b"").unwrap();
+    let service = MemoryService::new();
+    service
+        .initialize(Ok(temporary.path().to_path_buf()))
+        .unwrap();
+    assert!(service.identity().is_err());
+    let connection = Connection::open(temporary.path().join(db::FILE_NAME)).unwrap();
+    let version: i32 = connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 4);
+    drop(connection);
+
+    std::fs::remove_file(temporary.path().join("backups")).unwrap();
+    service
+        .initialize(Ok(temporary.path().to_path_buf()))
+        .unwrap();
+    assert!(service.identity().is_ok());
+}

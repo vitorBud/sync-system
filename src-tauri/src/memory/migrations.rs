@@ -3,7 +3,7 @@ use uuid::Uuid;
 
 use super::models::{MemoryError, MemoryResult, SCHEMA_VERSION};
 
-const APPLICATION_ID: i32 = 0x53594E43; // SYNC
+pub(super) const APPLICATION_ID: i32 = 0x53594E43; // SYNC
 
 pub(super) fn migrate(connection: &mut Connection, now: i64) -> MemoryResult<()> {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;

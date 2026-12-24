@@ -67,6 +67,23 @@ impl MemoryService {
         self.snapshot(&state)
     }
 
+    /// Uma revogação já vale antes desta limpeza. Se ela falhar, a cópia expira em 30 dias.
+    pub(super) fn forget_copies(&self) {
+        let _ = self.with_connection(|connection| db::forget_copies(connection));
+    }
+
+    /// Troca um banco que não abre por uma cópia de segurança e tenta abrir de novo.
+    pub(crate) fn restore_copy(&self, directory: &Path, id: &str) -> MemoryResult<MemoryStatus> {
+        {
+            let state = self.lock()?;
+            if !matches!(*state, Database::Unavailable(_)) {
+                return Err(MemoryError::RestoreFailed);
+            }
+            db::restore(directory, id)?;
+        }
+        self.initialize(Ok(directory.to_owned()))
+    }
+
     pub(crate) fn status(&self) -> MemoryResult<MemoryStatus> {
         let state = self.lock()?;
         self.snapshot(&state)
@@ -237,10 +254,12 @@ impl MemoryService {
         if uuid::Uuid::parse_str(id).is_err() {
             return Err(MemoryError::InvalidFolder);
         }
-        self.change_privacy(|tx| {
+        let folders = self.change_privacy(|tx| {
             collection_store::remove_folder(tx, id)?;
             collection_store::folders(tx)
-        })
+        })?;
+        self.forget_copies();
+        Ok(folders)
     }
 
     pub(crate) fn set_collector(
@@ -380,6 +399,9 @@ impl MemoryService {
             }
             let preferences = repository::preferences(&transaction)?;
             transaction.commit()?;
+            if days.is_some() {
+                let _ = db::forget_copies(connection);
+            }
             Ok(preferences)
         })
     }
@@ -415,6 +437,9 @@ impl MemoryService {
         if !confirmed {
             return Err(MemoryError::ConfirmationRequired);
         }
-        self.change_privacy(repository::clear)
+        let counts = self.change_privacy(repository::clear)?;
+        // Quem apaga o histórico precisa saber se uma cópia dele continuou no disco.
+        self.with_connection(|connection| db::forget_copies(connection))?;
+        Ok(counts)
     }
 }

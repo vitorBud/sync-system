@@ -10,6 +10,7 @@ import { useConnect } from '../connect/useConnect';
 import type { GuideTopic } from '../guides/Guides';
 import { computerSetup, readLocalSetup, saveLocalSetup, setups, SetupIcon, SetupPicker } from '../overview/LocalSetup';
 import { native } from '../../platform/window';
+import { StorageRecovery } from '../recovery/StorageRecovery';
 import type { RemoteComputer, RemoteDraft } from './api';
 import { ComputerDialog, emptyDraft } from './ComputerDialog';
 import { LocalDetail, RemoteDetail } from './DeviceDetail';
@@ -29,7 +30,7 @@ export function Controls({ onOpenGuide, entry }: {
 }) {
   const { catalog, settings, busy, error, feedback, controlCenter } = useControlCenter();
   const { remote, error: remoteError, remove, busy: remoteBusy } = useRemoteComputers();
-  const { status, error: connectFailure, refresh } = useConnect();
+  const { status, error: connectFailure, storageFailed, refresh } = useConnect();
   const [selected, setSelected] = useState<string>();
   const [draft, setDraft] = useState<RemoteDraft | null>(null);
   const [removing, setRemoving] = useState<RemoteComputer | null>(null);
@@ -103,6 +104,7 @@ export function Controls({ onOpenGuide, entry }: {
 
     {[error, remoteError, connectFailure, pairError].filter(Boolean).map(message =>
       <p key={message} className="control-feedback" role="alert">{message}</p>)}
+    {storageFailed && <div className="device-actions"><StorageRecovery store="connect" onRestored={refresh} /></div>}
     {feedback && <p className="control-feedback" role="status">{feedback}</p>}
     <ConnectPending />
 

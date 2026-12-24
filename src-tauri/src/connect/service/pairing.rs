@@ -108,6 +108,8 @@ impl Connect {
         }
         let mut state = self.state()?;
         store::revoke(&state.db, fingerprint).map_err(io::Error::other)?;
+        // A revogação vale mesmo se uma cópia de segurança não puder ser apagada agora.
+        let _ = store::COPIES.purge(&self.0.directory);
         state
             .pending
             .retain(|_, pending| pending.fingerprint != fingerprint);
