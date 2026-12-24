@@ -13,8 +13,11 @@ use std::{
 };
 
 use crate::{
-    core::events::{Event, Events, RequestKind},
-    integrations::{awake::Awake, network, power},
+    core::events::{Event, Events, Power, Received, RequestKind, Topic},
+    integrations::{
+        awake::{Awake, Responsive},
+        network, power,
+    },
     memory::service::MemoryService,
 };
 use rusqlite::Connection;
@@ -249,6 +252,7 @@ struct Live {
     stop: AtomicBool,
     workers: AtomicUsize,
     sockets: Mutex<HashMap<String, (String, Scope, TcpStream)>>,
+    _responsive: Responsive,
 }
 struct SocketGuard(Arc<Live>, String);
 impl Drop for SocketGuard {
@@ -483,6 +487,7 @@ impl Connect {
             stop: AtomicBool::new(false),
             workers: AtomicUsize::new(0),
             sockets: Mutex::new(HashMap::new()),
+            _responsive: Responsive::start(),
         });
         store::set_enabled(&state.db, true, name).map_err(io::Error::other)?;
         state.running = Some(live.clone());

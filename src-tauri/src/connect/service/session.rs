@@ -284,6 +284,7 @@ impl Connect {
         let mut network_due = Instant::now();
         let mut interfaces = network::active_ipv4();
         let mut previous_tick = now_ms();
+        let system = self.0.events.subscribe(&[Topic::Network, Topic::Power]);
         let mut private = None;
         let announcement = serde_json::to_vec(&Announcement {
             protocol: protocol::MAGIC.into(),
@@ -295,7 +296,15 @@ impl Connect {
         .unwrap_or_default();
         while !live.stop.load(Ordering::Acquire) {
             let clock = now_ms();
-            let resumed = clock.saturating_sub(previous_tick) > 7_000 || clock < previous_tick;
+            let mut resumed = clock.saturating_sub(previous_tick) > 7_000 || clock < previous_tick;
+            loop {
+                match system.next(Some(Duration::ZERO)) {
+                    Received::Event(Event::Network | Event::Power(Power::Resumed))
+                    | Received::Missed => resumed = true,
+                    Received::Event(_) => {}
+                    Received::TimedOut | Received::Closed => break,
+                }
+            }
             previous_tick = clock;
             if resumed || Instant::now() >= network_due {
                 let mut current = network::active_ipv4();
@@ -307,7 +316,6 @@ impl Connect {
                 }
                 if resumed || current != interfaces {
                     self.network_changed(&live);
-                    self.0.events.publish(Event::Network);
                     announce_due = Instant::now();
                     probe_due = Instant::now();
                     udp = None;

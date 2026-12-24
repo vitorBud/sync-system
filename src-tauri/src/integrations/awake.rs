@@ -23,6 +23,46 @@ impl Awake {
     }
 }
 
+/// Enquanto existir, o macOS não desacelera o SYNC minimizado (App Nap), para que o Connect continue
+/// respondendo. O computador ainda pode suspender. O Windows não precisa disso.
+pub(crate) struct Responsive {
+    #[cfg(target_os = "macos")]
+    activity:
+        objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>,
+}
+
+// A documentação de `NSProcessInfo` permite usar e encerrar a atividade em qualquer linha.
+#[cfg(target_os = "macos")]
+unsafe impl Send for Responsive {}
+#[cfg(target_os = "macos")]
+unsafe impl Sync for Responsive {}
+
+impl Responsive {
+    pub(crate) fn start() -> Self {
+        #[cfg(target_os = "macos")]
+        {
+            use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+            Self {
+                activity: NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+                    NSActivityOptions::UserInitiatedAllowingIdleSystemSleep,
+                    &NSString::from_str("SYNC Connect"),
+                ),
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        Self {}
+    }
+}
+
+#[cfg(target_os = "macos")]
+impl Drop for Responsive {
+    fn drop(&mut self) {
+        unsafe {
+            objc2_foundation::NSProcessInfo::processInfo().endActivity(&self.activity);
+        }
+    }
+}
+
 #[cfg(target_os = "macos")]
 mod platform {
     use std::process::{Child, Command, Stdio};

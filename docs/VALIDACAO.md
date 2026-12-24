@@ -30,7 +30,9 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 
 ### A1. Suspensão e retomada
 1. Com o Connect ativo, suspenda por cinco minutos e retome.
-2. **Esperado:** a presença volta sem reabrir o aplicativo, e nenhum pareamento é perdido.
+2. **Esperado:** a presença volta em até 15 segundos sem reabrir o aplicativo, e nenhum pareamento é perdido.
+3. Troque do cabo para o Wi-Fi. **Esperado:** a presença volta sozinha.
+4. Revele um endereço e bloqueie com Windows+L. **Esperado:** ao voltar, o dado está oculto.
 
 ### A2. Bridge
 1. Ative o Bridge, cadastre o PC Gamer e autorize somente o MacBook.
@@ -66,6 +68,9 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 ### M4. Suspensão
 1. Feche a tampa por cinco minutos durante uma sincronização e reabra.
 2. **Esperado:** a sincronização continua, sem cópia duplicada.
+3. Minimize o SYNC por 30 minutos sem usar o Mac, com a tela ligada, e pesquise a partir do PC Gamer. **Esperado:** o Mac continua on-line.
+4. Revele um endereço em Dispositivos e bloqueie a tela com ⌃⌘Q. **Esperado:** ao voltar, o dado está oculto.
+5. Feche a janela pelo botão vermelho e clique no ícone do Dock. **Esperado:** a janela minimiza e volta.
 
 ## Entre versões
 

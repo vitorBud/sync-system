@@ -28,6 +28,10 @@ pub fn run() {
         )
         .setup(|app| {
             app.manage(core::events::Events::default());
+            integrations::system_events::start(
+                app.handle().clone(),
+                app.state::<core::events::Events>().inner().clone(),
+            );
             core::setup_store(app)?;
             core::notifications::setup(app)?;
             remote_computers::setup(app)?;
@@ -170,6 +174,13 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("Falha ao iniciar o Sync System")
         .run(|app, event| {
+            // Clicar no ícone do Dock traz a janela minimizada de volta.
+            #[cfg(target_os = "macos")]
+            if matches!(event, tauri::RunEvent::Reopen { .. }) {
+                if let Err(error) = desktop::show(app) {
+                    eprintln!("Falha ao recuperar a janela: {error}");
+                }
+            }
             if matches!(event, tauri::RunEvent::Exit) {
                 connect::stop(app);
                 memory::stop(app);

@@ -598,7 +598,7 @@ const RETRY: Duration = Duration::from_secs(15);
 
 pub fn start_automation_loop(app: AppHandle) {
     let events = app.state::<Events>().inner().clone();
-    let subscription = events.subscribe(&[Topic::Games, Topic::Automations]);
+    let subscription = events.subscribe(&[Topic::Games, Topic::Automations, Topic::Power]);
     let processes = ProcessWatch::default();
     processes.start(events);
     let _ = std::thread::Builder::new()

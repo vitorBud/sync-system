@@ -24,6 +24,8 @@
 - Pastas em outros discos fixos podem ser autorizadas. A permissão vale só para aquele disco.
 - O SYNC diz por que recusou uma pasta e quais subpastas ficaram fora da busca.
 - O Connect só prepara a lista compartilhada quando algo dela muda, e não a cada registro da Memória.
+- O SYNC percebe suspensão, retomada, bloqueio e troca de rede pelos avisos do sistema, e o Connect volta a procurar os outros computadores na hora. Bloquear a tela esconde os dados revelados.
+- No macOS, o SYNC minimizado continua respondendo com o Connect ativo, e clicar no ícone do Dock traz a janela de volta.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

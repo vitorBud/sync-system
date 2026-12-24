@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 2, itens 1 a 6 implementados. Próximo: item 7, vida em segundo plano.
+Etapa 2, itens 1 a 7 implementados. Próximo: item 8, medição (D18).
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -64,7 +64,7 @@ Etapa 2, itens 1 a 6 implementados. Próximo: item 7, vida em segundo plano.
 | 4. Identidade (D14, D15) | Implementado. Troca de chave, Memória recriada e chave perdida cobertas com bancos temporários; máquinas reais: I1. A perda da chave no DPAPI não foi executada |
 | 5. Índice (D17, D8) | Implementado. Um segundo disco foi conferido no macOS com uma imagem de disco, ignorando só a marca de mídia removível; disco físico e Windows: P1 |
 | 6. Autorização única de pasta | Implementado. Migração testada sem ampliar permissão; aplicativo instalado: P1 |
-| 7. Vida em segundo plano | Não iniciado |
+| 7. Vida em segundo plano | Implementado. O registro dos avisos foi confirmado no macOS; a chegada de cada aviso só foi testada com sinais simulados. Real: A1 e M4 |
 | 8. Medição (D18) | Não iniciado |
 | 9. Memória mais útil | Não iniciado |
 | 10. Git | Não iniciado |
@@ -95,6 +95,7 @@ Etapa 2, itens 1 a 6 implementados. Próximo: item 7, vida em segundo plano.
 | 2 | Histórico e busca seguem em tabelas separadas, unidos só na lista | O compartilhamento aponta para a autorização de busca. Fundir as tabelas mudaria permissões já dadas. |
 | 2 | A autorização de outro disco guarda a identidade do disco | Uma letra ou um ponto de montagem pode passar a ser outro disco. |
 | 2 | Triggers do SQLite marcam o que mudou para o Connect | Cobrem todo caminho de gravação, sem depender de lembrar de avisar em cada um. |
+| 2 | Fechar a janela continua minimizando | É o comportamento desde a 0.2, e o ícone fica visível. A documentação dizia bandeja. |
 
 ## Dependências
 
@@ -105,3 +106,4 @@ Etapa 2, itens 1 a 6 implementados. Próximo: item 7, vida em segundo plano.
 | 1 | `tauri-plugin-notification` 2.8.1 (Apache-2.0 ou MIT) | Notificações nativas nos dois sistemas, pelo plugin oficial. Usado só no Rust, sem permissão para o frontend. |
 | 1 | Recurso `Win32_System_Diagnostics_ToolHelp` do `windows-sys` | Lista processos sem abrir o `tasklist` a cada verificação. |
 | 2 | Recurso `Win32_System_Power` do `windows-sys` | Pedir ao Windows para não suspender e ler se há tomada. No macOS é usado o `caffeinate` do sistema. |
+| 2 | `objc2-foundation` 0.3 (MIT) direto, já presente por `objc2-app-kit` | Pedir ao macOS que não desacelere o SYNC com o Connect ativo. |

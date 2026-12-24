@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { native, windowsDesktop } from '../../platform/window';
 import { useMotionSettings } from '../motion/MotionProvider';
@@ -62,7 +63,11 @@ export function usePrivacyLifecycle() {
     document.addEventListener('toggle', hideOnPanelClose, true);
     let active = true;
     let dispose: (() => void) | undefined;
+    let forget: (() => void) | undefined;
     if (native) {
+      // O sistema avisou que a tela foi bloqueada ou que o computador vai suspender.
+      void listen('system:away', hideSensitiveValues)
+        .then(unlisten => { if (active) forget = unlisten; else unlisten(); }).catch(() => {});
       void getCurrentWindow().onFocusChanged(({ payload }) => {
         if (active && !payload) hideSensitiveValues();
       }).then(unlisten => { if (active) dispose = unlisten; else unlisten(); }).catch(() => {});
@@ -70,6 +75,7 @@ export function usePrivacyLifecycle() {
     return () => {
       active = false;
       dispose?.();
+      forget?.();
       window.removeEventListener('blur', hideSensitiveValues);
       window.removeEventListener('focus', hideSensitiveValues);
       window.removeEventListener('pagehide', hideSensitiveValues);

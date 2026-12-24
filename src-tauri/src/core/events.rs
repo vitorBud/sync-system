@@ -30,25 +30,52 @@ pub(crate) enum TransferResult {
     Failed,
 }
 
+/// Suspensão e bloqueio deste computador, segundo o sistema.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Power {
+    Suspending,
+    Resumed,
+    Locked,
+    Unlocked,
+}
+
 /// Sem `Debug` de propósito: alguns eventos levam caminhos e identificadores.
 #[derive(Clone, PartialEq, Eq)]
 #[cfg_attr(not(test), allow(dead_code))] // As etapas 4 e 10 consomem os campos restantes.
 pub(crate) enum Event {
     /// O SYNC de um computador pareado passou a responder, ou parou de responder. A falta de
     /// resposta não quer dizer que ele está desligado.
-    Presence { fingerprint: String, reachable: bool },
-    /// A rede deste computador mudou, ou ele voltou da suspensão.
+    Presence {
+        fingerprint: String,
+        reachable: bool,
+    },
+    /// Os endereços de rede deste computador mudaram.
     Network,
+    Power(Power),
     /// Um arquivo apareceu no Índice pessoal, dentro de uma pasta autorizada.
-    FileIndexed { source: String, path: PathBuf },
-    Transfer { incoming: bool, result: TransferResult },
+    FileIndexed {
+        source: String,
+        path: PathBuf,
+    },
+    Transfer {
+        incoming: bool,
+        result: TransferResult,
+    },
     /// Algo espera uma decisão na tela.
     Request(RequestKind),
     /// Um programa acompanhado abriu ou fechou. O nome vem em minúsculas.
-    Game { process: String, running: bool },
+    Game {
+        process: String,
+        running: bool,
+    },
     /// Um aplicativo ganhou ou perdeu o primeiro plano, segundo o coletor autorizado do Memory.
-    Application { key: String, active: bool },
-    AutomationFinished { success: bool },
+    Application {
+        key: String,
+        active: bool,
+    },
+    AutomationFinished {
+        success: bool,
+    },
     AutomationsChanged,
 }
 
@@ -57,6 +84,7 @@ pub(crate) enum Event {
 pub(crate) enum Topic {
     Presence,
     Network,
+    Power,
     Files,
     Transfers,
     Requests,
@@ -70,6 +98,7 @@ impl Event {
         match self {
             Self::Presence { .. } => Topic::Presence,
             Self::Network => Topic::Network,
+            Self::Power(_) => Topic::Power,
             Self::FileIndexed { .. } => Topic::Files,
             Self::Transfer { .. } => Topic::Transfers,
             Self::Request(_) => Topic::Requests,
@@ -177,10 +206,7 @@ mod tests {
         let network = events.subscribe(&[Topic::Network, Topic::Presence]);
         events.publish(Event::Network);
         assert!(matches!(games.next(NOW), Received::TimedOut));
-        assert!(matches!(
-            network.next(NOW),
-            Received::Event(Event::Network)
-        ));
+        assert!(matches!(network.next(NOW), Received::Event(Event::Network)));
         drop(network);
         events.publish(Event::Network);
         assert!(!events.wanted(Topic::Network));

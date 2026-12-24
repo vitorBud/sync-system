@@ -35,7 +35,7 @@ Se o Cargo não for encontrado após instalar Rust, reabra o VS Code para atuali
 - **Automações** permite abrir jogos e configurar ações por horário, inicialização ou atividade de jogo.
 - Use o dock inferior para alternar entre **Visão Geral**, **Dispositivos**, **Biblioteca de jogos**, **Automações**, **Tutoriais** e **Configurações**. Em **Configurações**, você encontra a versão instalada e as atualizações da versão distribuída.
 - Em **Configurações → Movimento da esfera**, escolha acompanhar o sistema, reduzir o movimento ou usar a esfera parada. A preferência do sistema por movimento reduzido tem prioridade.
-- A janela começa em 1160 × 760, com mínimo de 760 × 540. No macOS, os cantos e os botões à esquerda usam a moldura do sistema. No Windows, a janela restaurada usa recorte com transparência. Ao sair normalmente, o Sync guarda o tamanho e a posição da janela no modo restaurado. A bandeja oferece Mostrar, Minimizar e Sair.
+- A janela começa em 1160 × 760, com mínimo de 760 × 540. No macOS, os cantos e os botões à esquerda usam a moldura do sistema. No Windows, a janela restaurada usa recorte com transparência. Ao sair normalmente, o Sync guarda o tamanho e a posição da janela no modo restaurado. A bandeja oferece Mostrar, Minimizar e Sair. O botão vermelho do macOS e o Alt+F4 do Windows minimizam: o Connect, a Memória e as automações continuam. Para encerrar, use **Sair** na barra superior ou na bandeja, ou ⌘Q no macOS.
 
 ## Configurar a rede
 

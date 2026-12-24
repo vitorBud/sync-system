@@ -79,3 +79,22 @@ O Connect resolve candidatos de conexão em `connect/route.rs` e negocia o TLS e
 ## Movimento da interface
 
 O [SYNC Motion System](motion-system.md) define tokens, transições, acessibilidade e o roteiro de validação para qualquer alteração de interface.
+
+## Eventos do sistema
+
+`integrations/system_events.rs` recebe suspensão, retomada, bloqueio e troca de rede do próprio sistema e os publica no barramento (`core/events.rs`) como `Power` e `Network`.
+
+| Aviso | Windows | macOS |
+| --- | --- | --- |
+| Suspensão e retomada | `PowerRegisterSuspendResumeNotification` | `IORegisterForSystemPower` |
+| Bloqueio da tela | `WTSRegisterSessionNotification`, numa janela só de mensagens | Notificações `com.apple.screenIsLocked` e `screenIsUnlocked`, sem documentação oficial |
+| Rede | `NotifyUnicastIpAddressChange` | `SCDynamicStore`, chaves IPv4 |
+
+Vários avisos de rede seguidos viram um evento, e só se os endereços mudaram. Se o registro nativo de energia ou rede falhar, uma verificação a cada 3 segundos assume. O salto do relógio continua como indício de retomada.
+
+- O Connect confere rotas e pares assim que recebe a retomada ou a troca de rede.
+- As automações reavaliam os horários na retomada, com a mesma janela de 10 minutos.
+- O bloqueio e a suspensão escondem os dados sensíveis revelados na tela.
+- Com o Connect ativo, o SYNC pede ao macOS para não ser desacelerado em segundo plano (App Nap). O computador ainda suspende normalmente.
+
+Fechar a janela pelo sistema minimiza. No macOS, clicar no ícone do Dock traz a janela de volta. Sair fica na barra superior, na bandeja ou em ⌘Q.
