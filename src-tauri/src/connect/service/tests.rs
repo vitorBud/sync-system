@@ -26,15 +26,48 @@ fn isolated_peer_with_index(
     name: &str,
     memory: Option<MemoryService>,
 ) -> Connect {
-    let connect = Connect::open(directory.to_owned(), Arc::new(|| {}), memory).unwrap();
     let material =
         ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
+    peer_with_identity(directory, name, memory, &Uuid::new_v4().to_string(), || {
+        Tls::new(material.as_ref())
+    })
+}
+
+fn peer_with_identity(
+    directory: &std::path::Path,
+    name: &str,
+    memory: Option<MemoryService>,
+    installation: &str,
+    identity: impl FnOnce() -> io::Result<Tls>,
+) -> Connect {
+    let connect = Connect::open(directory.to_owned(), Arc::new(|| {}), memory).unwrap();
     connect
-        .enable_with(&Uuid::new_v4().to_string(), name, true, false, || {
-            Tls::new(material.as_ref())
-        })
+        .enable_with(installation, name, true, false, identity)
         .unwrap();
     connect
+}
+
+fn key_of(connect: &Connect) -> String {
+    let state = connect.state().unwrap();
+    state.running.as_ref().unwrap().tls.fingerprint.clone()
+}
+
+fn pair(a: &Connect, b: &Connect) {
+    a.ask_pair(None, b.status().unwrap().address).unwrap();
+    let left = wait_for(|| a.status().unwrap().pairings.into_iter().next());
+    let right = wait_for(|| b.status().unwrap().pairings.into_iter().next());
+    let code = a.pairing_code(&left.id).unwrap();
+    a.decide(&left.id, Some(&code)).unwrap();
+    b.decide(&right.id, Some(&code)).unwrap();
+    wait_for(|| {
+        (a.status().unwrap().peers.len() == 1 && b.status().unwrap().peers.len() == 1).then_some(())
+    });
+}
+
+fn probe_soon(agent: &Connect, key: &str) {
+    if let Some(reach) = agent.state().unwrap().reach.get_mut(key) {
+        reach.next = Instant::now();
+    }
 }
 
 #[track_caller]
@@ -836,4 +869,122 @@ fn temporary_rejection_during_pairing_preserves_the_grant() {
     drop(state);
     a.stop(true).unwrap();
     b.stop(true).unwrap();
+}
+
+#[test]
+fn a_0_2_3_peer_keeps_pairing_permissions_and_copies_and_gains_features_after_updating() {
+    let old_storage = tempfile::tempdir().unwrap();
+    let new_storage = tempfile::tempdir().unwrap();
+    let home = old_storage.path().join("profile");
+    let folder = home.join("documents");
+    std::fs::create_dir_all(&folder).unwrap();
+    let folder = folder.canonicalize().unwrap();
+    std::fs::write(folder.join("relatorio-antigo.txt"), b"fixture").unwrap();
+    let memory =
+        crate::memory::connect_test_index(&folder, home, old_storage.path().join("memory"))
+            .unwrap();
+    let material =
+        ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
+    let installation = Uuid::new_v4().to_string();
+    let directory = old_storage.path().join("connect");
+    let old = peer_with_identity(
+        &directory,
+        "Avell",
+        Some(memory.clone()),
+        &installation,
+        || Tls::legacy(material.as_ref()),
+    );
+    let new = isolated_peer(new_storage.path(), "MacBook");
+    let (old_key, new_key) = (key_of(&old), key_of(&new));
+    pair(&new, &old);
+
+    let (_, choices) = old.sharing(&new_key).unwrap();
+    let grant = Grant {
+        categories: [shared::Category::Files].into_iter().collect(),
+        folders: [choices.folders[0].scope.clone()].into_iter().collect(),
+        ..Grant::default()
+    };
+    old.save_sharing(&new_key, &grant).unwrap();
+    let found = || {
+        let page = new
+            .search(Search {
+                term: "relatorio-antigo.txt".into(),
+                fingerprint: Some(old_key.clone()),
+                category: None,
+                offset: 0,
+            })
+            .unwrap();
+        !serde_json::to_value(page).unwrap()["hits"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    };
+    probe_soon(&new, &old_key);
+    wait_for(|| found().then_some(()));
+
+    // A versão antiga é reconhecida pelo handshake, sem receber uma operação que não conhece.
+    let known = |agent: &Connect, key: &str| agent.state().unwrap().features.get(key).cloned();
+    assert!(matches!(known(&new, &old_key), Some(Known::Legacy)));
+    wait_for(|| matches!(known(&old, &new_key), Some(Known::Legacy)).then_some(()));
+    let state = new.state().unwrap();
+    assert!(!state.reach[&old_key].trust_revoked && !state.reach[&old_key].identity_changed);
+    drop(state);
+
+    // O mesmo computador atualizado, com a mesma identidade e o mesmo banco.
+    old.stop(false).unwrap();
+    drop(old);
+    let updated = peer_with_identity(&directory, "Avell", Some(memory), &installation, || {
+        Tls::new(material.as_ref())
+    });
+    assert_eq!(key_of(&updated), old_key);
+    assert_eq!(updated.sharing(&new_key).unwrap().0, grant);
+    assert!(found());
+    wait_for(|| matches!(known(&new, &old_key), Some(Known::Announced { .. })).then_some(()));
+    assert!(matches!(
+        known(&updated, &new_key),
+        Some(Known::Announced { .. })
+    ));
+    let status = serde_json::to_value(new.status().unwrap()).unwrap();
+    assert_eq!(status["peers"][0]["updateRequired"], false);
+    assert_eq!(new.status().unwrap().peers.len(), 1);
+
+    // Um par sem a função é recusado antes da conexão, com um motivo próprio.
+    let partial: Names = serde_json::from_str(r#"["sharedMemory"]"#).unwrap();
+    new.state()
+        .unwrap()
+        .features
+        .insert(old_key.clone(), Known::announced(partial));
+    let file = new_storage.path().canonicalize().unwrap().join("nota.txt");
+    std::fs::write(&file, b"nota").unwrap();
+    assert_eq!(
+        new.send_files(&old_key, vec![file]).unwrap_err().kind(),
+        io::ErrorKind::Unsupported
+    );
+    let status = serde_json::to_value(new.status().unwrap()).unwrap();
+    assert_eq!(status["peers"][0]["updateRequired"], true);
+}
+
+#[test]
+fn an_unpaired_computer_cannot_exchange_features() {
+    let home = tempfile::tempdir().unwrap();
+    let other = tempfile::tempdir().unwrap();
+    let a = isolated_peer(home.path(), "PC Gamer");
+    let stranger = isolated_peer(other.path(), "Sem pareamento");
+    let identity = stranger.state().unwrap().running.clone().unwrap();
+    let address = a.status().unwrap().address.unwrap().parse().unwrap();
+    let mut connection = identity.tls.dial(address, Some(&key_of(&a))).unwrap();
+    assert!(connection.features);
+    connection
+        .send(&Frame::new(
+            Uuid::new_v4().to_string(),
+            Request {
+                from: identity.hello.clone(),
+                operation: Operation::Features {
+                    names: Names::local(),
+                },
+            },
+        ))
+        .unwrap();
+    assert!(connection.receive::<Frame<Reply>>(None).is_err());
+    assert!(a.state().unwrap().features.is_empty());
 }

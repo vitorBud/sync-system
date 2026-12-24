@@ -117,6 +117,7 @@ impl Connect {
         state.replay.remove(fingerprint);
         state.receive_errors.remove(fingerprint);
         state.export_errors.remove(fingerprint);
+        state.features.remove(fingerprint);
         state
             .file_requests
             .retain(|_, request| request.fingerprint != fingerprint);

@@ -1,5 +1,6 @@
 use super::{
     bridge,
+    features::Names,
     shared::{Cursor, Page},
 };
 use serde::{Deserialize, Serialize};
@@ -119,6 +120,10 @@ pub(super) enum Operation {
         target: String,
         issued_at_utc_ms: i64,
     },
+    /// Só é enviada a quem negociou `sync-connect/2` no handshake.
+    Features {
+        names: Names,
+    },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -136,4 +141,5 @@ pub(super) enum Reply {
     BridgeStatus { availability: bridge::Availability },
     BridgeReceived,
     BridgeWake { outcome: bridge::Outcome },
+    Features { names: Names },
 }

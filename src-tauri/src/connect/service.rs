@@ -23,13 +23,16 @@ use uuid::Uuid;
 use super::shared::{self, Choices, Cursor, Grant, Page, Search, SearchPage};
 use super::transfer::{self, Book, TransferView};
 use super::{
-    bridge, keys,
+    bridge,
+    features::{self, Feature, Known, Names},
+    keys,
     protocol::{self, Announcement, Frame, Hello, Operation, Reply, Request},
     route::{self, Candidate, Kind, Scope},
     store::{self, Peer},
     transport::{Channel, Tls},
 };
 
+mod capabilities;
 mod pairing;
 mod relay;
 mod routes;
@@ -102,6 +105,8 @@ struct PeerView {
     route: Option<Kind>,
     private_endpoint: Option<String>,
     operations_ready: bool,
+    /// Verdadeiro só quando o par respondeu e lhe falta alguma função desta versão.
+    update_required: bool,
     syncing: bool,
     sync: SyncView,
 }
@@ -204,6 +209,7 @@ struct State {
     export_errors: HashMap<String, &'static str>,
     shared_revision: u32,
     file_requests: HashMap<String, FileRequest>,
+    features: HashMap<String, Known>,
 }
 struct Inner {
     directory: PathBuf,
@@ -310,6 +316,7 @@ impl Connect {
                 export_errors: HashMap::new(),
                 shared_revision: 0,
                 file_requests: HashMap::new(),
+                features: HashMap::new(),
             }),
             memory,
             transfers: Book::default(),
@@ -443,6 +450,7 @@ impl Connect {
         state.pending.clear();
         state.outgoing_pair = None;
         state.file_requests.clear();
+        state.features.clear();
         state.reach.clear();
         state.inflight.clear();
         state.attempts.clear();
@@ -530,6 +538,10 @@ impl Connect {
                                 seen.elapsed() < ONLINE_AGE
                                     && Self::scope_allowed(&state, peer, path.scope())
                             }),
+                    update_required: state
+                        .features
+                        .get(&peer.fingerprint)
+                        .is_some_and(Known::update_required),
                     syncing: status == "online"
                         && (reach.is_some_and(|reach| {
                             reach

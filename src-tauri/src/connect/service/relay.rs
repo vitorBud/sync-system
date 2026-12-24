@@ -56,7 +56,11 @@ impl Connect {
         {
             return Err(denied());
         }
-        let (live, peer, path) = Self::transfer_target(&*self.state()?, relay)?;
+        let (live, peer, path) = {
+            let state = self.state()?;
+            Self::require(&state, relay, Feature::Bridge)?;
+            Self::transfer_target(&state, relay)?
+        };
         let _permit = live.claim().ok_or_else(error)?;
         let mut channel = Self::dial(&live, &peer, path)?;
         let _watch = live.watch(&channel)?;

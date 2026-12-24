@@ -320,6 +320,7 @@ impl Connect {
                     channel.scope,
                     Some(path),
                 )?;
+                Self::note_protocol(&mut state, &channel);
                 let Some(page) = page else {
                     wait_for_export = true;
                     state.receive_errors.insert(
@@ -366,6 +367,9 @@ impl Connect {
             }
             Ok(())
         })();
+        if let (Ok(()), Some(path)) = (&result, selected) {
+            self.refresh_features(live, &peer, path, &cancelled);
+        }
         if let Ok(mut state) = self.state() {
             if Self::current(&state, live) {
                 if cancelled.load(Ordering::Acquire) {
@@ -400,6 +404,8 @@ impl Connect {
                     }
                 }
                 if let Err(problem) = &result {
+                    // O par pode voltar em outra versão.
+                    state.features.remove(&peer.fingerprint);
                     let pairing_until = state
                         .reach
                         .get(&peer.fingerprint)

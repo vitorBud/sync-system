@@ -13,6 +13,7 @@ export type Peer = {
   route?: 'local' | 'private' | null;
   privateEndpoint?: string | null;
   operationsReady?: boolean;
+  updateRequired?: boolean;
   syncing: boolean;
   sync: SyncDiagnostics;
 };
@@ -119,12 +120,15 @@ export const connectApi = {
     invoke<boolean>('connect_approve_file_request', { requestId, approve }),
 };
 
+export const updateRequiredText = 'Atualize o SYNC neste computador para usar todas as funções. O pareamento e as permissões continuam valendo.';
+
 export function connectError(cause: unknown) {
   return cause === 'connectDenied' ? 'A conexão foi recusada. Confira o endereço local ou o código de verificação.'
     : cause === 'connectPairInProgress' ? 'Já existe um pareamento em andamento.'
     : cause === 'connectPairExpired' ? 'A solicitação terminou. Inicie um novo pareamento.'
     : cause === 'connectAddressInUse' ? 'A porta local está ocupada.'
     : cause === 'connectPrivateAddress' ? 'Informe um endereço IPv4 privado ou da sua VPN, seguido da porta.'
+    : cause === 'connectUpdateRequired' ? updateRequiredText
     : cause === 'connectBridgeDestination' ? 'Confira o MAC da placa de rede e o broadcast específico da rede de casa.'
     : cause === 'connectInvalidFile' ? 'Confira a pasta ou selecione até quatro arquivos locais de até 512 MiB cada.'
     : cause === 'connectFileMissing' ? 'O arquivo ou a pasta foi movido ou removido.'

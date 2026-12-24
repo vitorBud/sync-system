@@ -183,6 +183,26 @@ impl Connect {
                 self.changed();
                 channel.send(&Frame::new(id, Reply::BridgeWake { outcome }))
             }
+            Operation::Features { names } => {
+                if !channel.features || !names.valid() {
+                    return Err(denied());
+                }
+                {
+                    let mut state = self.state()?;
+                    self.trusted(&state, live, &channel, &body.from)?;
+                    state
+                        .features
+                        .insert(channel.fingerprint.clone(), Known::announced(names));
+                }
+                channel.send(&Frame::new(
+                    id,
+                    Reply::Features {
+                        names: Names::local(),
+                    },
+                ))?;
+                self.changed();
+                Ok(())
+            }
             operation @ (Operation::Presence | Operation::Pull { .. }) => {
                 {
                     let mut state = self.state()?;
@@ -205,6 +225,7 @@ impl Connect {
                         scope,
                         None,
                     )?;
+                    Self::note_protocol(&mut state, &channel);
                 }
                 let page = match operation {
                     Operation::Pull { cursor } => {

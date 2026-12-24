@@ -10,7 +10,7 @@ import { maskedText } from '../../design-system/privacy/textPatterns';
 import { native } from '../../platform/window';
 import { AnywhereLocal, AnywherePeer } from '../connect/Anywhere';
 import { bridgeAvailable, BridgeWake } from '../connect/BridgeWake';
-import { connectApi, connectError, peerLabels, shareGapLabels, type Peer, type SyncDiagnostics } from '../connect/api';
+import { connectApi, connectError, peerLabels, shareGapLabels, updateRequiredText, type Peer, type SyncDiagnostics } from '../connect/api';
 import { ShareDialog } from '../connect/ShareDialog';
 import { TransferList } from '../connect/TransferList';
 import { useConnect } from '../connect/useConnect';
@@ -177,6 +177,7 @@ export function RemoteDetail({ device, localSetup, wake, controlBusy, onWake, on
       </div>
       {attempt && <p role={attempt.state === 'failed' ? 'alert' : 'status'}
         className={'control-feedback' + (attempt.state === 'starting' ? ' motion-loading' : '')}>{attempt.message}</p>}
+      {peer?.updateRequired && <p role="status" className="control-feedback">{updateRequiredText}</p>}
       <Message feedback={feedback} />
     </section>
 

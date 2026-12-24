@@ -50,7 +50,11 @@ impl Connect {
         files: Vec<(File, String, u64)>,
         epoch: Option<i64>,
     ) -> io::Result<usize> {
-        let (live, peer, address) = Self::transfer_target(&*self.state()?, fingerprint)?;
+        let (live, peer, address) = {
+            let state = self.state()?;
+            Self::require(&state, fingerprint, Feature::Files)?;
+            Self::transfer_target(&state, fingerprint)?
+        };
         let mut queued = 0;
         for (file, name, size) in files {
             let Some(permit) = live.claim() else {
@@ -153,6 +157,7 @@ impl Connect {
             {
                 return Ok(false);
             }
+            Self::require(&state, fingerprint, Feature::Files)?;
             Self::transfer_target(&state, fingerprint)?
         };
         let _permit = live.claim().ok_or_else(error)?;

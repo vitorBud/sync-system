@@ -27,6 +27,7 @@ pub(crate) enum ConnectError {
     ConnectFileMissing,
     ConnectPrivateAddress,
     ConnectBridgeDestination,
+    ConnectUpdateRequired,
 }
 
 async fn call<T: Send + 'static>(
@@ -50,6 +51,7 @@ async fn call<T: Send + 'static>(
                 ConnectError::ConnectInvalidFile
             }
             std::io::ErrorKind::NotFound => ConnectError::ConnectFileMissing,
+            std::io::ErrorKind::Unsupported => ConnectError::ConnectUpdateRequired,
             _ => ConnectError::ConnectUnavailable,
         })
 }

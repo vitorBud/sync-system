@@ -32,7 +32,10 @@ use serde::{de::DeserializeOwned, Serialize};
 
 use super::route::Scope;
 
+/// Conversa da 0.2.3, sem troca de capacidades.
 const ALPN: &[u8] = b"sync-connect/1";
+/// Mesmas mensagens, mais a troca de capacidades. O servidor escolhe a primeira em comum.
+const ALPN_FEATURES: &[u8] = b"sync-connect/2";
 const MAX_FRAME: usize = 192 * 1024;
 const HANDSHAKE: Duration = Duration::from_secs(4);
 const MESSAGE: Duration = Duration::from_secs(5);
@@ -200,6 +203,16 @@ pub(super) struct Tls {
 
 impl Tls {
     pub(super) fn new(pkcs8: &[u8]) -> io::Result<Self> {
+        Self::with_protocols(pkcs8, vec![ALPN_FEATURES.to_vec(), ALPN.to_vec()])
+    }
+
+    /// Identidade que só conhece a conversa da 0.2.3.
+    #[cfg(all(test, any(windows, target_os = "macos")))]
+    pub(super) fn legacy(pkcs8: &[u8]) -> io::Result<Self> {
+        Self::with_protocols(pkcs8, vec![ALPN.to_vec()])
+    }
+
+    fn with_protocols(pkcs8: &[u8], protocols: Vec<Vec<u8>>) -> io::Result<Self> {
         let provider = Arc::new(default_provider());
         let key = provider
             .key_provider
@@ -218,14 +231,14 @@ impl Tls {
             .dangerous()
             .with_custom_certificate_verifier(proof.clone())
             .with_client_cert_resolver(identity.clone());
-        client.alpn_protocols = vec![ALPN.to_vec()];
+        client.alpn_protocols.clone_from(&protocols);
         client.resumption = Resumption::disabled();
         let mut server = ServerConfig::builder_with_provider(provider)
             .with_protocol_versions(&[&rustls::version::TLS13])
             .map_err(|_| invalid())?
             .with_client_cert_verifier(proof)
             .with_cert_resolver(identity);
-        server.alpn_protocols = vec![ALPN.to_vec()];
+        server.alpn_protocols = protocols;
         server.send_tls13_tickets = 0;
         Ok(Self {
             client: Arc::new(client),
@@ -333,6 +346,8 @@ pub(super) struct Channel {
     socket: Socket,
     pub(super) fingerprint: String,
     pub(super) scope: Scope,
+    /// O outro lado também sabe trocar capacidades.
+    pub(super) features: bool,
 }
 impl Channel {
     fn open(mut conn: Connection, tcp: TcpStream) -> io::Result<Self> {
@@ -346,9 +361,11 @@ impl Channel {
         while conn.is_handshaking() {
             conn.complete_io(&mut socket)?;
         }
-        if conn.alpn_protocol() != Some(ALPN) {
-            return Err(invalid());
-        }
+        let features = match conn.alpn_protocol() {
+            Some(ALPN) => false,
+            Some(ALPN_FEATURES) => true,
+            _ => return Err(invalid()),
+        };
         let peer = conn
             .peer_certificates()
             .and_then(|certs| certs.first())
@@ -356,6 +373,7 @@ impl Channel {
         Ok(Self {
             fingerprint: fingerprint(peer.as_ref()),
             scope: Scope::Local,
+            features,
             conn,
             socket,
         })

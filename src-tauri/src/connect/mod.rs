@@ -1,5 +1,6 @@
 mod bridge;
 pub(crate) mod commands;
+mod features;
 mod keys;
 mod protocol;
 mod route;
