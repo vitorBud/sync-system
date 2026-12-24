@@ -2,7 +2,7 @@
 
 Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia este arquivo, confira `git status` e `git log` e continue do "Ponto exato".
 
-- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Sem push, merge, tag ou mudança de versão.
+- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
 - **Ambiente desta execução:** MacBook com Apple Silicon. O código exclusivo do Windows tem os tipos conferidos por `scripts/check-windows.sh`, sem execução dos testes.
 
 ## Etapas
@@ -25,7 +25,15 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 3 concluída no código. Próximo: etapa 4, Automações, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 3 concluída no código. A correção do Windows (`8346dab`) está só no commit local: falta enviá-la e ver o CI passar no Windows e no macOS. Próximo: etapa 4, Automações, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+
+## CI do GitHub
+
+| Data e commit | Windows x64 | macOS ARM64 |
+| --- | --- | --- |
+| 24/12/2026, `5df8a49` | Reprovado em `cargo test --lib`: 159 aprovados, 11 reprovados e 1 ignorado | Cancelado, sem resultado |
+
+As 11 falhas envolvem a cópia feita antes de migrar um banco, da etapa 1. O Windows respondeu "acesso negado" ao concluir a gravação, porque o arquivo era reaberto só para leitura. Sem a cópia, a migração não começa. O commit `8346dab` abre o arquivo para escrita; passou no macOS (172 aprovados) e na conferência de tipos do Windows, mas ainda não foi executado no Windows. Até lá, não instale esta branch num Windows com dados reais.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
