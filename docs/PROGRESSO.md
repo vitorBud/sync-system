@@ -11,7 +11,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | --- | --- | --- |
 | 0 | Preparação | Concluída em 24/12/2026 |
 | 1 | Fundação comum | Concluída em 24/12/2026; validação física pendente (V1 a V4) |
-| 2 | Anywhere, Bridge e estabilidade | Em andamento |
+| 2 | Anywhere, Bridge e estabilidade | Concluída no código em 24/12/2026; validação física pendente |
 | 3 | Assistente | Não iniciada |
 | 4 | Automações | Não iniciada |
 | 5 | Área de transferência | Não iniciada |
@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 2, itens 1 a 10 implementados. Próximo: item 11, configuração inicial guiada.
+Etapa 2 concluída no código. Próximo: etapa 3, Assistente, item 1.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -69,6 +69,12 @@ Etapa 2, itens 1 a 10 implementados. Próximo: item 11, configuração inicial g
 | 9. Memória mais útil | Implementado. A posição da lista foi conferida no Chromium com a ancoragem do navegador desligada, para imitar o WKWebView; no aplicativo instalado: M5 |
 | 10. Git | Implementado. As contagens são comparadas com `git status` em repositórios reais temporários, incluindo um com 12 mil arquivos. Submódulos ativos ficam como leitura parcial. O comportamento no Git para Windows só será visto no CI |
 | 11. Configuração inicial guiada | Implementada e conferida na prévia em 760 × 540 e 1160 × 760, com o foco indo para o título de cada passo. Primeira abertura real: V6 |
+
+**Prontidão:** D1 e D2 foram corrigidos na 0.2.0, e D3 e D4 nesta etapa. A validação física, V1 da auditoria, depende dos três computadores e segue em aberto. `docs/VALIDACAO.md` cobre LAN (G2), hotspot (M2), suspensão (A1 e M4), Bridge (G3, A2 e M3), atualização (G1 e V1) e revogação (A3).
+
+**Verificações (24/12/2026, macOS ARM64):** `npm test` 68 aprovados; `npm run build` passou, com o aviso de pacote acima de 500 kB; `cargo test --locked --lib` 151 aprovados; `scripts/check-windows.sh` passou, somente tipos; `git diff --check` limpo. A compilação de depuração abriu por 25 segundos com identificador e pasta pessoal temporários, sobre os bancos deixados pela etapa 1. Ela migrou a Memória da versão 5 para a 6 e o Connect da 3 para a 6, guardou uma cópia de cada um antes, e os três bancos passaram no `integrity_check`. As telas foram conferidas na prévia com dados simulados.
+
+**Não executado:** nenhum roteiro físico, nem código exclusivo do Windows.
 
 ## Decisões
 
