@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react';
 import { navigation, type PanelView } from '../../components/layout/navigation';
 import { deviceAvailability, projectDevices } from '../../core/connectivity';
 import { hideSensitiveValues } from '../../design-system/privacy/visibility';
+import { native } from '../../platform/window';
 import { actionCount, pendingActions } from '../connect/pending';
 import { useConnect } from '../connect/useConnect';
 import type { DeviceEntry } from '../controls/Controls';
@@ -20,12 +21,13 @@ const keywords: Partial<Record<PanelView, readonly string[]>> = {
 
 /** Monta os comandos com o estado atual do app. Os computadores usam o nome de exibição
  * revisado, o mesmo rótulo da lista de Dispositivos. */
-export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenGuide, onSearchGames }: {
+export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenGuide, onSearchGames, onOpenSetup }: {
   onClose: () => void;
   onNavigate: (view: PanelView) => void;
   onOpenDevices: (entry?: DeviceEntry) => void;
   onOpenGuide: (topic: GuideTopic) => void;
   onSearchGames: (query: string) => void;
+  onOpenSetup: () => void;
 }) {
   const { status } = useConnect();
   const { remote } = useRemoteComputers();
@@ -53,6 +55,8 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenGuide,
         run: () => onOpenDevices({ type: 'connect' }) }] : []),
       { id: 'action:add', label: 'Cadastrar computador', group: 'Ações', icon: 'add', keywords: ['novo computador', 'adicionar'],
         run: () => onOpenDevices({ type: 'add' }) },
+      ...(native ? [{ id: 'action:setup', label: 'Configuração inicial', group: 'Ações' as const, icon: 'settings' as const,
+        keywords: ['primeiros passos', 'começar', 'assistente de configuração'], run: onOpenSetup }] : []),
       { id: 'action:hide', label: 'Ocultar dados sensíveis', group: 'Ações', icon: 'eyeOff', keywords: ['privacidade', 'esconder'],
         run: hideSensitiveValues },
       { id: 'action:updates', label: 'Verificar atualizações', group: 'Ações', icon: 'updates', keywords: ['nova versão'],
@@ -64,7 +68,7 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenGuide,
       { id: 'guide:games', label: 'Configurar a biblioteca de jogos', group: 'Tutoriais', icon: 'guides', keywords: ['jogos'],
         run: () => onOpenGuide('games') },
     ];
-  }, [remote, status, pending, onNavigate, onOpenDevices, onOpenGuide]);
+  }, [remote, status, pending, onNavigate, onOpenDevices, onOpenGuide, onOpenSetup]);
 
   const extra = useCallback((query: string): PaletteCommand[] => [
     { id: 'search:games', label: `Buscar jogos por “${query}”`, group: 'Ações', icon: 'games', run: () => onSearchGames(query) },

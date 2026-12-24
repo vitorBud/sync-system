@@ -103,6 +103,12 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 2. Use o SYNC minimizado por um dia, com o Connect ativo, e exporte de novo. Num notebook, anote a carga da bateria no início e no fim.
 3. **Esperado:** o relatório não tem nomes, caminhos nem endereços. O processador minimizado fica perto de zero, e a memória e os bancos não crescem sem parar.
 
+### V6. Primeira abertura (conta de teste no Windows e no macOS)
+1. Instale o SYNC numa conta do sistema que nunca o usou e abra. **Esperado:** a configuração inicial aparece uma vez.
+2. Ative o Connect, pareie com outro computador e autorize uma pasta de teste sem sair dela. **Esperado:** o código aparece ali, e o firewall do Windows pede permissão no máximo uma vez.
+3. Feche, abra de novo. **Esperado:** a configuração não volta sozinha e está em Configurações.
+4. Numa instalação atualizada da 0.2.3, já em uso, ela não aparece.
+
 ### T1. Retomada de uma transferência (PC Gamer e MacBook)
 1. Envie um arquivo de pelo menos 5 GiB e aceite no destino.
 2. No meio, desligue o Wi-Fi do Mac por um minuto. **Esperado:** os dois lados mostram "Pausada" e, ao voltar a rede, o envio continua do ponto em que estava.

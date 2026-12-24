@@ -1,0 +1,23 @@
+.sync-dialog.setup-dialog { width: min(620px, calc(100% - 32px)); }
+
+.setup-steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; padding: 0; margin: var(--space-4) 0; list-style: none; }
+.setup-steps > li { position: relative; height: 4px; border-radius: var(--radius-pill); background: var(--glass-edge); transition: background-color var(--motion-fast); }
+.setup-steps > li[data-passed] { background: var(--color-lavender); }
+.setup-steps > li[aria-current] { background: var(--color-accent); }
+/* O nome do passo atual aparece no título; os demais ficam para leitores de tela. */
+.setup-step-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.setup-step { display: grid; gap: var(--space-3); min-height: 240px; align-content: start; justify-items: start; animation: surface-enter var(--motion-normal) var(--ease-enter) backwards; }
+.setup-step > * { max-width: 100%; margin: 0; }
+.setup-step > :is(.setup-choices, .device-settings, .connect-pending, .setup-nearby, .setup-startup, .memory-preference-section) { width: 100%; }
+.setup-step > .setup-choices { grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr)); }
+.setup-step h3 { font-size: 20px; font-weight: var(--font-semibold); }
+.setup-step h3:focus { outline: none; }
+.setup-step p { color: var(--color-muted); line-height: 1.5; }
+.setup-step p > strong { color: var(--color-text); }
+.setup-count { font-size: var(--text-small); }
+
+.setup-nearby { display: grid; gap: var(--space-2); padding: 0; list-style: none; }
+.setup-nearby > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--glass-edge); border-radius: var(--radius-control); }
+
+.setup-leave { margin-inline-end: auto; }

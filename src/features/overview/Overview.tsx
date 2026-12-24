@@ -13,7 +13,7 @@ import { useRemoteComputers } from '../controls/useRemoteComputers';
 import { useControlCenter } from '../controls/useControlCenter';
 import type { DeviceEntry } from '../controls/Controls';
 import { RemoveComputerDialog } from '../controls/RemoveComputerDialog';
-import { readLocalSetup, saveLocalSetup, setups, SetupIcon, SetupPicker, type Setup } from './LocalSetup';
+import { useLocalSetup, saveLocalSetup, setups, SetupIcon, SetupPicker, type Setup } from './LocalSetup';
 import { peerLabels, type Peer } from '../connect/api';
 import { useConnect } from '../connect/useConnect';
 import './overview.css';
@@ -217,7 +217,7 @@ function Diagram({ local, computers, selected, detailsId, onSelect }: {
 export function Overview({ onOpenDevices }: {
   onOpenDevices: (entry?: DeviceEntry) => void;
 }) {
-  const [setup, setSetup] = useState(readLocalSetup);
+  const setup = useLocalSetup();
   const { status: connect } = useConnect();
   const [editingSetup, setEditingSetup] = useState(false);
   const { remote, loading, error: loadError, busy, attempts, refresh, connect: openRustDesk, remove } = useRemoteComputers();
@@ -403,7 +403,6 @@ export function Overview({ onOpenDevices }: {
     {editingSetup && <Dialog title="Identificar este computador" onCancel={() => setEditingSetup(false)}>
       {close => <><SetupPicker current={setup} onSelect={choice => {
         saveLocalSetup(choice);
-        setSetup(choice);
         close();
       }} />
       <div className="sync-dialog-actions">

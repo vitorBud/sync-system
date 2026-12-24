@@ -21,6 +21,7 @@ import { PendingActions } from './features/connect/PendingActions';
 import { actionCount, pendingActions } from './features/connect/pending';
 import { RemoteComputersProvider } from './features/controls/useRemoteComputers';
 import { CommandCenter } from './features/commands/CommandCenter';
+import { InitialSetup } from './features/setup/InitialSetup';
 import { isPaletteShortcut } from './features/commands/commands';
 
 function Dock(props: Omit<Parameters<typeof NavigationDock>[0], 'pending'>) {
@@ -42,6 +43,7 @@ export function App() {
   const [error, setError] = useState('');
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState(false);
   const content = useRef<HTMLElement>(null);
   const scroll = useRef<Partial<Record<PanelView, number>>>({});
   const focusContent = useRef(false);
@@ -69,6 +71,8 @@ export function App() {
     focusContent.current = false;
   }, [view]);
 
+  const closeSetup = useCallback(() => setSetupOpen(false), []);
+  const openSetup = useCallback(() => setSetupOpen(true), []);
   const closePalette = useCallback(() => setPaletteOpen(false), []);
 
   function navigate(tab: PanelView) {
@@ -124,7 +128,7 @@ export function App() {
     games: <Games search={gameSearch} onOpenGuide={() => openGuide('games')} />,
     automations: <Automations />,
     guides: <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} />,
-    settings: <Settings onOpenDevices={() => navigate('devices')} />,
+    settings: <Settings onOpenDevices={() => navigate('devices')} onOpenSetup={openSetup} />,
   };
 
   return <ConnectProvider><RemoteComputersProvider><div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={motion.mode}
@@ -133,7 +137,8 @@ export function App() {
     <TopBar title={viewTitle(view)} showSearch={view !== 'games' && view !== 'memory'} query={searchQuery}
       onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError} onOpenCommands={() => setPaletteOpen(true)} />
     {paletteOpen && <CommandCenter onClose={closePalette} onNavigate={navigate} onOpenDevices={openDevices}
-      onOpenGuide={openGuide} onSearchGames={searchGames} />}
+      onOpenGuide={openGuide} onSearchGames={searchGames} onOpenSetup={openSetup} />}
+    <InitialSetup open={setupOpen} onOpen={openSetup} onClose={closeSetup} />
     <main className="app-content" data-view={view} ref={content} tabIndex={-1} aria-label={viewTitle(view)}>
       {error && <p className="control-feedback" role="alert">{error}</p>}
       {route.visited.map(page => <Activity key={page} mode={page === view ? 'visible' : 'hidden'}>

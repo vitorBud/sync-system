@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 export const setups = [
   { id: 'windows-desktop', label: 'PC gamer', detail: 'Computador de mesa com Windows' },
   { id: 'windows-notebook', label: 'Notebook Windows', detail: 'Notebook comum ou gamer' },
@@ -14,21 +16,37 @@ export function computerSetup(name: string) {
   if (/\b(pc|desktop)\b/i.test(name)) return desktop;
 }
 
+const listeners = new Set<() => void>();
+// Sem armazenamento, a escolha vale enquanto o SYNC estiver aberto.
+let session: Setup | undefined;
+
 export function readLocalSetup() {
   try {
     const id = localStorage.getItem(storageKey);
-    return setups.find(setup => setup.id === id);
+    return setups.find(setup => setup.id === id) ?? session;
   } catch {
-    return undefined;
+    return session;
   }
 }
 
 export function saveLocalSetup(setup: Setup) {
+  session = setup;
   try {
     localStorage.setItem(storageKey, setup.id);
   } catch {
     // Keep the selection available for this session.
   }
+  listeners.forEach(notify => notify());
+}
+
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  return () => { listeners.delete(notify); };
+}
+
+/** O tipo deste computador, igual em todas as telas abertas. */
+export function useLocalSetup() {
+  return useSyncExternalStore(subscribe, readLocalSetup);
 }
 
 export function SetupIcon({ setup }: { setup?: Setup }) {

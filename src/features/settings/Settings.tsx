@@ -16,7 +16,7 @@ function runtimeLabel() {
   return native ? 'Desktop · motor não identificado' : 'Navegador';
 }
 
-function LoginItemSetting() {
+export function LoginItemSetting() {
   const [status, setStatus] = useState<LoginItemStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -60,7 +60,7 @@ function LoginItemSetting() {
   </div>;
 }
 
-export function Settings({ onOpenDevices }: { onOpenDevices: () => void }) {
+export function Settings({ onOpenDevices, onOpenSetup }: { onOpenDevices: () => void; onOpenSetup: () => void }) {
   const { status } = useConnect();
   const { preference, mode, systemReduced, window, setPreference, orb } = useMotionSettings();
   const [report, setReport] = useState('');
@@ -113,6 +113,10 @@ export function Settings({ onOpenDevices }: { onOpenDevices: () => void }) {
       <pre aria-label="Diagnóstico local">{report}</pre>
       <button className="ui-button" type="button" onClick={refreshDiagnostics}>Atualizar diagnóstico</button>
     </details>
+    {native && <div className="module-panel glass-surface preference-line">
+      <div><h2>Configuração inicial</h2><p>Nome, Connect, pareamento, pastas e início com o sistema, em cinco passos.</p></div>
+      <button className="ui-button" type="button" onClick={onOpenSetup}>Abrir configuração</button>
+    </div>}
     {native && <LoginItemSetting />}
     {native && <NotificationSettings />}
     {native && <div className="module-panel glass-surface preference-line">

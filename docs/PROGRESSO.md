@@ -68,7 +68,7 @@ Etapa 2, itens 1 a 10 implementados. Próximo: item 11, configuração inicial g
 | 8. Medição (D18) | Implementado. CPU e memória do processo lidos no macOS; leitura no Windows só com tipos conferidos. Bateria e uso prolongado: V5 |
 | 9. Memória mais útil | Implementado. A posição da lista foi conferida no Chromium com a ancoragem do navegador desligada, para imitar o WKWebView; no aplicativo instalado: M5 |
 | 10. Git | Implementado. As contagens são comparadas com `git status` em repositórios reais temporários, incluindo um com 12 mil arquivos. Submódulos ativos ficam como leitura parcial. O comportamento no Git para Windows só será visto no CI |
-| 11. Configuração inicial guiada | Não iniciado |
+| 11. Configuração inicial guiada | Implementada e conferida na prévia em 760 × 540 e 1160 × 760, com o foco indo para o título de cada passo. Primeira abertura real: V6 |
 
 ## Decisões
 
@@ -101,6 +101,7 @@ Etapa 2, itens 1 a 10 implementados. Próximo: item 11, configuração inicial g
 | 2 | Limite de 300 mil itens na busca, somando as pastas | Várias pastas de 50 mil itens não tinham um teto comum. |
 | 2 | "Continue de onde parou" espera o cursor e o foco saírem para trocar a lista | Trocar um item sob o cursor levaria a abrir outra coisa. |
 | 2 | Um arquivo Git com o mesmo tamanho e outra data fica "a confirmar" | Afirmar que mudou seria falso depois de um `touch`, e a leitura do conteúdo não foi autorizada. |
+| 2 | A configuração inicial só abre sozinha numa instalação sem nada configurado | Quem atualiza já fez essas escolhas. Ela continua em Configurações e nos comandos. |
 
 ## Dependências
 

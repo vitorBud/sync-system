@@ -8,7 +8,7 @@ import { connectApi, connectError } from '../connect/api';
 import { ConnectPending } from '../connect/ConnectPending';
 import { useConnect } from '../connect/useConnect';
 import type { GuideTopic } from '../guides/Guides';
-import { computerSetup, readLocalSetup, saveLocalSetup, setups, SetupIcon, SetupPicker } from '../overview/LocalSetup';
+import { computerSetup, saveLocalSetup, setups, SetupIcon, SetupPicker, useLocalSetup } from '../overview/LocalSetup';
 import { native } from '../../platform/window';
 import { StorageRecovery } from '../recovery/StorageRecovery';
 import type { RemoteComputer, RemoteDraft } from './api';
@@ -37,7 +37,7 @@ export function Controls({ onOpenGuide, entry }: {
   const [removeError, setRemoveError] = useState('');
   const [shutdown, setShutdown] = useState<Device | null>(null);
   const [identifying, setIdentifying] = useState(false);
-  const [localSetup, setLocalSetup] = useState(readLocalSetup);
+  const localSetup = useLocalSetup();
   const [pairing, setPairing] = useState('');
   const [pairError, setPairError] = useState('');
   const consumed = useRef<DeviceEntry>(undefined);
@@ -166,7 +166,6 @@ export function Controls({ onOpenGuide, entry }: {
     {identifying && <Dialog title="Identificar este computador" onCancel={() => setIdentifying(false)}>
       {close => <><SetupPicker current={localSetup} onSelect={setup => {
         saveLocalSetup(setup);
-        setLocalSetup(setup);
         close();
       }} />
       <div className="sync-dialog-actions"><DialogDismiss className="ui-button">Cancelar</DialogDismiss></div></>}
