@@ -283,6 +283,7 @@ impl Connect {
         expected: Option<&str>,
     ) -> io::Result<()> {
         self.permit_pair(live, *address.ip())?;
+        Self::require_lan(live, *address.ip())?;
         let mut channel = live.tls.dial(address.into(), expected)?;
         let _watch = live.watch(&channel)?;
         let id = Uuid::new_v4().to_string();

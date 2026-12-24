@@ -14,12 +14,66 @@ pub(crate) fn same_link(source: Ipv4Addr, destination: Ipv4Addr) -> bool {
     })
 }
 
+/// Se um destino pertence à rede local de alguma placa deste computador.
+pub(crate) fn on_lan(destination: Ipv4Addr) -> bool {
+    ipv4_interfaces().is_some_and(|links| contains(&links, destination))
+}
+
+fn contains(links: &[(Ipv4Addr, u8)], destination: Ipv4Addr) -> bool {
+    links.iter().any(|(ip, bits)| {
+        prefix_mask(*bits)
+            .is_some_and(|mask| u32::from(*ip) & mask == u32::from(destination) & mask)
+    })
+}
+
+/// Adaptadores de VPN que se apresentam ao sistema como uma placa de rede comum.
+#[cfg_attr(not(any(windows, target_os = "macos", test)), allow(dead_code))]
+fn tunnel_name(name: &str) -> bool {
+    const KNOWN: [&str; 14] = [
+        "wireguard",
+        "wintun",
+        "tailscale",
+        "tap-windows",
+        "tap adapter",
+        "tap-nordvpn",
+        "openvpn",
+        "zerotier",
+        "hamachi",
+        "radmin vpn",
+        "netbird",
+        "anyconnect",
+        "fortinet",
+        "vpn",
+    ];
+    let name = name.to_lowercase();
+    KNOWN.iter().any(|known| name.contains(known))
+        // Nomes de interface no macOS. O ZeroTier usa `feth`.
+        || ["utun", "tun", "tap", "ppp", "ipsec", "feth", "wg"]
+            .iter()
+            .any(|prefix| {
+                name.strip_prefix(prefix)
+                    .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+            })
+}
+
 pub(crate) fn ipv4_interfaces() -> Option<Vec<(Ipv4Addr, u8)>> {
     interfaces(true)
 }
 
 pub(crate) fn active_ipv4() -> Option<Vec<(Ipv4Addr, u8)>> {
     interfaces(false)
+}
+
+/// Texto UTF-16 terminado em zero, limitado para nunca ler sem fim.
+#[cfg(windows)]
+unsafe fn wide(text: *const u16) -> String {
+    if text.is_null() {
+        return String::new();
+    }
+    let length = (0..256)
+        .take_while(|&index| *text.add(index) != 0)
+        .count();
+    String::from_utf16_lossy(std::slice::from_raw_parts(text, length))
 }
 
 #[cfg(windows)]
@@ -29,8 +83,8 @@ fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
         NetworkManagement::{
             IpHelper::{
                 GetAdaptersAddresses, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER,
-                GAA_FLAG_SKIP_MULTICAST, IF_TYPE_PPP, IF_TYPE_SOFTWARE_LOOPBACK, IF_TYPE_TUNNEL,
-                IP_ADAPTER_ADDRESSES_LH,
+                GAA_FLAG_SKIP_MULTICAST, IF_TYPE_PPP, IF_TYPE_PROP_VIRTUAL,
+                IF_TYPE_SOFTWARE_LOOPBACK, IF_TYPE_TUNNEL, IP_ADAPTER_ADDRESSES_LH,
             },
             Ndis::IfOperStatusUp,
         },
@@ -67,10 +121,17 @@ fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
                 adapter = current.Next;
                 if current.OperStatus != IfOperStatusUp
                     || (lan
-                        && matches!(
+                        && (matches!(
                             current.IfType,
-                            IF_TYPE_PPP | IF_TYPE_SOFTWARE_LOOPBACK | IF_TYPE_TUNNEL
-                        ))
+                            IF_TYPE_PPP
+                                | IF_TYPE_SOFTWARE_LOOPBACK
+                                | IF_TYPE_TUNNEL
+                                | IF_TYPE_PROP_VIRTUAL
+                        )
+                            // Uma placa de rede local sempre tem endereço físico.
+                            || current.PhysicalAddressLength == 0
+                            || tunnel_name(&wide(current.Description))
+                            || tunnel_name(&wide(current.FriendlyName))))
                 {
                     continue;
                 }
@@ -113,7 +174,9 @@ fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
             if flags & libc::IFF_UP == 0
                 || (lan
                     && (flags & libc::IFF_BROADCAST == 0
-                        || flags & (libc::IFF_LOOPBACK | libc::IFF_POINTOPOINT) != 0))
+                        || flags & (libc::IFF_LOOPBACK | libc::IFF_POINTOPOINT) != 0
+                        || link.ifa_name.is_null()
+                        || tunnel_name(&std::ffi::CStr::from_ptr(link.ifa_name).to_string_lossy())))
             {
                 continue;
             }
@@ -152,4 +215,46 @@ fn interfaces(lan: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
 #[cfg(not(any(windows, target_os = "macos")))]
 fn interfaces(_: bool) -> Option<Vec<(Ipv4Addr, u8)>> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn vpn_adapters_are_not_local_networks() {
+        for name in [
+            "WireGuard Tunnel",
+            "Tailscale Tunnel",
+            "TAP-Windows Adapter V9",
+            "ZeroTier Virtual Port",
+            "Fortinet SSL VPN Virtual Ethernet Adapter",
+            "utun4",
+            "feth1234",
+            "ppp0",
+        ] {
+            assert!(tunnel_name(name), "{name}");
+        }
+        for name in [
+            "Intel(R) Ethernet Connection I219-V",
+            "Realtek PCIe GbE Family Controller",
+            "Wi-Fi",
+            "Hyper-V Virtual Ethernet Adapter",
+            "en0",
+            "bridge100",
+            "tunnelbear-less",
+            "",
+        ] {
+            assert!(!tunnel_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_destination_must_share_a_local_subnet() {
+        let links = [(Ipv4Addr::new(192, 168, 1, 10), 24)];
+        assert!(contains(&links, Ipv4Addr::new(192, 168, 1, 77)));
+        assert!(!contains(&links, Ipv4Addr::new(192, 168, 2, 77)));
+        assert!(!contains(&links, Ipv4Addr::new(100, 91, 20, 10)));
+        assert!(!contains(&[], Ipv4Addr::new(192, 168, 1, 77)));
+    }
 }

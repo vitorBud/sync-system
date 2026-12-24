@@ -392,7 +392,7 @@ impl Connect {
         } else {
             Ipv4Addr::UNSPECIFIED
         };
-        let listener = TcpListener::bind(SocketAddrV4::new(ip, 0))?;
+        let listener = Self::lan_listener(&state.db, ip)?;
         listener.set_nonblocking(true)?;
         let port = listener.local_addr()?.port();
         let udp = if test { None } else { discovery_socket().ok() };
@@ -431,6 +431,29 @@ impl Connect {
         drop(state);
         self.changed();
         Ok(())
+    }
+
+    /// Volta à porta da última vez. Se outro programa a ocupou, usa uma livre só nesta sessão e
+    /// tenta a de sempre no próximo início.
+    fn lan_listener(db: &Connection, ip: Ipv4Addr) -> io::Result<TcpListener> {
+        let saved = store::lan_port(db).map_err(io::Error::other)?;
+        if let Some(port) = saved {
+            // Ao desligar e ligar em seguida, a linha anterior leva um instante para soltar a porta.
+            for _ in 0..6 {
+                match TcpListener::bind(SocketAddrV4::new(ip, port)) {
+                    Ok(listener) => return Ok(listener),
+                    Err(problem) if problem.kind() == io::ErrorKind::AddrInUse => {
+                        thread::sleep(Duration::from_millis(60));
+                    }
+                    Err(_) => break,
+                }
+            }
+        }
+        let listener = TcpListener::bind(SocketAddrV4::new(ip, 0))?;
+        if saved.is_none() {
+            store::set_lan_port(db, listener.local_addr()?.port()).map_err(io::Error::other)?;
+        }
+        Ok(listener)
     }
 
     pub(super) fn temporarily_unavailable(&self) {

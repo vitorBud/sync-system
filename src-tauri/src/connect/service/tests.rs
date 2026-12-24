@@ -1053,3 +1053,37 @@ fn other_modules_learn_about_presence_requests_and_transfers() {
     a.stop(false).unwrap();
     b.stop(false).unwrap();
 }
+
+#[test]
+fn the_local_port_stays_the_same_and_has_an_alternative() {
+    let directory = tempfile::tempdir().unwrap();
+    let installation = Uuid::new_v4().to_string();
+    let material =
+        ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
+    let start = || {
+        peer_with_identity(directory.path(), "MacBook", None, &installation, || {
+            Tls::new(material.as_ref())
+        })
+    };
+    let port = |connect: &Connect| {
+        let state = connect.state().unwrap();
+        state.running.as_ref().unwrap().address.port()
+    };
+    let stop = |connect: Connect| {
+        let live = connect.state().unwrap().running.clone().unwrap();
+        connect.stop(false).unwrap();
+        // A porta só fica livre quando a linha do serviço termina.
+        wait_for(|| (Arc::strong_count(&live) == 1).then_some(()));
+    };
+    let first = start();
+    let saved = port(&first);
+    stop(first);
+    let occupied = TcpListener::bind((Ipv4Addr::LOCALHOST, saved)).unwrap();
+    let second = start();
+    assert_ne!(port(&second), saved);
+    stop(second);
+    drop(occupied);
+    let third = start();
+    assert_eq!(port(&third), saved);
+    stop(third);
+}

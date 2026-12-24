@@ -438,6 +438,11 @@ impl Connect {
                                 {
                                     "A outra instalação ainda precisa autorizar esta rota privada."
                                 }
+                                io::ErrorKind::HostUnreachable
+                                    if problem.raw_os_error().is_none() =>
+                                {
+                                    "O dispositivo está em outra rede. Configure a rota privada para usá-lo de fora."
+                                }
                                 _ => "Não foi possível concluir a conexão com o dispositivo.",
                             }
                         };

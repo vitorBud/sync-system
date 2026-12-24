@@ -4,7 +4,7 @@ use std::{fs, io, path::Path};
 use crate::core::backup::Source;
 
 const APP_ID: i32 = 0x5359434e;
-const SCHEMA_VERSION: i32 = 3;
+const SCHEMA_VERSION: i32 = 4;
 pub(super) const COPIES: Source = Source {
     name: "connect",
     file: "connect.sqlite3",
@@ -114,6 +114,12 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
         tx.pragma_update(None, "user_version", 3)
             .map_err(io::Error::other)?;
     }
+    if version < 4 {
+        tx.execute_batch(include_str!("schema_v4.sql"))
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "user_version", 4)
+            .map_err(io::Error::other)?;
+    }
     tx.commit().map_err(io::Error::other)?;
     db.pragma_update(None, "secure_delete", true)
         .map_err(io::Error::other)?;
@@ -186,6 +192,24 @@ pub(super) fn private_listener(db: &Connection) -> rusqlite::Result<Option<Strin
         [],
         |row| row.get(0),
     )
+}
+
+/// Porta da rede local usada da última vez. Mantê-la evita que os pares precisem redescobrir
+/// este computador, e deixa valer uma regra de firewall já criada.
+pub(super) fn lan_port(db: &Connection) -> rusqlite::Result<Option<u16>> {
+    db.query_row(
+        "SELECT lan_port FROM connect_settings WHERE singleton=1",
+        [],
+        |row| row.get(0),
+    )
+}
+
+pub(super) fn set_lan_port(db: &Connection, port: u16) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE connect_settings SET lan_port=?1 WHERE singleton=1",
+        [port],
+    )
+    .map(|_| ())
 }
 
 pub(super) fn set_private_listener(
@@ -303,7 +327,8 @@ mod tests {
         let version: i32 = migrated
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .unwrap();
-        assert_eq!(version, 3);
+        assert_eq!(version, SCHEMA_VERSION);
+        assert_eq!(lan_port(&migrated).unwrap(), None);
         assert_eq!(private_listener(&migrated).unwrap(), None);
         assert_eq!(
             find(&migrated, &key).unwrap().unwrap().private_endpoint,

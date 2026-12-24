@@ -103,7 +103,20 @@ impl Connect {
             }))
     }
 
+    /// O endereço local de um par só vale na mesma rede física. Fora dela, uma VPN poderia levar
+    /// a conexão a outro lugar, e a rota privada é a única opção.
+    pub(super) fn require_lan(live: &Live, address: Ipv4Addr) -> io::Result<()> {
+        if (live.loopback && address.is_loopback()) || network::on_lan(address) {
+            Ok(())
+        } else {
+            Err(io::ErrorKind::HostUnreachable.into())
+        }
+    }
+
     pub(super) fn dial(live: &Live, peer: &Peer, path: Candidate) -> io::Result<Channel> {
+        if path.kind == Kind::Local {
+            Self::require_lan(live, *path.address.ip())?;
+        }
         let mut channel = live
             .tls
             .dial(path.address.into(), Some(&peer.fingerprint))?;
