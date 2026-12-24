@@ -1,5 +1,9 @@
 # Changelog
 
+## Não publicado
+
+- Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
+
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026
 
 - Central de comandos com Ctrl+K no Windows e ⌘K no macOS, ou pelo botão "Comandos" na barra superior. Busca módulos, computadores cadastrados, tutoriais e ações, ignorando acentos. Abre um computador direto em Dispositivos, revisa pendências, busca jogos e oculta dados sensíveis.

@@ -1,0 +1,79 @@
+# Validação em computadores reais
+
+Roteiros que dependem de equipamento físico. Uma função só passa a "validada" depois de testada aqui, no ambiente correspondente. Anote data, versão e resultado na tabela ao final.
+
+Antes de começar, use a mesma versão nos três computadores e copie a pasta de dados do SYNC, com o aplicativo fechado: `%LOCALAPPDATA%\com.sync.desktop` no Windows e `~/Library/Application Support/com.sync.desktop` no macOS. Use pastas e arquivos de teste, sem dados pessoais.
+
+## PC Gamer (Windows, cabo)
+
+### G1. Atualização da 0.2.3
+1. Anote dispositivos, pareamentos, pastas autorizadas, permissões e automações.
+2. Atualize e abra o SYNC.
+3. **Esperado:** tudo o que foi anotado continua igual, e o histórico anterior aparece na Memória.
+
+### G2. LAN nos dois sentidos
+1. Autorize uma pasta de teste e compartilhe-a com o MacBook.
+2. Crie, renomeie e apague um arquivo nela.
+3. **Esperado:** cada mudança aparece na busca do MacBook em até 40 segundos.
+4. Peça um arquivo do MacBook. Compare o SHA-256 com `Get-FileHash -Algorithm SHA256`.
+
+### G3. Destino do Bridge
+1. Desligue o PC com Wake-on-LAN ativo na BIOS e na placa de rede.
+2. Execute A2 no Avell e M3 no MacBook.
+3. **Esperado:** o PC liga. O SYNC só mostra comunicação depois que o aplicativo responde.
+
+### G4. Início com o sistema
+1. Ative a opção em Configurações e reinicie.
+2. **Esperado:** o SYNC abre minimizado após o login, e o Connect volta sozinho.
+
+## Avell (Windows)
+
+### A1. Suspensão e retomada
+1. Com o Connect ativo, suspenda por cinco minutos e retome.
+2. **Esperado:** a presença volta sem reabrir o aplicativo, e nenhum pareamento é perdido.
+
+### A2. Bridge
+1. Ative o Bridge, cadastre o PC Gamer e autorize somente o MacBook.
+2. Peça o despertar pelo MacBook. Depois, retire a autorização e peça de novo.
+3. **Esperado:** o primeiro pedido é enviado, e o segundo é recusado com o motivo.
+4. Repita com cabo e Wi-Fi ligados na mesma rede.
+
+### A3. Revogação
+1. Pareie com o MacBook, compartilhe uma pasta e confirme a busca.
+2. Revogue a pasta e, depois, o pareamento.
+3. **Esperado:** os resultados somem no MacBook na próxima conexão, e novos pedidos são recusados.
+
+## MacBook Air M1
+
+### M1. Permissões nativas
+1. Instale por cima da versão anterior e abra.
+2. **Esperado:** o Keychain é consultado no máximo uma vez, e o pareamento continua válido.
+3. Confira a rolagem no trackpad, o modo de movimento reduzido e o bloqueio de tela, que deve ocultar dados sensíveis.
+
+### M2. Hotspot
+1. Em casa, configure a rota privada com o PC Gamer.
+2. Conecte o MacBook ao hotspot do celular.
+3. Pesquise, peça um arquivo e confira a rota mostrada.
+4. Volte ao Wi-Fi de casa.
+5. **Esperado:** a rota volta para a rede local, sem mudar nomes nem posições dos cartões.
+
+### M3. Despertar de fora de casa
+1. No hotspot, peça ao Avell para ligar o PC Gamer.
+2. **Esperado:** recebimento, envio e comunicação aparecem como fases separadas.
+
+### M4. Suspensão
+1. Feche a tampa por cinco minutos durante uma sincronização e reabra.
+2. **Esperado:** a sincronização continua, sem cópia duplicada.
+
+## Entre versões
+
+### V1. 0.2.3 com a versão nova
+1. Mantenha a 0.2.3 no Avell e atualize os outros dois.
+2. **Esperado:** pareamento, permissões e cópias continuam. A busca, o envio e o Bridge funcionam. As funções novas mostram "Atualize o SYNC neste computador".
+3. Atualize o Avell. As funções novas ficam disponíveis sem parear de novo.
+
+## Resultados
+
+| Data | Roteiro | Versões | Computadores | Resultado |
+| --- | --- | --- | --- | --- |
+| 20/12/2026 | Busca e pedido de arquivo, Windows para macOS | não anotadas | PC Gamer e MacBook | Aprovado na LAN |
