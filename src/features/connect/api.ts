@@ -135,6 +135,8 @@ export const connectApi = {
   saveSharing: (fingerprint: string, grant: ShareGrant) => invoke<void>('connect_save_sharing', { fingerprint, grant }),
   search: (query: { term: string; fingerprint: string | null; category: ShareCategory | null; offset: number }) =>
     invoke<SharedPage>('connect_search_shared', { query }),
+  assistantUse: (fingerprint: string) => invoke<boolean>('connect_assistant_use', { fingerprint }),
+  allowAssistant: (fingerprint: string, allowed: boolean) => invoke<void>('connect_allow_assistant', { fingerprint, allowed }),
   clearReceived: (fingerprint: string) => invoke<void>('connect_clear_received', { fingerprint, confirmed: true }),
   sendFiles: (fingerprint: string, folder: boolean) => invoke<Queued>('connect_send_files', { fingerprint, folder }),
   sendDropped: (ticket: string, fingerprint: string) => invoke<Queued>('connect_send_dropped', { ticket, fingerprint }),

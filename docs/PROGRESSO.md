@@ -12,7 +12,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | 0 | Preparação | Concluída em 24/12/2026 |
 | 1 | Fundação comum | Concluída em 24/12/2026; validação física pendente (V1 a V4) |
 | 2 | Anywhere, Bridge e estabilidade | Concluída no código em 24/12/2026; validação física pendente |
-| 3 | Assistente | Não iniciada |
+| 3 | Assistente | Concluída no código em 24/12/2026; entrada real no ChatGPT pendente (S1) |
 | 4 | Automações | Não iniciada |
 | 5 | Área de transferência | Não iniciada |
 | 6 | Connect pela internet | Não iniciada |
@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 2 concluída no código. Próximo: etapa 3, Assistente, item 1.
+Etapa 3 concluída no código. Próximo: etapa 4, Automações, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -76,6 +76,20 @@ Etapa 2 concluída no código. Próximo: etapa 3, Assistente, item 1.
 
 **Não executado:** nenhum roteiro físico, nem código exclusivo do Windows.
 
+## Etapa 3. Assistente
+
+| Item | Situação |
+| --- | --- |
+| Conversa, histórico e busca | Implementados, num banco próprio |
+| ChatGPT com o plano da pessoa | Implementado. Entrada, renovação e saída testadas contra um servidor simulado. Conta real: S1 |
+| IA de emergência (Ollama) | Implementada. Consultas reais com `qwen2.5-coder:14b` antes dos últimos ajustes; ele usou as consultas, com erros em algumas. O modelo de 3B não foi testado: S2 |
+| Consultas e ações com confirmação | Implementadas. As sete perguntas do plano passam com modelo simulado |
+| Consentimento, prévia e permissão do dono | Implementados e testados, incluindo a retirada no meio de uma conversa |
+
+**Verificações (24/12/2026, macOS ARM64):** `npm test` 77 aprovados; `npm run build` passou, com o aviso de pacote acima de 500 kB; `cargo test --locked --lib` 172 aprovados e 1 ignorado, que exige um modelo local; `scripts/check-windows.sh` passou, somente tipos; `git diff --check` limpo. A compilação de depuração abriu por 15 segundos com identificador e pasta pessoal temporários. As telas foram conferidas na prévia com dados simulados, em 760 × 540 e em 1160 × 760 com movimento reduzido.
+
+**Não executado:** nenhuma chamada real à OpenAI e nenhum código exclusivo do Windows.
+
 ## Decisões
 
 | Etapa | Decisão | Motivo |
@@ -108,6 +122,12 @@ Etapa 2 concluída no código. Próximo: etapa 3, Assistente, item 1.
 | 2 | "Continue de onde parou" espera o cursor e o foco saírem para trocar a lista | Trocar um item sob o cursor levaria a abrir outra coisa. |
 | 2 | Um arquivo Git com o mesmo tamanho e outra data fica "a confirmar" | Afirmar que mudou seria falso depois de um `touch`, e a leitura do conteúdo não foi autorizada. |
 | 2 | A configuração inicial só abre sozinha numa instalação sem nada configurado | Quem atualiza já fez essas escolhas. Ela continua em Configurações e nos comandos. |
+| 3 | O ChatGPT é a IA principal e o Ollama só responde em emergência | Pedido do usuário em 24/12/2026. Muda a ordem de provedores do plano. |
+| 3 | O plano do ChatGPT é usado pelo login oficial para outros aplicativos | A OpenAI emite um token próprio para o SYNC. Nada é extraído de outro aplicativo, como o plano exige. |
+| 3 | Sem Claude, nem por chave de API | Pedido do usuário. A Anthropic [não permite](https://code.claude.com/docs/en/legal-and-compliance) usar a assinatura em aplicativos de terceiros. O provedor por chave está no commit `80056ba`. |
+| 3 | Sem Codex e sem Claude Code | São agentes com ferramentas próprias, e não foi possível provar que ficariam limitados às do SYNC. |
+| 3 | A troca para a IA de emergência é sempre um clique | Ela pesa no computador e responde pior. |
+| 3 | As dicas de conta não vão no endereço de entrada | O endereço passa pela linha de comando que abre o navegador, visível a outros programas. |
 
 ## Dependências
 
@@ -120,3 +140,4 @@ Etapa 2 concluída no código. Próximo: etapa 3, Assistente, item 1.
 | 2 | Recurso `Win32_System_Power` do `windows-sys` | Pedir ao Windows para não suspender e ler se há tomada. No macOS é usado o `caffeinate` do sistema. |
 | 2 | `objc2-foundation` 0.3 (MIT) direto, já presente por `objc2-app-kit` | Pedir ao macOS que não desacelere o SYNC com o Connect ativo. |
 | 2 | Recurso `Win32_System_ProcessStatus` do `windows-sys` | Ler a memória do próprio processo no Windows. |
+| 3 | Recurso `time` do `tokio`, que já vinha com o Tauri | Cancelar e limitar a espera de uma resposta. O `reqwest`, o `ring` e o `base64` também já faziam parte do projeto. |

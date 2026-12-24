@@ -1,4 +1,4 @@
-import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { Activity, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { hideSensitiveValues, usePrivacyLifecycle } from './design-system/privacy/visibility';
 import { flushSync } from 'react-dom';
 import { NavigationDock } from './components/layout/NavigationDock';
@@ -23,6 +23,8 @@ import { RemoteComputersProvider } from './features/controls/useRemoteComputers'
 import { CommandCenter } from './features/commands/CommandCenter';
 import { InitialSetup } from './features/setup/InitialSetup';
 import { isPaletteShortcut } from './features/commands/commands';
+
+const Assistant = lazy(() => import('./features/assistant/Assistant').then(module => ({ default: module.Assistant })));
 
 function Dock(props: Omit<Parameters<typeof NavigationDock>[0], 'pending'>) {
   const { status } = useConnect();
@@ -125,6 +127,8 @@ export function App() {
     overview: <Overview onOpenDevices={openDevices} />,
     devices: <Controls onOpenGuide={openGuide} entry={deviceEntry} />,
     memory: <Memory onNavigate={navigate} />,
+    assistant: <Suspense fallback={<p className="motion-loading" role="status">Abrindo o Assistente…</p>}>
+      <Assistant onNavigate={navigate} onOpenDevices={openDevices} /></Suspense>,
     games: <Games search={gameSearch} onOpenGuide={() => openGuide('games')} />,
     automations: <Automations />,
     guides: <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} />,
@@ -134,7 +138,7 @@ export function App() {
   return <ConnectProvider><RemoteComputersProvider><div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={motion.mode}
     data-window-hidden={!motion.window.visible || undefined}>
     <SpatialBackground />
-    <TopBar title={viewTitle(view)} showSearch={view !== 'games' && view !== 'memory'} query={searchQuery}
+    <TopBar title={viewTitle(view)} showSearch={view !== 'games' && view !== 'memory' && view !== 'assistant'} query={searchQuery}
       onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError} onOpenCommands={() => setPaletteOpen(true)} />
     {paletteOpen && <CommandCenter onClose={closePalette} onNavigate={navigate} onOpenDevices={openDevices}
       onOpenGuide={openGuide} onSearchGames={searchGames} onOpenSetup={openSetup} />}

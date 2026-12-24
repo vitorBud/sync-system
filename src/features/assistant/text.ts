@@ -1,10 +1,4 @@
-import type { Category, Decided, Problem, ProviderId, Source, ToolResult, Usage } from './api.ts';
-
-export const providerLabels: Record<ProviderId, { name: string; place: string; hint: string }> = {
-  ollama: { name: 'Ollama', place: 'Neste computador', hint: 'Um modelo instalado aqui. Nada sai do computador.' },
-  anthropic: { name: 'Claude', place: 'API da Anthropic', hint: 'Usa a sua chave de API, cobrada por uso.' },
-  openai: { name: 'OpenAI', place: 'API da OpenAI', hint: 'Usa a sua chave de API, cobrada por uso.' },
-};
+import type { Category, Decided, Problem, Source, ToolResult, Usage } from './api.ts';
 
 export const categoryLabels: Record<Category, { name: string; hint: string }> = {
   devices: { name: 'Computadores', hint: 'Nomes, disponibilidade e última comunicação.' },
@@ -38,27 +32,33 @@ export function doneText(result: Pick<ToolResult, 'tool' | 'error' | 'decided'>)
   return result.error && !result.decided ? text + ', sem resultado' : text;
 }
 
-export type ProblemAction = 'retry' | 'providers' | 'new' | 'raise';
+export type ProblemAction = 'retry' | 'settings' | 'usage' | 'new' | 'raise';
 /** O que aconteceu e o próximo passo. */
 export const problems: Record<Problem, { text: string; action?: ProblemAction }> = {
   cancelled: { text: 'Você parou esta resposta.', action: 'retry' },
-  keyMissing: { text: 'Não há uma chave de API disponível para este provedor. Salve a chave em Provedores e tente de novo.', action: 'providers' },
-  keyRefused: { text: 'O provedor recusou a chave de API. Confira se ela ainda está ativa e salve outra, se for preciso.', action: 'providers' },
-  network: { text: 'A conexão com o provedor falhou. Confira a internet e tente de novo.', action: 'retry' },
-  quota: { text: 'A conta deste provedor está sem crédito ou passou do limite de gasto. Confira a cobrança na página dele e tente de novo.', action: 'retry' },
-  rateLimited: { text: 'O provedor recebeu pedidos demais desta conta. Espere um minuto e tente de novo.', action: 'retry' },
-  overloaded: { text: 'O provedor está sobrecarregado agora. Tente de novo em alguns minutos.', action: 'retry' },
-  modelMissing: { text: 'Este modelo não está mais disponível para a sua conta. Escolha outro em Provedores e comece uma nova conversa.', action: 'providers' },
+  signedOut: { text: 'A conexão com o ChatGPT terminou. Entre de novo e repita a pergunta.', action: 'settings' },
+  vaultLocked: { text: 'O cofre de senhas do sistema não respondeu. Desbloqueie a sessão e tente de novo.', action: 'retry' },
+  notEligible: { text: 'O ChatGPT não permite usar o plano nesta conta, região ou espaço de trabalho. Confira a permissão do SYNC nos ajustes de uso.', action: 'usage' },
+  network: { text: 'A conexão com o ChatGPT falhou. Confira a internet e tente de novo.', action: 'retry' },
+  planLimit: { text: 'O limite de uso foi atingido. Pode ser o do seu plano ou o que você deu ao SYNC dentro dele.', action: 'usage' },
+  rateLimited: { text: 'O ChatGPT recebeu pedidos demais desta conta. Espere um minuto e tente de novo.', action: 'retry' },
+  overloaded: { text: 'O ChatGPT está indisponível agora. Tente de novo em alguns minutos.', action: 'retry' },
+  modelMissing: { text: 'Este modelo não está mais disponível. Escolha outro e comece uma nova conversa.', action: 'settings' },
   tooLong: { text: 'A conversa ficou maior do que o modelo consegue ler. Comece uma nova conversa para continuar.', action: 'new' },
   lengthLimit: { text: 'A resposta passou do tamanho máximo e parou aqui. Peça a continuação ou uma versão mais curta.' },
-  refused: { text: 'O modelo não respondeu a este pedido por uma regra de segurança do provedor. Reformule a pergunta.' },
+  refused: { text: 'O modelo não respondeu a este pedido por uma regra de segurança. Reformule a pergunta.' },
   tokenLimit: { text: 'Esta conversa chegou ao limite de tokens. Libere mais uma cota ou comece outra conversa.', action: 'raise' },
   tooManySteps: { text: 'O modelo fez consultas demais sem chegar a uma resposta. Faça uma pergunta mais específica.', action: 'retry' },
-  noConsent: { text: 'Este provedor não está autorizado a receber dados. Revise a autorização em Provedores.', action: 'providers' },
+  noConsent: { text: 'Você ainda não autorizou o que o ChatGPT pode receber do SYNC.', action: 'settings' },
   consentChanged: { text: 'Esta conversa tem dados que você ou o dono de outro computador deixou de autorizar. Comece uma nova conversa.', action: 'new' },
   localUnavailable: { text: 'O Ollama não respondeu neste computador. Abra o Ollama e tente de novo.', action: 'retry' },
-  failed: { text: 'O provedor não respondeu como esperado. Tente de novo.', action: 'retry' },
+  failed: { text: 'A resposta não chegou como esperado. Tente de novo.', action: 'retry' },
 };
+
+/** Falhas do ChatGPT em que a IA deste computador ainda consegue ajudar. */
+export const needsEmergency = (problem: Problem) => [
+  'signedOut', 'vaultLocked', 'notEligible', 'network', 'planLimit', 'rateLimited', 'overloaded',
+].includes(problem);
 
 export function decisionText({ decision, failed, message }: Decided) {
   if (decision === 'approved') return message ?? (failed ? 'O pedido não foi feito.' : 'Pedido enviado.');
@@ -86,6 +86,9 @@ export function countdown(ms: number) {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
+
+const gigabytes = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
+export const sizeText = (bytes: number) => `${gigabytes.format(bytes / 1e9)} GB`;
 
 /** Dados enviados ao modelo, com quebras de linha para leitura. */
 export function readable(content: string) {

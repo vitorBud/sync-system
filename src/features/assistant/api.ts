@@ -1,10 +1,11 @@
 import { invoke } from '@tauri-apps/api/core';
 
-export type ProviderId = 'ollama' | 'anthropic' | 'openai';
+/** O principal é a conta da pessoa no ChatGPT. O Ollama só responde numa emergência pedida por ela. */
+export type ProviderId = 'chatgpt' | 'ollama';
 export type Category = 'devices' | 'files' | 'projects' | 'activity' | 'games' | 'transfers';
 
-export type Provider = {
-  id: ProviderId; external: boolean; model: string | null; keySaved: boolean;
+export type Chatgpt = {
+  signedIn: boolean; known: boolean; email: string | null; model: string | null;
   consent: Category[] | null; consentAtUtcMs: number | null; retention: string;
 };
 export type Card = { title: string; target: string; effect: string; details: string[] };
@@ -12,8 +13,13 @@ export type Live = {
   conversation: string; text: string; tool: string | null;
   proposal: { id: string; card: Card; expiresInMs: number } | null;
 };
-export type Status = { provider: ProviderId | null; tokenLimit: number; providers: Provider[]; live: Live | null };
-export type Model = { id: string; name: string; tools: boolean | null };
+export type Status = {
+  tokenLimit: number; chatgpt: Chatgpt;
+  /** Modelo do Ollama para emergências. */
+  emergency: string | null;
+  signingIn: boolean; live: Live | null;
+};
+export type Model = { id: string; name: string; tools: boolean | null; bytes: number | null; heavy: boolean };
 
 export type Usage = { input: number; output: number };
 export type Conversation = {
@@ -40,7 +46,7 @@ export type ToolResult = {
   callId: string; tool: string; content: string; error: boolean; categories: Category[];
   sources: Source[]; decided: Decided | null;
 };
-export type Problem = 'cancelled' | 'keyMissing' | 'keyRefused' | 'network' | 'quota' | 'rateLimited' | 'overloaded'
+export type Problem = 'cancelled' | 'signedOut' | 'vaultLocked' | 'notEligible' | 'network' | 'planLimit' | 'rateLimited' | 'overloaded'
   | 'modelMissing' | 'tooLong' | 'lengthLimit' | 'refused' | 'tokenLimit' | 'tooManySteps' | 'noConsent'
   | 'consentChanged' | 'localUnavailable' | 'failed';
 export type Body =
@@ -57,8 +63,8 @@ export const assistantApi = {
   status: () => invoke<Status>('assistant_status'),
   conversations: (term: string) => invoke<Conversation[]>('assistant_conversations', { term }),
   read: (id: string) => invoke<Opened>('assistant_read', { id }),
-  send: (conversation: string | null, text: string) =>
-    invoke<string>('assistant_send', { conversation, text, offsetMinutes: offsetMinutes() }),
+  send: (conversation: string | null, text: string, emergency = false) =>
+    invoke<string>('assistant_send', { conversation, text, offsetMinutes: offsetMinutes(), emergency }),
   retry: (id: string) => invoke<void>('assistant_retry', { id }),
   cancel: () => invoke<void>('assistant_cancel'),
   decide: (proposal: string, approved: boolean) => invoke<void>('assistant_decide', { proposal, approved }),
@@ -67,14 +73,15 @@ export const assistantApi = {
   raiseLimit: (id: string) => invoke<void>('assistant_raise_limit', { id }),
   blocked: (id: string) => invoke<Problem | null>('assistant_blocked', { id }),
   models: (provider: ProviderId) => invoke<Model[]>('assistant_models', { provider }),
-  choose: (provider: ProviderId | null, model: string | null, tokenLimit: number) =>
-    invoke<Status>('assistant_choose', { provider, model, tokenLimit }),
-  saveKey: (provider: ProviderId, key: string) => invoke<Status>('assistant_save_key', { provider, key }),
-  removeKey: (provider: ProviderId) => invoke<Status>('assistant_remove_key', { provider }),
-  consent: (provider: ProviderId, categories: Category[] | null) =>
-    invoke<Status>('assistant_consent', { provider, categories }),
-  preview: (provider: ProviderId, category: Category, categories: Category[]) =>
-    invoke<string>('assistant_preview', { provider, category, categories, offsetMinutes: offsetMinutes() }),
+  setModel: (provider: ProviderId, model: string) => invoke<Status>('assistant_set_model', { provider, model }),
+  setLimit: (tokenLimit: number) => invoke<Status>('assistant_set_limit', { tokenLimit }),
+  signIn: (other: boolean) => invoke<Status>('assistant_sign_in', { other }),
+  cancelSignIn: () => invoke<void>('assistant_cancel_sign_in'),
+  signOut: () => invoke<boolean>('assistant_sign_out'),
+  openUsage: () => invoke<void>('assistant_open_usage'),
+  consent: (categories: Category[] | null) => invoke<Status>('assistant_consent', { categories }),
+  preview: (category: Category, categories: Category[]) =>
+    invoke<string>('assistant_preview', { category, categories, offsetMinutes: offsetMinutes() }),
 };
 
 export const errorText = (cause: unknown) =>

@@ -91,16 +91,18 @@ Relay próprio ou auto-hospedável e projetos em outros discos podem ficar para 
 
 Um assistente dentro do SYNC, ligado aos dados e dispositivos do usuário. Ele não será uma página do ChatGPT ou do Claude embutida.
 
+**Estado:** implementado na `feat/sync-1.0`, com validação real pendente (S1 a S3). Funcionamento em [assistant.md](assistant.md).
+
 **Primeira entrega proposta, somente leitura:**
 
 - Chat nativo com histórico, streaming, Markdown e cancelamento.
-- Um provedor local e um externo, escolhidos após pesquisa das interfaces oficiais. Candidatos: Ollama, OpenAI Codex, Claude Code e APIs oficiais.
+- ChatGPT como principal, pelo login oficial para outros aplicativos e com o plano da pessoa. Ollama só para emergência.
 - Ferramentas tipadas de consulta: `list_devices`, `get_device_status`, `search_memory`, `get_recent_context`, `get_project_status` e `get_transfer_status`.
 - Tela que mostra quais dados serão enviados, com consentimento por provedor.
 
 **Segunda entrega:** `request_file` e `request_wake`, com confirmação explícita por ação.
 
-Regras permanentes: sem terminal, sem acesso livre a arquivos, sem extração de tokens ou sessões. Conteúdo de arquivos e metadados é informação não confiável, nunca instrução. Uma assinatura de chat não é tratada como acesso a API.
+Regras permanentes: sem terminal, sem acesso livre a arquivos, sem extração de tokens ou sessões. Conteúdo de arquivos e metadados é informação não confiável, nunca instrução. Uma assinatura de chat só é usada pelo caminho oficial que o provedor oferece a outros aplicativos.
 
 **Pronto quando:** perguntas como "onde está o arquivo que baixei ontem?" são respondidas com a origem indicada, e nenhum dado sai do computador sem consentimento.
 

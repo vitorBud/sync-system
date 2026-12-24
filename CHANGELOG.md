@@ -34,6 +34,11 @@
 - Uma atualização da Memória não fecha mais o contexto aberto, não move a lista que você está lendo e não troca os itens recentes sob o cursor.
 - As contagens do Git agora coincidem com o `git status`: conflitos, renomeações com edição, permissões, links, pastas apagadas e o seu arquivo global de exclusões. Repositórios com milhares de arquivos são lidos por inteiro, e uma leitura parcial diz o motivo.
 - Configuração inicial em cinco passos numa instalação nova: tipo e nome do computador, Connect, pareamento, pastas e início com o sistema. Cada passo pode ser pulado, e ela pode ser aberta de novo em Configurações ou pela central de comandos.
+- Assistente: converse sobre os seus computadores, arquivos, projetos e atividade sem sair do SYNC. Você entra com a sua conta do ChatGPT, pelo login oficial da OpenAI, e o uso conta no seu plano.
+- Você escolhe o que o ChatGPT pode receber, com uma prévia do texto antes. Cada resposta mostra de onde veio o dado e se ele é de agora ou de uma cópia.
+- O Assistente pode propor um pedido de arquivo, ligar um computador, abrir o acesso remoto, um jogo ou uma automação. Nada acontece sem a sua confirmação no cartão.
+- IA de emergência: quando o ChatGPT não puder responder, você pode perguntar a um modelo do Ollama no próprio computador. O SYNC avisa quando o modelo é pesado e o tira da memória logo depois.
+- Em cada computador pareado, você decide se as suas cópias podem ir para uma IA externa usada lá. Começa desligado.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

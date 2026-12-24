@@ -12,7 +12,7 @@ import { formatDuration, historyForDay, localDay } from './time.ts';
 import type { HistoryCursor, HistoryRecord } from './types.ts';
 
 test('a memória entra após dispositivos no dock', () => {
-  assert.deepEqual(navigation.map(item => item.id), ['overview', 'devices', 'memory', 'games', 'automations', 'guides', 'settings']);
+  assert.deepEqual(navigation.map(item => item.id), ['overview', 'devices', 'memory', 'assistant', 'games', 'automations', 'guides', 'settings']);
 });
 
 test('dias locais navegam por viradas de mês e ano', () => {

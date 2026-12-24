@@ -132,6 +132,22 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 3. Compartilhe essa pasta e desligue a busca dela. **Esperado:** os resultados saem do outro computador na próxima conexão.
 4. Tente um pendrive. **Esperado:** recusa explicada.
 
+### S1. Entrar com o ChatGPT (macOS e Windows)
+1. Abra Assistente, "Conectar o ChatGPT" e "Continuar com ChatGPT". **Esperado:** o navegador abre no site da OpenAI e, depois do aceite, o SYNC mostra a conta conectada, com o e-mail oculto, e a lista de modelos.
+2. Autorize só "Arquivos" e pergunte "Onde está o arquivo que baixei ontem?". **Esperado:** resposta com fonte e horário.
+3. Pergunte sobre um projeto. **Esperado:** o Assistente diz que falta autorização.
+4. Feche e abra o SYNC. **Esperado:** continua conectado. Volte depois de uma hora e pergunte de novo. **Esperado:** funciona sem nova entrada.
+5. Remova o SYNC nos ajustes do ChatGPT e pergunte. **Esperado:** o SYNC pede para entrar de novo.
+
+### S2. IA de emergência (computador com Ollama)
+1. Em "IA do Assistente", escolha um modelo de até 3 GB. **Esperado:** um modelo grande aparece como pesado.
+2. Desligue a internet, pergunte e use "Perguntar à IA de emergência". **Esperado:** resposta local. Cerca de um minuto depois, `ollama ps` fica vazio.
+
+### S3. Permissão do dono (dois computadores)
+1. No Assistente do Mac, pergunte por um arquivo do PC Gamer. **Esperado:** ele diz que há itens que o dono não autorizou.
+2. No PC Gamer, ligue "Pode enviar as cópias recebidas daqui a uma IA externa" para o Mac e repita. **Esperado:** o arquivo aparece.
+3. Desligue e repita na mesma conversa, com os dois conectados. **Esperado:** a conversa não continua.
+
 ## Resultados
 
 | Data | Roteiro | Versões | Computadores | Resultado |

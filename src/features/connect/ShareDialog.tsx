@@ -13,6 +13,7 @@ export function ShareDialog({ peer, dismiss }: { peer: Peer; dismiss: () => void
   const [error, setError] = useState('');
   const [clear, setClear] = useState(false);
   const [stale, setStale] = useState(false);
+  const [external, setExternal] = useState<boolean>();
   const gap = grant && grantGap(grant);
   useEffect(() => {
     let current = true;
@@ -25,6 +26,7 @@ export function ShareDialog({ peer, dismiss }: { peer: Peer; dismiss: () => void
         setGrant({ ...existing, folders, projects });
       }
     }).catch(cause => { if (current) setError(connectError(cause)); });
+    void connectApi.assistantUse(peer.fingerprint).then(allowed => { if (current) setExternal(allowed); }).catch(() => {});
     return () => { current = false; };
   }, [peer.fingerprint]);
 
@@ -80,6 +82,14 @@ export function ShareDialog({ peer, dismiss }: { peer: Peer; dismiss: () => void
                 onChange={() => toggleScope(kind, item.scope)} />{maskedText(item.label)}
             </label>)}
           </fieldset>)}
+        {external !== undefined && <fieldset disabled={busy}>
+          <legend>Assistente do outro computador</legend>
+          <label className="check-label"><input type="checkbox" checked={external} onChange={() => {
+            const allowed = !external;
+            void perform(() => connectApi.allowAssistant(peer.fingerprint, allowed), () => setExternal(allowed));
+          }} />Pode enviar as cópias recebidas daqui a uma IA externa, como o ChatGPT</label>
+          <p>Começa desligado e vale na hora. Ao desligar, o outro computador para de usar as cópias na próxima conexão. O que já foi enviado não volta.</p>
+        </fieldset>}
         <button className="ui-button" type="button" disabled={busy} onClick={() => setClear(true)}>Apagar cópias recebidas</button>
       </>}
       {clear && <p>Apagar as cópias recebidas deste computador? Para receber tudo de novo depois, use Sincronizar novamente.</p>}

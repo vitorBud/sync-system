@@ -143,7 +143,8 @@
 .share-dialog legend { padding: 0 6px; color: var(--color-muted); font-size: var(--text-small); font-weight: var(--font-medium); }
 .share-dialog fieldset > p { grid-column: 1 / -1; margin: 0; color: var(--color-muted); }
 .share-dialog .check-label { display: flex; align-items: flex-start; gap: 8px; line-height: 1.35; cursor: pointer; }
-.share-dialog .check-label input { margin: 1px 0 0; }
+.share-dialog .check-label input { flex: none; margin: 1px 0 0; }
+.share-dialog .check-label:only-of-type { grid-column: 1 / -1; }
 .share-dialog > .ui-button { margin-top: 12px; }
 .connect-pairing-code { font-size: 1.25rem; letter-spacing: .06em; font-variant-numeric: tabular-nums; }
 .connect-anywhere[open] > :not(summary) { margin-block-start: var(--space-2); }
