@@ -3,7 +3,8 @@
 use std::{io, path::Path};
 use zeroize::Zeroizing;
 
-const LIMIT: usize = 8192;
+/// Cabe a chave do Connect e os tokens de uma conta.
+const LIMIT: usize = 32 * 1024;
 
 /// Onde um segredo fica. No Windows, num arquivo protegido por DPAPI; no macOS, num item do
 /// Keychain. `binding` impede abrir o arquivo de um segredo no lugar de outro.

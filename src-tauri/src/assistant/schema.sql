@@ -34,11 +34,20 @@ CREATE TABLE reference (
     UNIQUE (conversation_id, target)
 ) STRICT, WITHOUT ROWID;
 
--- As chaves não ficam aqui: só o registro de que existe uma no cofre do sistema.
+-- A conta do ChatGPT. Os tokens não ficam aqui, e sim no cofre do sistema. O registro continua
+-- depois de sair, para a próxima entrada usar o mesmo.
+CREATE TABLE account (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    host_id TEXT NOT NULL,
+    client_id TEXT,
+    subject TEXT,
+    email TEXT,
+    signed_in INTEGER NOT NULL DEFAULT 0
+) STRICT;
+
 CREATE TABLE provider (
     id TEXT PRIMARY KEY,
     model TEXT,
-    key_saved INTEGER NOT NULL DEFAULT 0,
     consent_version INTEGER,
     consent_at_utc_ms INTEGER,
     categories TEXT NOT NULL DEFAULT '[]'
@@ -46,7 +55,6 @@ CREATE TABLE provider (
 
 CREATE TABLE preference (
     id INTEGER PRIMARY KEY CHECK (id = 1),
-    provider TEXT,
     token_limit INTEGER NOT NULL
 ) STRICT;
-INSERT INTO preference VALUES (1, NULL, 200000);
+INSERT INTO preference VALUES (1, 200000);

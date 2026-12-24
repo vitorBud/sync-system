@@ -1,21 +1,21 @@
 //! O que o SYNC precisa de um modelo, igual para todos os provedores.
 
-mod anthropic;
+mod chatgpt;
 #[cfg(test)]
-mod fixture;
+pub(super) mod fixture;
 mod ollama;
-mod openai;
 
-use std::{future::Future, pin::pin, time::Duration};
+use std::{future::Future, pin::pin, sync::Arc, time::Duration};
 
 use serde::Serialize;
 use serde_json::Value;
-use zeroize::Zeroizing;
 
-use super::model::{Body, Call, Problem, ProviderId, Usage};
+use super::{
+    account::Account,
+    model::{Body, Call, Problem, Usage},
+};
 use crate::core::actions::Cancel;
 
-const MAX_OUTPUT: u32 = 16_000;
 /// Uma resposta muito maior que isto não é de um modelo.
 const MAX_STREAM: usize = 16 * 1024 * 1024;
 
@@ -50,6 +50,10 @@ pub(crate) struct Model {
     pub(crate) name: String,
     /// Vazio quando o provedor não informa.
     pub(crate) tools: Option<bool>,
+    /// Tamanho no disco, próximo do que ocupa na memória. Só para modelos daqui.
+    pub(crate) bytes: Option<u64>,
+    /// Ocuparia boa parte da memória deste computador.
+    pub(crate) heavy: bool,
 }
 
 /// Quem chama fica bloqueado até o fim. O texto chega aos poucos por `on_text`.
@@ -64,29 +68,19 @@ pub(super) trait Provider: Send + Sync {
     fn models(&self, cancel: &Cancel) -> Result<Vec<Model>, Problem>;
 }
 
-pub(super) fn default_model(provider: ProviderId) -> Option<&'static str> {
-    match provider {
-        // Depende do que está instalado.
-        ProviderId::Ollama => None,
-        ProviderId::Anthropic => Some("claude-opus-5-6"),
-        ProviderId::Openai => Some("gpt-6.3-astra"),
-    }
+pub(super) fn chatgpt(account: Arc<Account>) -> Result<Box<dyn Provider>, Problem> {
+    Ok(Box::new(chatgpt::Chatgpt::new(account)?))
 }
 
-pub(super) fn open(
-    provider: ProviderId,
-    key: Option<Zeroizing<String>>,
-) -> Result<Box<dyn Provider>, Problem> {
-    let key = || key.ok_or(Problem::KeyMissing);
-    Ok(match provider {
-        ProviderId::Ollama => Box::new(ollama::Ollama::new()?),
-        ProviderId::Anthropic => Box::new(anthropic::Anthropic::new(&key()?)?),
-        ProviderId::Openai => Box::new(openai::Openai::new(key()?)?),
-    })
+pub(super) fn ollama() -> Result<Box<dyn Provider>, Problem> {
+    Ok(Box::new(ollama::Ollama::new()?))
 }
 
 /// Roda até o fim, conferindo o cancelamento enquanto espera.
-async fn unless_cancelled<F: Future>(future: F, cancel: &Cancel) -> Result<F::Output, Problem> {
+pub(super) async fn unless_cancelled<F: Future>(
+    future: F,
+    cancel: &Cancel,
+) -> Result<F::Output, Problem> {
     let mut future = pin!(future);
     loop {
         if cancel.is_cancelled() {
@@ -99,7 +93,7 @@ async fn unless_cancelled<F: Future>(future: F, cancel: &Cancel) -> Result<F::Ou
     }
 }
 
-fn http(local: bool) -> Result<reqwest::Client, Problem> {
+pub(super) fn http(local: bool) -> Result<reqwest::Client, Problem> {
     let builder = reqwest::Client::builder()
         .user_agent("sync-system")
         .redirect(reqwest::redirect::Policy::none())
@@ -156,7 +150,10 @@ impl Lines {
 }
 
 /// Lê uma resposta curta, com limite.
-async fn read_json(mut response: reqwest::Response, cancel: &Cancel) -> Result<Value, Problem> {
+pub(super) async fn read_json(
+    mut response: reqwest::Response,
+    cancel: &Cancel,
+) -> Result<Value, Problem> {
     let mut bytes = Vec::new();
     while let Some(chunk) = unless_cancelled(response.chunk(), cancel)
         .await?

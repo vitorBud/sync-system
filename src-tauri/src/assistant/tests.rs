@@ -541,7 +541,7 @@ fn the_seven_questions_are_answered_from_real_data_with_their_origin() {
 #[test]
 fn an_external_provider_only_sees_what_the_person_and_the_other_owner_allowed() {
     let Some(bench) = Bench::new() else { return };
-    let provider = ProviderId::Anthropic;
+    let provider = ProviderId::Chatgpt;
     let everything = || {
         vec![
             search("", "files"),
@@ -716,7 +716,7 @@ fn a_reply_stops_at_the_limits_and_a_new_try_starts_from_the_question() {
         .create(
             &NewConversation {
                 title: "x",
-                provider: ProviderId::Openai,
+                provider: ProviderId::Chatgpt,
                 model: "m",
                 system: "s",
                 tools: &tools::definitions(),
@@ -803,7 +803,7 @@ fn a_reply_stops_at_the_limits_and_a_new_try_starts_from_the_question() {
 fn a_local_model_answers_the_seven_questions() {
     let model = std::env::var("SYNC_MODELO").unwrap();
     let Some(bench) = Bench::new() else { return };
-    let ollama = provider::open(ProviderId::Ollama, None).unwrap();
+    let ollama = provider::ollama().unwrap();
     let new = NewConversation {
         title: "Teste",
         provider: ProviderId::Ollama,

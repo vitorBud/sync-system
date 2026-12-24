@@ -1,6 +1,8 @@
 //! Assistente: conversas com um modelo escolhido pela pessoa, sobre os dados que o SYNC já tem.
-//! Desligado até a escolha de um provedor. Só o provedor local dispensa consentimento.
+//! O principal é o ChatGPT, com a conta e o plano da pessoa, depois de entrar e autorizar o que
+//! pode sair. Um modelo do Ollama fica para emergência e só responde quando a pessoa pede.
 
+mod account;
 pub(crate) mod commands;
 mod engine;
 mod model;
@@ -22,16 +24,15 @@ use std::{
 use serde::Serialize;
 use tauri::{App, AppHandle, Emitter, Manager};
 use uuid::Uuid;
-use zeroize::Zeroizing;
 
 use crate::{
     connect,
     core::{
         actions::{approvals::VALID_FOR, effects::Desktop, Action, ActionCore, Cancel},
         diagnostics,
-        secrets::{Slot, Stored},
     },
 };
+use account::Account;
 use engine::{Answer, Engine, Person};
 use model::{Card, Problem, ProviderId};
 use store::Store;
@@ -84,8 +85,10 @@ struct ProposalView {
 
 pub(crate) struct Assistant {
     directory: Option<PathBuf>,
-    /// Aberto no primeiro uso.
-    store: Mutex<Option<Arc<Store>>>,
+    /// Abertos no primeiro uso.
+    opened: Mutex<Option<(Arc<Store>, Arc<Account>)>>,
+    /// A espera pela volta do navegador, uma de cada vez.
+    signing: Mutex<Option<Cancel>>,
     live: Mutex<Option<Live>>,
     decided: Condvar,
 }
@@ -93,7 +96,8 @@ pub(crate) struct Assistant {
 pub(crate) fn setup(app: &mut App) {
     app.manage(Assistant {
         directory: app.path().app_data_dir().ok(),
-        store: Mutex::default(),
+        opened: Mutex::default(),
+        signing: Mutex::default(),
         live: Mutex::default(),
         decided: Condvar::new(),
     });
@@ -101,7 +105,9 @@ pub(crate) fn setup(app: &mut App) {
 
 /// Interrompe a resposta ao fechar o SYNC. O texto recebido até ali já foi mostrado.
 pub(crate) fn stop(app: &AppHandle) {
-    app.state::<Assistant>().cancel();
+    let state = app.state::<Assistant>();
+    state.cancel();
+    state.cancel_sign_in();
 }
 
 /// Só mede um banco que já existe.
@@ -115,28 +121,6 @@ pub(crate) fn compact(app: &AppHandle) {
     }
 }
 
-fn slot<'a>(directory: &'a Path, provider: ProviderId) -> Slot<'a> {
-    let (file, binding, service) = match provider {
-        ProviderId::Openai => (
-            "assistant-openai.dpapi",
-            "SYNC Assistant key v1:openai",
-            "com.sync.desktop.assistant.openai.v1",
-        ),
-        _ => (
-            "assistant-anthropic.dpapi",
-            "SYNC Assistant key v1:anthropic",
-            "com.sync.desktop.assistant.anthropic.v1",
-        ),
-    };
-    Slot {
-        directory,
-        file,
-        binding,
-        service,
-        account: "SYNC",
-    }
-}
-
 impl Assistant {
     fn directory(&self) -> io::Result<&Path> {
         self.directory
@@ -144,19 +128,44 @@ impl Assistant {
             .ok_or_else(|| io::Error::other("no data directory"))
     }
 
-    fn store(&self) -> io::Result<Arc<Store>> {
-        let mut store = self
-            .store
+    fn open(&self) -> io::Result<(Arc<Store>, Arc<Account>)> {
+        let mut opened = self
+            .opened
             .lock()
             .map_err(|_| io::Error::other("assistant unavailable"))?;
-        if let Some(store) = &*store {
-            return Ok(store.clone());
+        if let Some(opened) = &*opened {
+            return Ok(opened.clone());
         }
-        let opened = Arc::new(Store::open(self.directory()?)?);
+        let directory = self.directory()?;
         // Uma chamada que ficou sem resultado quando o SYNC fechou é completada na próxima
         // pergunta, por `Engine::repair`.
-        *store = Some(opened.clone());
-        Ok(opened)
+        let store = Arc::new(Store::open(directory)?);
+        let account = Account::new(store.clone(), directory.into())
+            .map_err(|_| io::Error::other("no network client"))?;
+        Ok(opened.insert((store, Arc::new(account))).clone())
+    }
+
+    fn store(&self) -> io::Result<Arc<Store>> {
+        Ok(self.open()?.0)
+    }
+
+    fn client(&self, provider: ProviderId) -> Result<Box<dyn provider::Provider>, Problem> {
+        match provider {
+            ProviderId::Chatgpt => provider::chatgpt(self.open().map_err(|_| Problem::Failed)?.1),
+            ProviderId::Ollama => provider::ollama(),
+        }
+    }
+
+    fn signing(&self) -> MutexGuard<'_, Option<Cancel>> {
+        self.signing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn cancel_sign_in(&self) {
+        if let Some(cancel) = &*self.signing() {
+            cancel.cancel();
+        }
     }
 
     fn existing(&self) -> Option<Arc<Store>> {
@@ -175,18 +184,6 @@ impl Assistant {
             live.cancel.cancel();
         }
         self.decided.notify_all();
-    }
-
-    fn key(&self, provider: ProviderId) -> io::Result<Option<Zeroizing<String>>> {
-        if !provider.external() {
-            return Ok(None);
-        }
-        Ok(match slot(self.directory()?, provider).load()? {
-            Some(Stored::Value(value)) => std::str::from_utf8(&value)
-                .ok()
-                .map(|key| Zeroizing::new(key.to_owned())),
-            Some(Stored::Unreadable) | None => None,
-        })
     }
 
     fn view(&self) -> Option<LiveView> {
@@ -379,11 +376,7 @@ fn respond(app: AppHandle, conversation: String, cancel: Cancel) {
 fn run(app: &AppHandle, state: &Assistant, id: &str, cancel: &Cancel) -> io::Result<()> {
     let store = state.store()?;
     let provider = store.conversation(id)?.provider;
-    let client = state
-        .key(provider)
-        .map_err(|_| Problem::KeyMissing)
-        .and_then(|key| provider::open(provider, key));
-    let client = match client {
+    let client = match state.client(provider) {
         Ok(client) => client,
         Err(problem) => return store.append(id, &engine::problem(problem), now_ms()),
     };

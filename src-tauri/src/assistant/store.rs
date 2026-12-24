@@ -26,10 +26,18 @@ pub(crate) struct Store(Mutex<Connection>);
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(super) struct Provider {
     pub(super) model: Option<String>,
-    pub(super) key_saved: bool,
     /// Vazio quando não há consentimento em vigor.
     pub(super) consent: Option<Vec<Category>>,
     pub(super) consent_at_utc_ms: Option<i64>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Registration {
+    pub(super) host_id: String,
+    pub(super) client_id: Option<String>,
+    pub(super) subject: Option<String>,
+    pub(super) email: Option<String>,
+    pub(super) signed_in: bool,
 }
 
 pub(super) struct Message {
@@ -310,18 +318,17 @@ impl Store {
     pub(super) fn provider(&self, id: ProviderId) -> io::Result<Provider> {
         self.with(|db| {
             db.query_row(
-                "SELECT model,key_saved,consent_version,consent_at_utc_ms,categories
+                "SELECT model,consent_version,consent_at_utc_ms,categories
                  FROM provider WHERE id=?1",
                 [id.key()],
                 |row| {
-                    let current = row.get::<_, Option<i64>>(2)? == Some(CONSENT_VERSION);
+                    let current = row.get::<_, Option<i64>>(1)? == Some(CONSENT_VERSION);
                     // Uma lista que esta versão não entende vale como nenhuma autorização.
-                    let categories = serde_json::from_str(&row.get::<_, String>(4)?).ok();
+                    let categories = serde_json::from_str(&row.get::<_, String>(3)?).ok();
                     Ok(Provider {
                         model: row.get(0)?,
-                        key_saved: row.get(1)?,
                         consent: categories.filter(|_| current),
-                        consent_at_utc_ms: row.get::<_, Option<i64>>(3)?.filter(|_| current),
+                        consent_at_utc_ms: row.get::<_, Option<i64>>(2)?.filter(|_| current),
                     })
                 },
             )
@@ -341,14 +348,42 @@ impl Store {
         })
     }
 
-    pub(super) fn set_key_saved(&self, id: ProviderId, saved: bool) -> io::Result<()> {
+    /// O registro deste computador na OpenAI. O identificador é sorteado e não diz nada da pessoa.
+    pub(super) fn registration(&self) -> io::Result<Registration> {
         self.with(|db| {
             db.execute(
-                "INSERT INTO provider(id,key_saved) VALUES (?1,?2)
-                 ON CONFLICT(id) DO UPDATE SET key_saved=excluded.key_saved",
-                params![id.key(), saved],
+                "INSERT INTO account(id,host_id) VALUES (1,?1) ON CONFLICT(id) DO NOTHING",
+                [format!("urn:uuid:{}", Uuid::new_v4())],
+            )?;
+            db.query_row(
+                "SELECT host_id,client_id,subject,email,signed_in FROM account",
+                [],
+                |row| {
+                    Ok(Registration {
+                        host_id: row.get(0)?,
+                        client_id: row.get(1)?,
+                        subject: row.get(2)?,
+                        email: row.get(3)?,
+                        signed_in: row.get(4)?,
+                    })
+                },
             )
-            .map(|_| ())
+        })
+    }
+
+    pub(super) fn set_registration(&self, new: &Registration) -> io::Result<()> {
+        self.changed(|db| {
+            db.execute(
+                "UPDATE account SET client_id=?1,subject=?2,email=?3,signed_in=?4",
+                params![new.client_id, new.subject, new.email, new.signed_in],
+            )
+        })
+    }
+
+    pub(super) fn set_signed_in(&self, signed_in: bool) -> io::Result<()> {
+        self.with(|db| {
+            db.execute("UPDATE account SET signed_in=?1", [signed_in])
+                .map(|_| ())
         })
     }
 
@@ -376,29 +411,14 @@ impl Store {
         })
     }
 
-    pub(super) fn preference(&self) -> io::Result<(Option<ProviderId>, i64)> {
-        self.with(|db| {
-            db.query_row("SELECT provider,token_limit FROM preference", [], |row| {
-                let provider: Option<String> = row.get(0)?;
-                Ok((
-                    provider.as_deref().and_then(ProviderId::from_key),
-                    row.get(1)?,
-                ))
-            })
-        })
+    pub(super) fn token_limit(&self) -> io::Result<i64> {
+        self.with(|db| db.query_row("SELECT token_limit FROM preference", [], |row| row.get(0)))
     }
 
-    pub(super) fn set_preference(
-        &self,
-        provider: Option<ProviderId>,
-        token_limit: i64,
-    ) -> io::Result<()> {
+    pub(super) fn set_token_limit(&self, limit: i64) -> io::Result<()> {
         self.with(|db| {
-            db.execute(
-                "UPDATE preference SET provider=?1,token_limit=?2",
-                params![provider.map(ProviderId::key), token_limit],
-            )
-            .map(|_| ())
+            db.execute("UPDATE preference SET token_limit=?1", [limit])
+                .map(|_| ())
         })
     }
 }
@@ -431,7 +451,7 @@ mod tests {
     fn create(store: &Store, title: &str, now: i64) -> String {
         let new = NewConversation {
             title,
-            provider: ProviderId::Anthropic,
+            provider: ProviderId::Chatgpt,
             model: "modelo",
             system: "instruções",
             tools: &serde_json::json!([]),
@@ -508,18 +528,17 @@ mod tests {
     fn consent_starts_absent_and_an_older_notice_no_longer_counts() {
         let directory = tempfile::tempdir().unwrap();
         let store = Store::open(directory.path()).unwrap();
-        let read = || store.provider(ProviderId::Anthropic).unwrap();
+        let read = || store.provider(ProviderId::Chatgpt).unwrap();
         assert_eq!(read(), Provider::default());
-        store.set_model(ProviderId::Anthropic, "m").unwrap();
-        store.set_key_saved(ProviderId::Anthropic, true).unwrap();
+        store.set_model(ProviderId::Chatgpt, "m").unwrap();
         assert!(read().consent.is_none());
 
         store
-            .set_consent(ProviderId::Anthropic, Some(&[Category::Files]), 7)
+            .set_consent(ProviderId::Chatgpt, Some(&[Category::Files]), 7)
             .unwrap();
         assert_eq!(read().consent, Some(vec![Category::Files]));
         assert!(store
-            .provider(ProviderId::Openai)
+            .provider(ProviderId::Ollama)
             .unwrap()
             .consent
             .is_none());
@@ -527,8 +546,8 @@ mod tests {
             .with(|db| db.execute("UPDATE provider SET consent_version=0", []))
             .unwrap();
         assert!(read().consent.is_none());
-        store.set_consent(ProviderId::Anthropic, None, 8).unwrap();
+        store.set_consent(ProviderId::Chatgpt, None, 8).unwrap();
         assert!(read().consent.is_none());
-        assert!(read().key_saved);
+        assert_eq!(read().model.as_deref(), Some("m"));
     }
 }

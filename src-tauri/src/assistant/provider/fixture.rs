@@ -11,13 +11,13 @@ use serde_json::{json, Value};
 
 use super::super::model::{Body, Call, ToolResult, Usage};
 
-pub(super) struct Exchange {
+pub(in super::super) struct Exchange {
     status: u16,
     body: String,
 }
 
 impl Exchange {
-    pub(super) fn new(status: u16, body: &str) -> Self {
+    pub(in super::super) fn new(status: u16, body: &str) -> Self {
         Self {
             status,
             body: body.into(),
@@ -25,46 +25,56 @@ impl Exchange {
     }
 }
 
-pub(super) struct Seen {
-    pub(super) head: String,
-    pub(super) body: String,
+pub(in super::super) struct Seen {
+    pub(in super::super) head: String,
+    pub(in super::super) body: String,
 }
 
 pub(super) fn serve(exchanges: Vec<Exchange>) -> (String, Receiver<Seen>) {
+    let mut exchanges = exchanges.into_iter();
+    serve_with(move |_| exchanges.next())
+}
+
+/// Responde a cada pedido com o que `answer` devolver, até ela não devolver nada.
+pub(in super::super) fn serve_with(
+    mut answer: impl FnMut(&Seen) -> Option<Exchange> + Send + 'static,
+) -> (String, Receiver<Seen>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     let (sender, seen) = channel();
-    thread::spawn(move || {
-        for exchange in exchanges {
-            let (mut stream, _) = listener.accept().unwrap();
-            let mut reader = BufReader::new(stream.try_clone().unwrap());
-            let (mut head, mut length) = (String::new(), 0);
-            loop {
-                let mut line = String::new();
-                reader.read_line(&mut line).unwrap();
-                if line.trim().is_empty() {
-                    break;
-                }
-                if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
-                    length = value.trim().parse().unwrap();
-                }
-                head.push_str(&line);
+    thread::spawn(move || loop {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut reader = BufReader::new(stream.try_clone().unwrap());
+        let (mut head, mut length) = (String::new(), 0);
+        loop {
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            if line.trim().is_empty() {
+                break;
             }
-            let mut body = vec![0; length];
-            reader.read_exact(&mut body).unwrap();
-            let _ = sender.send(Seen {
-                head,
-                body: String::from_utf8(body).unwrap(),
-            });
-            write!(
-                stream,
-                "HTTP/1.1 {} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
-                exchange.status,
-                exchange.body.len(),
-                exchange.body
-            )
-            .unwrap();
+            if let Some(value) = line.to_lowercase().strip_prefix("content-length:") {
+                length = value.trim().parse().unwrap();
+            }
+            head.push_str(&line);
         }
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).unwrap();
+        let request = Seen {
+            head,
+            body: String::from_utf8(body).unwrap(),
+        };
+        let Some(exchange) = answer(&request) else {
+            return;
+        };
+        let _ = sender.send(request);
+        write!(
+            stream,
+            "HTTP/1.1 {} X\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+            exchange.status,
+            exchange.body.len(),
+            exchange.body
+        )
+        .unwrap();
     });
     (address, seen)
 }

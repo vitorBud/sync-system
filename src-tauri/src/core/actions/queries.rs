@@ -34,6 +34,13 @@ pub(crate) struct Owner {
     pub(crate) name: String,
 }
 
+impl Owner {
+    /// O nome veio do outro computador, sem revisão aqui.
+    pub(crate) fn announced(&self) -> bool {
+        self.registered.is_none()
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Found {

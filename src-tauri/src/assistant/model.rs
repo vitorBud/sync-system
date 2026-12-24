@@ -8,19 +8,19 @@ use crate::core::actions::queries::Topic;
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum ProviderId {
+    /// A principal: a conta da pessoa no ChatGPT.
+    Chatgpt,
+    /// A de emergência: um modelo neste computador.
     Ollama,
-    Anthropic,
-    Openai,
 }
 
 impl ProviderId {
-    pub(crate) const ALL: [Self; 3] = [Self::Ollama, Self::Anthropic, Self::Openai];
+    pub(crate) const ALL: [Self; 2] = [Self::Chatgpt, Self::Ollama];
 
     pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Ollama => "ollama",
-            Self::Anthropic => "anthropic",
-            Self::Openai => "openai",
+            Self::Chatgpt => "chatgpt",
         }
     }
 
@@ -135,6 +135,8 @@ pub(crate) struct Source {
     pub(crate) title: String,
     /// Vazio quando é deste computador.
     pub(crate) computer: Option<String>,
+    /// O nome do computador veio dele mesmo, sem revisão no cadastro daqui.
+    pub(crate) announced: bool,
     pub(crate) at_utc_ms: Option<i64>,
     /// Preenchido quando é uma cópia recebida de outro computador.
     pub(crate) copied_at_utc_ms: Option<i64>,
@@ -201,10 +203,14 @@ pub(crate) struct ToolResult {
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Problem {
     Cancelled,
-    KeyMissing,
-    KeyRefused,
+    /// Falta entrar na conta, ou a conexão foi encerrada.
+    SignedOut,
+    /// O cofre do sistema não abriu, e a conexão pode continuar válida.
+    VaultLocked,
+    /// A conta, a região ou o espaço de trabalho não permite usar o plano aqui.
+    NotEligible,
     Network,
-    Quota,
+    PlanLimit,
     RateLimited,
     Overloaded,
     ModelMissing,

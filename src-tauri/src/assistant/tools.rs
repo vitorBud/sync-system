@@ -10,7 +10,7 @@ use serde::{de::DeserializeOwned, Deserialize};
 use serde_json::{json, Map, Value};
 
 use super::{
-    model::{Card, Category, ProviderId, Source, Target},
+    model::{Card, Category, Source, Target},
     store::Store,
     time::Clock,
 };
@@ -608,6 +608,7 @@ impl Desk<'_> {
         answer.sources.push(Source {
             name,
             title: found.title,
+            announced: found.owner.as_ref().is_some_and(Owner::announced),
             computer: found.owner.map(|owner| owner.name),
             at_utc_ms: seen,
             copied_at_utc_ms: found.copied_at_utc_ms,
@@ -689,6 +690,7 @@ impl Desk<'_> {
                 name,
                 title,
                 computer: None,
+                announced,
                 at_utc_ms: computer.last_seen_at_utc_ms,
                 copied_at_utc_ms: None,
                 live: matches!(computer.reach, Reach::ThisComputer | Reach::Responding),
@@ -755,6 +757,7 @@ impl Desk<'_> {
         answer.sources.push(Source {
             name,
             title: report.name,
+            announced: report.owner.as_ref().is_some_and(Owner::announced),
             computer: report.owner.map(|owner| owner.name),
             at_utc_ms: report.checked_at_utc_ms.or(report.last_activity_at_utc_ms),
             copied_at_utc_ms: report.copied_at_utc_ms,
@@ -788,6 +791,7 @@ impl Desk<'_> {
             name,
             title: time.name,
             computer: None,
+            announced: false,
             at_utc_ms: time.last_at_utc_ms,
             copied_at_utc_ms: None,
             live: false,
@@ -851,6 +855,7 @@ impl Desk<'_> {
                 name,
                 title: title.into(),
                 computer: None,
+                announced: false,
                 at_utc_ms: None,
                 copied_at_utc_ms: None,
                 live: true,
@@ -1354,14 +1359,8 @@ pub(super) fn preview(desk: &Desk<'_>, category: Category) -> Result<String, Fai
     answer(tool, &input)
 }
 
-/// Aviso sobre a retenção, segundo a documentação de cada provedor.
-pub(super) fn retention(provider: ProviderId) -> &'static str {
-    match provider {
-        ProviderId::Ollama => "O modelo roda neste computador. Nada é enviado para fora.",
-        ProviderId::Anthropic => "Segundo a Anthropic, o conteúdo da API não é guardado por padrão e não treina modelos sem permissão expressa. Há duas exceções: os modelos mais novos, como o Claude Opus 5.6, exigem retenção por 30 dias, e conteúdo sinalizado pelos sistemas de segurança pode ficar por até 2 anos.",
-        ProviderId::Openai => "Segundo a OpenAI, os dados da API não treinam modelos por padrão. Registros para detectar abuso podem ser guardados por até 30 dias. O SYNC pede que as respostas não sejam armazenadas para consulta posterior.",
-    }
-}
+/// O que a documentação oficial diz, e o que ela não diz, sobre os dados enviados ao ChatGPT.
+pub(super) const RETENTION: &str = "O SYNC pede à OpenAI que não guarde as respostas para consulta posterior. A documentação deste acesso não informa um prazo de retenção nem se os dados podem treinar modelos. Confira os controles de dados na sua conta do ChatGPT.";
 
 #[cfg(test)]
 mod tests {

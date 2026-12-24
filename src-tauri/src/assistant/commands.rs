@@ -1,18 +1,18 @@
-//! Comandos da tela do Assistente. A chave entra por aqui e nunca volta.
+//! Comandos da tela do Assistente. Nenhum token passa por aqui.
 
 use std::io;
 
 use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, WebviewWindow};
-use zeroize::Zeroizing;
+use tauri_plugin_opener::OpenerExt;
 
 use super::{
     engine,
     model::{Body, Category, Conversation, Problem, ProviderId},
     now_ms, policy,
-    provider::{self, Model},
-    respond, slot,
+    provider::Model,
+    respond,
     store::{NewConversation, Store},
     time::Clock,
     tools::{self, Desk, Policy, Sample},
@@ -24,11 +24,12 @@ const TEXT_LIMIT: usize = 16_000;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ProviderView {
-    id: ProviderId,
-    external: bool,
+pub(crate) struct ChatgptView {
+    signed_in: bool,
+    /// Já houve uma entrada, e a próxima usa o mesmo registro.
+    known: bool,
+    email: Option<String>,
     model: Option<String>,
-    key_saved: bool,
     consent: Option<Vec<Category>>,
     consent_at_utc_ms: Option<i64>,
     retention: &'static str,
@@ -37,9 +38,11 @@ pub(crate) struct ProviderView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Status {
-    provider: Option<ProviderId>,
     token_limit: i64,
-    providers: Vec<ProviderView>,
+    chatgpt: ChatgptView,
+    /// Modelo do Ollama escolhido para emergências.
+    emergency: Option<String>,
+    signing_in: bool,
     live: Option<LiveView>,
 }
 
@@ -73,18 +76,23 @@ fn storage(error: io::Error) -> String {
 
 fn explain(problem: Problem) -> &'static str {
     match problem {
-        Problem::KeyMissing => "Salve uma chave de API deste provedor primeiro.",
-        Problem::KeyRefused => {
-            "O provedor recusou a chave. Confira se ela foi copiada inteira e se ainda está ativa."
+        Problem::SignedOut => "A conexão com o ChatGPT terminou. Entre de novo.",
+        Problem::VaultLocked => {
+            "O cofre de senhas do sistema não respondeu. Desbloqueie a sessão e tente de novo."
         }
-        Problem::Network => "O provedor não respondeu. Confira a internet e tente de novo.",
-        Problem::Quota => "A conta deste provedor está sem crédito.",
-        Problem::RateLimited => "O provedor pediu para esperar. Tente de novo em instantes.",
-        Problem::Overloaded => "O provedor está sobrecarregado. Tente de novo em instantes.",
+        Problem::NotEligible => {
+            "O ChatGPT não permite usar o plano nesta conta, região ou espaço de trabalho."
+        }
+        Problem::Network => "A OpenAI não respondeu. Confira a internet e tente de novo.",
+        Problem::PlanLimit => {
+            "O limite de uso do seu plano, ou o do SYNC dentro dele, foi atingido."
+        }
+        Problem::RateLimited => "O ChatGPT pediu para esperar. Tente de novo em instantes.",
+        Problem::Overloaded => "O ChatGPT está indisponível agora. Tente de novo em instantes.",
         Problem::LocalUnavailable => {
             "O Ollama não respondeu neste computador. Abra o Ollama e tente de novo."
         }
-        _ => "O provedor não respondeu como esperado. Tente de novo.",
+        _ => "O serviço não respondeu como esperado. Tente de novo.",
     }
 }
 
@@ -105,28 +113,21 @@ async fn run<T: Send + 'static>(
 
 fn status(state: &Assistant) -> Result<Status, String> {
     let store = state.store().map_err(storage)?;
-    let (provider, token_limit) = store.preference().map_err(storage)?;
-    let providers = ProviderId::ALL
-        .into_iter()
-        .map(|id| {
-            let saved = store.provider(id).map_err(storage)?;
-            Ok(ProviderView {
-                id,
-                external: id.external(),
-                model: saved
-                    .model
-                    .or_else(|| provider::default_model(id).map(str::to_owned)),
-                key_saved: saved.key_saved,
-                consent: saved.consent,
-                consent_at_utc_ms: saved.consent_at_utc_ms,
-                retention: tools::retention(id),
-            })
-        })
-        .collect::<Result<_, String>>()?;
+    let account = store.registration().map_err(storage)?;
+    let chatgpt = store.provider(ProviderId::Chatgpt).map_err(storage)?;
     Ok(Status {
-        provider,
-        token_limit,
-        providers,
+        token_limit: store.token_limit().map_err(storage)?,
+        chatgpt: ChatgptView {
+            signed_in: account.signed_in,
+            known: account.client_id.is_some(),
+            email: account.email,
+            model: chatgpt.model,
+            consent: chatgpt.consent,
+            consent_at_utc_ms: chatgpt.consent_at_utc_ms,
+            retention: tools::RETENTION,
+        },
+        emergency: store.provider(ProviderId::Ollama).map_err(storage)?.model,
+        signing_in: state.signing().is_some(),
         live: state.view(),
     })
 }
@@ -187,21 +188,28 @@ pub(crate) async fn assistant_read(window: WebviewWindow, id: String) -> Result<
     .await
 }
 
-fn create(store: &Store, text: &str) -> Result<String, String> {
-    let id = store
-        .preference()
-        .map_err(storage)?
-        .0
-        .ok_or("Escolha um provedor para o Assistente primeiro.")?;
+fn create(state: &Assistant, store: &Store, text: &str, emergency: bool) -> Result<String, String> {
+    let id = if emergency {
+        ProviderId::Ollama
+    } else {
+        ProviderId::Chatgpt
+    };
+    if !emergency && !store.registration().map_err(storage)?.signed_in {
+        return Err("Entre com o ChatGPT primeiro.".into());
+    }
     let model = store
         .provider(id)
         .map_err(storage)?
         .model
-        .or_else(|| provider::default_model(id).map(str::to_owned))
-        .ok_or("Escolha um modelo para este provedor.")?;
+        .ok_or(if emergency {
+            "Escolha um modelo do Ollama para a IA de emergência."
+        } else {
+            "Escolha um modelo do ChatGPT."
+        })?;
     // Só o Ollama informa se o modelo usa ferramentas. Sem suporte, a conversa segue sem elas.
-    let supported = id.external()
-        || provider::open(id, None)
+    let supported = !emergency
+        || state
+            .client(id)
             .and_then(|client| client.models(&Cancel::default()))
             .map_err(explain)?
             .into_iter()
@@ -230,13 +238,15 @@ fn create(store: &Store, text: &str) -> Result<String, String> {
 
 const BUSY: &str = "Espere a resposta atual terminar, ou pare-a, antes de perguntar de novo.";
 
-/// Envia uma pergunta. Sem `conversation`, começa uma com o provedor escolhido.
+/// Envia uma pergunta. Sem `conversation`, começa uma com o ChatGPT, ou com o modelo daqui quando
+/// a pessoa pede a emergência.
 #[tauri::command]
 pub(crate) async fn assistant_send(
     window: WebviewWindow,
     conversation: Option<String>,
     text: String,
     offset_minutes: i32,
+    emergency: bool,
 ) -> Result<String, String> {
     run(window, move |app, state| {
         let text = text.trim().to_owned();
@@ -254,7 +264,7 @@ pub(crate) async fn assistant_send(
         let created = conversation.is_none();
         let id = match conversation {
             Some(id) => store.conversation(&id).map_err(storage)?.id,
-            None => create(&store, &text)?,
+            None => create(state, &store, &text, emergency)?,
         };
         let cancel = state.begin(&id).ok_or(BUSY).inspect_err(|_| {
             if created {
@@ -375,11 +385,8 @@ pub(crate) async fn assistant_raise_limit(window: WebviewWindow, id: String) -> 
     .await
 }
 
-fn client(state: &Assistant, provider: ProviderId) -> Result<Box<dyn provider::Provider>, String> {
-    let key = state.key(provider).map_err(|_| {
-        "O cofre de senhas do sistema não respondeu. Desbloqueie a sessão e tente de novo."
-    })?;
-    provider::open(provider, key).map_err(|problem| explain(problem).into())
+fn models(state: &Assistant, provider: ProviderId) -> Result<Vec<Model>, Problem> {
+    state.client(provider)?.models(&Cancel::default())
 }
 
 #[tauri::command]
@@ -388,19 +395,37 @@ pub(crate) async fn assistant_models(
     provider: ProviderId,
 ) -> Result<Vec<Model>, String> {
     run(window, move |_, state| {
-        client(state, provider)?
-            .models(&Cancel::default())
-            .map_err(|problem| explain(problem).into())
+        models(state, provider).map_err(|problem| explain(problem).into())
     })
     .await
 }
 
-/// Escolhe o provedor e o modelo das próximas conversas. As antigas ficam como estão.
+/// Escolhe o modelo das próximas conversas. As antigas ficam como estão.
 #[tauri::command]
-pub(crate) async fn assistant_choose(
+pub(crate) async fn assistant_set_model(
     window: WebviewWindow,
-    provider: Option<ProviderId>,
-    model: Option<String>,
+    provider: ProviderId,
+    model: String,
+) -> Result<Status, String> {
+    run(window, move |_, state| {
+        if model.is_empty()
+            || model.len() > 200
+            || !model.bytes().all(|byte| byte.is_ascii_graphic())
+        {
+            return Err("Este nome de modelo não é válido.".into());
+        }
+        state
+            .store()
+            .and_then(|store| store.set_model(provider, &model))
+            .map_err(storage)?;
+        status(state)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn assistant_set_limit(
+    window: WebviewWindow,
     token_limit: i64,
 ) -> Result<Status, String> {
     run(window, move |_, state| {
@@ -409,73 +434,92 @@ pub(crate) async fn assistant_choose(
                 "O limite por conversa deve ficar entre 10 mil e 5 milhões de tokens.".into(),
             );
         }
-        let store = state.store().map_err(storage)?;
-        if let (Some(provider), Some(model)) = (provider, model) {
-            if model.is_empty()
-                || model.len() > 200
-                || !model.bytes().all(|byte| byte.is_ascii_graphic())
-            {
-                return Err("Este nome de modelo não é válido.".into());
-            }
-            store.set_model(provider, &model).map_err(storage)?;
-        }
-        store
-            .set_preference(provider, token_limit)
-            .map_err(storage)?;
-        status(state)
-    })
-    .await
-}
-
-/// Confere a chave com o provedor e a guarda no cofre do sistema.
-#[tauri::command]
-pub(crate) async fn assistant_save_key(
-    window: WebviewWindow,
-    provider: ProviderId,
-    key: String,
-) -> Result<Status, String> {
-    let key = Zeroizing::new(key);
-    run(window, move |_, state| {
-        let key = Zeroizing::new(key.trim().to_owned());
-        if !provider.external()
-            || !(16..=512).contains(&key.len())
-            || !key.bytes().all(|byte| byte.is_ascii_graphic())
-        {
-            return Err("Esta chave não parece completa. Copie-a de novo na página do provedor.".into());
-        }
-        let checked = provider::open(provider, Some(key.clone()))
-            .and_then(|client| client.models(&Cancel::default()));
-        if checked == Err(Problem::KeyRefused) {
-            return Err(explain(Problem::KeyRefused).into());
-        }
-        let store = state.store().map_err(storage)?;
-        state
-            .directory()
-            .and_then(|directory| slot(directory, provider).replace(key.as_bytes()))
-            .map_err(|_| "O cofre de senhas do sistema não guardou a chave. Desbloqueie a sessão e tente de novo.")?;
-        store.set_key_saved(provider, true).map_err(storage)?;
-        status(state)
-    })
-    .await
-}
-
-#[tauri::command]
-pub(crate) async fn assistant_remove_key(
-    window: WebviewWindow,
-    provider: ProviderId,
-) -> Result<Status, String> {
-    run(window, move |_, state| {
-        if provider.external() {
-            state
-                .directory()
-                .and_then(|directory| slot(directory, provider).remove())
-                .map_err(|_| "O cofre de senhas do sistema não removeu a chave. Desbloqueie a sessão e tente de novo.")?;
-        }
         state
             .store()
-            .and_then(|store| store.set_key_saved(provider, false))
+            .and_then(|store| store.set_token_limit(token_limit))
             .map_err(storage)?;
         status(state)
+    })
+    .await
+}
+
+/// Abre o navegador para a pessoa entrar no ChatGPT e espera a volta. `other` troca de conta.
+#[tauri::command]
+pub(crate) async fn assistant_sign_in(
+    window: WebviewWindow,
+    other: bool,
+) -> Result<Status, String> {
+    run(window, move |app, state| {
+        let (store, account) = state.open().map_err(storage)?;
+        let cancel = Cancel::default();
+        {
+            let mut signing = state.signing();
+            if signing.is_some() {
+                return Err("Já há uma entrada em andamento no navegador.".into());
+            }
+            *signing = Some(cancel.clone());
+        }
+        // Libera a vaga mesmo se algo falhar no caminho.
+        struct Finish<'a>(&'a Assistant);
+        impl Drop for Finish<'_> {
+            fn drop(&mut self) {
+                *self.0.signing() = None;
+            }
+        }
+        let finish = Finish(state);
+        let open = |url: &str| app.opener().open_url(url, None::<&str>).is_ok();
+        account
+            .sign_in(other, &open, &cancel)
+            .map_err(|refusal| refusal.explain())?;
+        // Sem a lista agora, a tela pede a escolha depois.
+        if let Ok(offered) = models(state, ProviderId::Chatgpt) {
+            let chosen = store.provider(ProviderId::Chatgpt).map_err(storage)?.model;
+            if !offered
+                .iter()
+                .any(|model| Some(&model.id) == chosen.as_ref())
+            {
+                if let Some(first) = offered.first() {
+                    store
+                        .set_model(ProviderId::Chatgpt, &first.id)
+                        .map_err(storage)?;
+                }
+            }
+        }
+        drop(finish);
+        status(state)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn assistant_cancel_sign_in(window: WebviewWindow) -> Result<(), String> {
+    run(window, |_, state| {
+        state.cancel_sign_in();
+        Ok(())
+    })
+    .await
+}
+
+/// Devolve se a OpenAI confirmou o encerramento. Daqui, a conexão sai de qualquer forma.
+#[tauri::command]
+pub(crate) async fn assistant_sign_out(window: WebviewWindow) -> Result<bool, String> {
+    run(window, |_, state| {
+        let (_, account) = state.open().map_err(storage)?;
+        account.sign_out().map_err(|_| {
+            "O cofre de senhas do sistema não removeu a conexão. Desbloqueie a sessão e tente de novo."
+                .into()
+        })
+    })
+    .await
+}
+
+/// A página em que a pessoa vê o uso do plano e limita ou desliga o SYNC.
+#[tauri::command]
+pub(crate) async fn assistant_open_usage(window: WebviewWindow) -> Result<(), String> {
+    run(window, |app, _| {
+        app.opener()
+            .open_url("https://chatgpt.com/settings/usage", None::<&str>)
+            .map_err(|_| "O navegador não abriu. O uso fica em chatgpt.com, em Ajustes.".into())
     })
     .await
 }
@@ -484,13 +528,9 @@ pub(crate) async fn assistant_remove_key(
 #[tauri::command]
 pub(crate) async fn assistant_consent(
     window: WebviewWindow,
-    provider: ProviderId,
     categories: Option<Vec<Category>>,
 ) -> Result<Status, String> {
     run(window, move |_, state| {
-        if !provider.external() {
-            return Err("O provedor local não precisa de autorização.".into());
-        }
         let categories = categories.map(|mut list| {
             list.sort_unstable();
             list.dedup();
@@ -498,7 +538,9 @@ pub(crate) async fn assistant_consent(
         });
         state
             .store()
-            .and_then(|store| store.set_consent(provider, categories.as_deref(), now_ms()))
+            .and_then(|store| {
+                store.set_consent(ProviderId::Chatgpt, categories.as_deref(), now_ms())
+            })
             .map_err(storage)?;
         status(state)
     })
@@ -509,14 +551,13 @@ pub(crate) async fn assistant_consent(
 #[tauri::command]
 pub(crate) async fn assistant_preview(
     window: WebviewWindow,
-    provider: ProviderId,
     category: Category,
     categories: Vec<Category>,
     offset_minutes: i32,
 ) -> Result<String, String> {
     run(window, move |app, _| {
         let policy = Policy {
-            external: provider.external(),
+            external: true,
             categories: categories.into_iter().chain([category]).collect(),
             owners: super::owners(app),
         };

@@ -12,6 +12,43 @@ const ADDRESS: &str = "http://127.0.0.1:11434";
 /// O padrão do Ollama corta as mensagens antigas sem avisar. Este tamanho cabe as ferramentas e
 /// algumas consultas.
 const CONTEXT: i64 = 16_384;
+/// Tempo do modelo na memória depois de cada resposta. Cobre as consultas de uma pergunta e
+/// devolve a memória logo em seguida.
+const KEEP: &str = "60s";
+
+/// Memória deste computador, em bytes.
+fn machine_memory() -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    {
+        let (mut value, mut size) = (0_u64, std::mem::size_of::<u64>());
+        // O sistema escreve no máximo `size` bytes em `value`.
+        let status = unsafe {
+            libc::sysctlbyname(
+                c"hw.memsize".as_ptr(),
+                (&mut value as *mut u64).cast(),
+                &mut size,
+                std::ptr::null_mut(),
+                0,
+            )
+        };
+        (status == 0 && value > 0).then_some(value)
+    }
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        let mut memory: MEMORYSTATUSEX = unsafe { std::mem::zeroed() };
+        memory.dwLength = std::mem::size_of_val(&memory) as u32;
+        (unsafe { GlobalMemoryStatusEx(&mut memory) } != 0).then_some(memory.ullTotalPhys)
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    None
+}
+
+/// Com o contexto da conversa, o modelo passa de um terço da memória e concorre com os outros
+/// programas abertos.
+fn heavy(bytes: u64, memory: u64) -> bool {
+    bytes.saturating_mul(5) / 4 > memory / 3
+}
 
 pub(super) struct Ollama {
     client: reqwest::Client,
@@ -70,6 +107,7 @@ fn body(request: &Request<'_>) -> Value {
         ("messages".to_owned(), Value::Array(messages)),
         ("stream".to_owned(), json!(true)),
         ("options".to_owned(), json!({ "num_ctx": CONTEXT })),
+        ("keep_alive".to_owned(), json!(KEEP)),
     ]);
     let tools: Vec<_> = request
         .tools
@@ -219,6 +257,7 @@ impl Provider for Ollama {
         tauri::async_runtime::block_on(async {
             let call = self.client.get(format!("{}/api/tags", self.address));
             let list = read_json(self.send(call, cancel).await?, cancel).await?;
+            let memory = machine_memory();
             Ok(list["models"]
                 .as_array()
                 .into_iter()
@@ -233,6 +272,11 @@ impl Provider for Ollama {
                         name: id.clone(),
                         id,
                         tools: has("tools"),
+                        bytes: model["size"].as_u64(),
+                        heavy: model["size"]
+                            .as_u64()
+                            .zip(memory)
+                            .is_some_and(|(bytes, memory)| heavy(bytes, memory)),
                     })
                 })
                 .collect())
@@ -286,6 +330,7 @@ mod tests {
             .collect();
         assert_eq!(roles, ["system", "user", "assistant", "tool", "user"]);
         assert_eq!(sent["messages"][3]["content"], "resultado");
+        assert_eq!(sent["keep_alive"], "60s");
         assert_eq!(sent["tools"][0]["function"]["name"], "list_devices");
         assert!(matches!(
             ollama.respond(&request, &mut |_| {}, &cancel),
@@ -317,6 +362,17 @@ mod tests {
             assert!(names(text).is_empty(), "{text}");
         }
         assert!(may_be_call("``") && may_be_call("```json\n{") && !may_be_call("```rust"));
+    }
+
+    #[test]
+    fn a_model_that_would_crowd_this_computer_is_marked() {
+        let gb = 1_000_000_000;
+        // Os tamanhos de um modelo de 14B, de 7B e de 3B, num computador de 16 GB.
+        assert_eq!(
+            [9 * gb, 47 * gb / 10, 19 * gb / 10].map(|size| heavy(size, 16 << 30)),
+            [true, true, false]
+        );
+        assert!(machine_memory().is_none_or(|memory| memory > gb));
     }
 
     #[test]
