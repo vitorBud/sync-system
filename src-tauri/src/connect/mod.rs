@@ -87,6 +87,27 @@ pub(crate) fn restore_copy(app: &AppHandle, id: &str) -> bool {
     state.get().is_some()
 }
 
+pub(crate) fn measure(app: &AppHandle) -> Option<crate::core::diagnostics::Database> {
+    let state = app.state::<Managed>();
+    let directory = state.directory.as_deref()?;
+    state.get()?.measure(directory).ok()
+}
+
+/// Sem Connect aberto não há o que compactar.
+pub(crate) fn compact(app: &AppHandle) -> bool {
+    app.state::<Managed>()
+        .get()
+        .is_none_or(|connect| connect.compact().is_ok())
+}
+
+/// Quantos computadores estão pareados e quantos respondem agora.
+pub(crate) fn presence(app: &AppHandle) -> (usize, usize) {
+    app.state::<Managed>()
+        .get()
+        .and_then(|connect| connect.presence().ok())
+        .unwrap_or_default()
+}
+
 /// Usa o Connect a partir de outro módulo do SYNC, com os mesmos erros das telas.
 pub(crate) fn with<T>(
     app: &AppHandle,

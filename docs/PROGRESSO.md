@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 2, itens 1 a 7 implementados. Próximo: item 8, medição (D18).
+Etapa 2, itens 1 a 8 implementados. Próximo: item 9, Memória mais útil.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -65,7 +65,7 @@ Etapa 2, itens 1 a 7 implementados. Próximo: item 8, medição (D18).
 | 5. Índice (D17, D8) | Implementado. Um segundo disco foi conferido no macOS com uma imagem de disco, ignorando só a marca de mídia removível; disco físico e Windows: P1 |
 | 6. Autorização única de pasta | Implementado. Migração testada sem ampliar permissão; aplicativo instalado: P1 |
 | 7. Vida em segundo plano | Implementado. O registro dos avisos foi confirmado no macOS; a chegada de cada aviso só foi testada com sinais simulados. Real: A1 e M4 |
-| 8. Medição (D18) | Não iniciado |
+| 8. Medição (D18) | Implementado. CPU e memória do processo lidos no macOS; leitura no Windows só com tipos conferidos. Bateria e uso prolongado: V5 |
 | 9. Memória mais útil | Não iniciado |
 | 10. Git | Não iniciado |
 | 11. Configuração inicial guiada | Não iniciado |
@@ -96,6 +96,9 @@ Etapa 2, itens 1 a 7 implementados. Próximo: item 8, medição (D18).
 | 2 | A autorização de outro disco guarda a identidade do disco | Uma letra ou um ponto de montagem pode passar a ser outro disco. |
 | 2 | Triggers do SQLite marcam o que mudou para o Connect | Cobrem todo caminho de gravação, sem depender de lembrar de avisar em cada um. |
 | 2 | Fechar a janela continua minimizando | É o comportamento desde a 0.2, e o ícone fica visível. A documentação dizia bandeja. |
+| 2 | O diagnóstico só tem números e nomes fixos do SYNC | Nada precisa ser ocultado na exportação, porque nada sensível entra nela. |
+| 2 | Compactar sozinho só na abertura, com 16 MiB e um quarto do banco sem uso | Compactar regrava o banco inteiro. Durante o uso, travaria a Memória. |
+| 2 | Limite de 300 mil itens na busca, somando as pastas | Várias pastas de 50 mil itens não tinham um teto comum. |
 
 ## Dependências
 
@@ -107,3 +110,4 @@ Etapa 2, itens 1 a 7 implementados. Próximo: item 8, medição (D18).
 | 1 | Recurso `Win32_System_Diagnostics_ToolHelp` do `windows-sys` | Lista processos sem abrir o `tasklist` a cada verificação. |
 | 2 | Recurso `Win32_System_Power` do `windows-sys` | Pedir ao Windows para não suspender e ler se há tomada. No macOS é usado o `caffeinate` do sistema. |
 | 2 | `objc2-foundation` 0.3 (MIT) direto, já presente por `objc2-app-kit` | Pedir ao macOS que não desacelere o SYNC com o Connect ativo. |
+| 2 | Recurso `Win32_System_ProcessStatus` do `windows-sys` | Ler a memória do próprio processo no Windows. |

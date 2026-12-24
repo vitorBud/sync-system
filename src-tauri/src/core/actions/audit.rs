@@ -7,7 +7,7 @@ use rusqlite::{params, Connection};
 use serde::Serialize;
 
 use super::CATALOG;
-use crate::core::{backup::Source, database};
+use crate::core::{backup::Source, database, diagnostics};
 
 const SOURCE: Source = Source {
     name: "activity",
@@ -47,6 +47,14 @@ impl Audit {
             .lock()
             .map_err(|_| io::Error::other("audit unavailable"))?;
         run(&connection).map_err(io::Error::other)
+    }
+
+    pub(crate) fn measure(&self) -> Option<diagnostics::Database> {
+        self.with(|db| {
+            let tables = [("actions", "SELECT count(*) FROM action_audit")];
+            diagnostics::measure(db, "activity", 0, &tables)
+        })
+        .ok()
     }
 
     /// Registra antes de executar: um desligamento não teria outra chance de ser anotado.

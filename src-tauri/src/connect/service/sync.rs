@@ -1,6 +1,7 @@
 //! Permissões de compartilhamento, exportação de páginas e busca de mudanças nos pares.
 
 use super::*;
+use crate::core::metrics::{self, Timing};
 
 impl Connect {
     // Read outside the state lock, since indexing can hold the Memory database.
@@ -193,6 +194,7 @@ impl Connect {
             if published == Some((epoch, revision)) {
                 (revision, None)
             } else {
+                let started = Instant::now();
                 let Ok((revision, items)) = memory.export_shared(&grant) else {
                     self.state()?.export_errors.insert(
                         fingerprint.to_owned(),
@@ -200,6 +202,7 @@ impl Connect {
                     );
                     return Ok(None);
                 };
+                metrics::record(Timing::Share, started);
                 (revision, Some(items))
             }
         };
@@ -248,6 +251,8 @@ impl Connect {
     ) {
         let mut wait_for_export = false;
         let mut selected = None;
+        let started = Instant::now();
+        let mut received = false;
         let result = (|| {
             for _ in 0..PAGES_PER_PROBE {
                 if cancelled.load(Ordering::Acquire) {
@@ -357,6 +362,7 @@ impl Connect {
                 })?;
                 replay = false;
                 state.receive_errors.remove(&peer.fingerprint);
+                received |= applied;
                 if applied {
                     state.shared_revision = state.shared_revision.wrapping_add(1);
                 }
@@ -370,6 +376,9 @@ impl Connect {
             }
             Ok(())
         })();
+        if received && result.is_ok() {
+            metrics::record(Timing::Sync, started);
+        }
         if let (Ok(()), Some(path)) = (&result, selected) {
             self.refresh_features(live, &peer, path, &cancelled);
         }

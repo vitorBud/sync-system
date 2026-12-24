@@ -27,6 +27,7 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
+            core::diagnostics::mark_start();
             app.manage(core::events::Events::default());
             integrations::system_events::start(
                 app.handle().clone(),
@@ -48,6 +49,9 @@ pub fn run() {
 
     let builder = builder.invoke_handler(tauri::generate_handler![
         core::device_catalog,
+        core::diagnostics::diagnostics_read,
+        core::diagnostics::diagnostics_compact,
+        core::diagnostics::diagnostics_export,
         remote_computers::remote_computers,
         remote_computers::probe_local_rustdesk,
         remote_computers::save_remote_computer,

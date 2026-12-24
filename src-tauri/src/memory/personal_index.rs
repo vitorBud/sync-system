@@ -26,6 +26,8 @@ const CONSENT: u16 = 1;
 const MAX_FOLDERS: usize = 24;
 const MAX_PAGE: usize = 48;
 const MAX_ENTRIES: usize = 50_000;
+/// Somando todas as pastas. Mantém a busca rápida e o banco em centenas de megabytes.
+const MAX_TOTAL: usize = 300_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

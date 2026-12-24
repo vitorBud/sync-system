@@ -1,7 +1,7 @@
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use std::{fs, io, path::Path};
 
-use crate::core::backup::Source;
+use crate::core::{backup::Source, diagnostics};
 
 const APP_ID: i32 = 0x5359434e;
 const SCHEMA_VERSION: i32 = 6;
@@ -137,8 +137,27 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
     tx.commit().map_err(io::Error::other)?;
     db.pragma_update(None, "secure_delete", true)
         .map_err(io::Error::other)?;
+    diagnostics::compact_if_worthwhile(&db);
     COPIES.expire(path.parent().unwrap_or(&path));
     Ok(db)
+}
+
+pub(super) fn measure(
+    db: &Connection,
+    directory: &Path,
+) -> rusqlite::Result<diagnostics::Database> {
+    diagnostics::measure(
+        db,
+        "connect",
+        COPIES.bytes(directory),
+        &[
+            ("received", "SELECT count(*) FROM connect_inbox"),
+            ("shared", "SELECT count(*) FROM connect_export"),
+            ("changes", "SELECT count(*) FROM connect_changes"),
+            ("transfers", "SELECT count(*) FROM connect_transfers"),
+            ("deliveries", "SELECT count(*) FROM connect_deliveries"),
+        ],
+    )
 }
 
 /// Prepara uma cópia para voltar ao uso. O pareamento volta, mas nada é compartilhado até

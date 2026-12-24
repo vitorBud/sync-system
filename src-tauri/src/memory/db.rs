@@ -12,7 +12,10 @@ use super::{
     models::{MemoryError, MemoryResult, SCHEMA_VERSION},
     repository,
 };
-use crate::core::backup::{Copy, Source};
+use crate::core::{
+    backup::{Copy, Source},
+    diagnostics,
+};
 
 pub(super) const FILE_NAME: &str = "memory.sqlite3";
 const COPIES: Source = Source {
@@ -102,6 +105,7 @@ pub(super) fn open(directory: &Path) -> MemoryResult<Connection> {
         repository::expire(&transaction, now, days)?;
     }
     transaction.commit()?;
+    diagnostics::compact_if_worthwhile(&connection);
     if let Some(directory) = directory_of(&connection) {
         COPIES.expire(&directory);
     }
@@ -129,6 +133,31 @@ fn back_up(connection: &Connection) -> MemoryResult<()> {
             ErrorKind::InvalidData => MemoryError::Database,
             _ => MemoryError::BackupFailed,
         })
+}
+
+pub(super) fn measure(connection: &Connection) -> MemoryResult<diagnostics::Database> {
+    let copies = directory_of(connection).map_or(0, |directory| COPIES.bytes(&directory));
+    Ok(diagnostics::measure(
+        connection,
+        "memory",
+        copies,
+        &[
+            ("events", "SELECT count(*) FROM activity_events"),
+            ("sessions", "SELECT count(*) FROM usage_sessions"),
+            (
+                "indexed",
+                "SELECT count(*) FROM memory_index_entities WHERE available=1",
+            ),
+            (
+                "folders",
+                "SELECT count(*) FROM memory_index_sources WHERE kind='files'",
+            ),
+            (
+                "projects",
+                "SELECT count(*) FROM memory_projects WHERE revoked=0",
+            ),
+        ],
+    )?)
 }
 
 pub(super) fn copies(directory: &Path) -> Vec<Copy> {

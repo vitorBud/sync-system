@@ -44,12 +44,12 @@ Resolve D1, D2 e parte de D6. **Implementado e testado no Windows; validação f
 
 ### Checkpoint 2 · Inicialização e vida em segundo plano
 
-Resolve D5, D12 e D15 e mede D18. **D5 e D12 implementados na 0.2.3 e D15 na `feat/sync-1.0`; validação física pendente.**
+Resolve D5, D12 e D15 e mede D18. **D5 e D12 implementados na 0.2.3, D15 e a medição de D18 na `feat/sync-1.0`; validação física pendente.**
 
 - O Connect volta a tentar até a identidade estar pronta. *(0.2.3)*
 - Início com o sistema em Configurações, com solução para o macOS. *(0.2.3)*
 - Suspensão, bloqueio, retomada e troca de rede validados.
-- Medição de CPU, memória, bateria e crescimento dos bancos.
+- Medição de CPU, memória, bateria e crescimento dos bancos. *(leitura pronta na `feat/sync-1.0`; metas dependem do uso real)*
 
 ### Checkpoint 3 · Anywhere simples e validado
 

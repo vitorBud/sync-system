@@ -48,6 +48,7 @@ pub(crate) fn open(directory: &Path, source: &Source, schemas: &[&str]) -> io::R
     )
     .map_err(io::Error::other)?;
     prepare(&mut connection, directory, source, schemas)?;
+    super::diagnostics::compact_if_worthwhile(&connection);
     source.expire(directory);
     Ok(connection)
 }

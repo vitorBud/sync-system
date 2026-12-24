@@ -26,6 +26,8 @@
 - O Connect só prepara a lista compartilhada quando algo dela muda, e não a cada registro da Memória.
 - O SYNC percebe suspensão, retomada, bloqueio e troca de rede pelos avisos do sistema, e o Connect volta a procurar os outros computadores na hora. Bloquear a tela esconde os dados revelados.
 - No macOS, o SYNC minimizado continua respondendo com o Connect ativo, e clicar no ícone do Dock traz a janela de volta.
+- "Uso do computador", em Configurações, mostra processador, memória, tamanho dos bancos e tempo de sincronização. O relatório pode ser exportado e contém só números, sem nomes, caminhos ou endereços.
+- Os bancos devolvem ao disco o espaço que deixaram de usar, na abertura ou quando você pedir. A busca aceita até 300 mil itens, somando todas as pastas.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

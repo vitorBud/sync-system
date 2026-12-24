@@ -3,7 +3,7 @@ use std::{
     fs::File,
     io,
     net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
         mpsc, Arc, Mutex, MutexGuard,
@@ -13,6 +13,7 @@ use std::{
 };
 
 use crate::{
+    core::diagnostics::Database,
     core::events::{Event, Events, Power, Received, RequestKind, Topic},
     integrations::{
         awake::{Awake, Responsive},
@@ -354,6 +355,26 @@ impl Connect {
 
     fn state(&self) -> io::Result<MutexGuard<'_, State>> {
         lock(&self.0.state)
+    }
+
+    pub(super) fn measure(&self, directory: &Path) -> io::Result<Database> {
+        store::measure(&self.state()?.db, directory).map_err(io::Error::other)
+    }
+
+    pub(super) fn compact(&self) -> io::Result<()> {
+        self.state()?
+            .db
+            .execute_batch("VACUUM")
+            .map_err(io::Error::other)
+    }
+
+    pub(super) fn presence(&self) -> io::Result<(usize, usize)> {
+        let peers = store::peers(&self.state()?.db).map_err(io::Error::other)?;
+        let responding = peers
+            .iter()
+            .filter(|peer| self.responding(&peer.fingerprint))
+            .count();
+        Ok((peers.len(), responding))
     }
 
     fn changed(&self) {

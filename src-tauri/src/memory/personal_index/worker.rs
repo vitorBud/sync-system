@@ -10,8 +10,10 @@ use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
 
 use super::{
-    fold, inventory, list_sources, source, Entry, IndexKind, IndexSource, MAX_ENTRIES, SOURCES,
+    fold, inventory, list_sources, source, Entry, IndexKind, IndexSource, MAX_ENTRIES, MAX_TOTAL,
+    SOURCES,
 };
+use crate::core::metrics::{self, Timing};
 use crate::memory::{
     collection_store,
     collectors::filesystem::{self, Skip},
@@ -362,12 +364,26 @@ fn reader(root: &Path, relative: &Path) -> MemoryResult<ReadDir> {
     Ok(directory)
 }
 
+/// Quantos arquivos ainda cabem nesta pasta, somando as outras.
+fn room(connection: &Connection, source: &str) -> MemoryResult<usize> {
+    let others: i64 = connection.query_row(
+        "SELECT count(*) FROM memory_index_entities WHERE available=1 AND source_id<>?1",
+        [source],
+        |row| row.get(0),
+    )?;
+    Ok(MAX_TOTAL
+        .saturating_sub(others.max(0) as usize)
+        .min(MAX_ENTRIES))
+}
+
 fn scan_files(service: &MemoryService, job: &IndexSource) -> MemoryResult<()> {
     let root = Path::new(job.root.as_deref().ok_or(MemoryError::InvalidFolder)?);
     let policy = service.with_connection(|connection| {
         Ok(collection_store::policy(connection, service.home.clone())?.files)
     })?;
     policy.validate_root(root)?;
+    let started = Instant::now();
+    let room = service.with_connection(|connection| room(connection, &job.id))?;
     let mut stack = vec![(PathBuf::new(), reader(root, Path::new(""))?)];
     let mut pending = Vec::with_capacity(BATCH);
     let mut partial = false;
@@ -387,7 +403,7 @@ fn scan_files(service: &MemoryService, job: &IndexSource) -> MemoryResult<()> {
             continue;
         };
         visited += 1;
-        if visited > MAX_ENTRIES * 3 || counted >= MAX_ENTRIES {
+        if visited > MAX_ENTRIES * 3 || counted >= room {
             partial = true;
             ignored.add(Skip::Limit, &parent);
             break;
@@ -449,6 +465,7 @@ fn scan_files(service: &MemoryService, job: &IndexSource) -> MemoryResult<()> {
         }
     }
     if write_batch(service, job, pending)? {
+        metrics::record(Timing::FolderScan, started);
         commit_scan(service, job, partial, ignored)?
     }
     Ok(())
@@ -535,12 +552,13 @@ fn incremental(
         }
         let mut count: i64 = tx.query_row("SELECT count(*) FROM memory_index_entities WHERE source_id=?1 AND available=1",
             [&job.id], |row| row.get(0))?;
+        let room = room(&tx, &job.id)? as i64;
         for (entry, path) in entries {
             let exists: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM memory_index_entities WHERE source_id=?1 AND available=1 AND (entry_key=?2 OR native_key=?3))",
                 params![job.id,entry.key,entry.native_key], |row| row.get(0),
             )?;
-            if !exists && count >= MAX_ENTRIES as i64 { continue; }
+            if !exists && count >= room { continue; }
             // Um download concluído costuma ser um arquivo renomeado: vale o nome ser novo.
             let named: bool = tx.query_row(
                 "SELECT EXISTS(SELECT 1 FROM memory_index_entities WHERE source_id=?1 AND available=1 AND entry_key=?2)",

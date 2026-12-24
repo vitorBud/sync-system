@@ -6,6 +6,7 @@ import { loginItemStatus, setLoginItem, type LoginItemStatus } from './loginItem
 import { useConnect } from '../connect/useConnect';
 import { ActionLog } from './ActionLog';
 import { NotificationSettings } from './NotificationSettings';
+import { Usage } from './Usage';
 
 function runtimeLabel() {
   const agent = navigator.userAgent;
@@ -121,5 +122,6 @@ export function Settings({ onOpenDevices }: { onOpenDevices: () => void }) {
       <button className="ui-button" type="button" onClick={onOpenDevices}>Abrir Dispositivos</button>
     </div>}
     {native && <ActionLog />}
+    {native && <Usage />}
   </section>;
 }

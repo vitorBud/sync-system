@@ -93,6 +93,11 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 1. Crie uma regra para quando um jogo abrir e outra para quando fechar.
 2. Abra e feche o jogo. **Esperado:** cada regra roda uma vez e aparece no "Registro de ações".
 
+### V5. Consumo em uso prolongado (os três computadores)
+1. Depois de atualizar, abra Configurações, "Uso do computador", e exporte o relatório.
+2. Use o SYNC minimizado por um dia, com o Connect ativo, e exporte de novo. Num notebook, anote a carga da bateria no início e no fim.
+3. **Esperado:** o relatório não tem nomes, caminhos nem endereços. O processador minimizado fica perto de zero, e a memória e os bancos não crescem sem parar.
+
 ### T1. Retomada de uma transferência (PC Gamer e MacBook)
 1. Envie um arquivo de pelo menos 5 GiB e aceite no destino.
 2. No meio, desligue o Wi-Fi do Mac por um minuto. **Esperado:** os dois lados mostram "Pausada" e, ao voltar a rede, o envio continua do ponto em que estava.

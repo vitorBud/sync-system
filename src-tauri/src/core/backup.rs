@@ -121,6 +121,11 @@ impl Source {
         copies
     }
 
+    /// Espaço usado pelas cópias deste banco.
+    pub(crate) fn bytes(&self, directory: &Path) -> u64 {
+        self.all(directory).iter().map(|copy| copy.size).sum()
+    }
+
     fn all(&self, directory: &Path) -> Vec<Copy> {
         let Ok(entries) = self.folder(directory, false).and_then(fs::read_dir) else {
             return Vec::new();

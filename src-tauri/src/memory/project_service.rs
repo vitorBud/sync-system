@@ -1,6 +1,8 @@
-use std::path::Path;
+use std::{path::Path, time::Instant};
 
 use rusqlite::Connection;
+
+use crate::core::metrics::{self, Timing};
 
 use super::{
     collection_store,
@@ -123,12 +125,14 @@ impl MemoryService {
             }
             Ok((project, self.control.epoch()))
         })?;
+        let started = Instant::now();
         let snapshot = project_git::snapshot(
             Path::new(&project.path),
             self.project_home()?,
             project.git_messages,
             include_worktree,
         );
+        metrics::record(Timing::GitRead, started);
         let now = db::utc_now_ms()?;
         self.with_connection(|connection| {
             if epoch != self.control.epoch() {
@@ -183,6 +187,7 @@ impl MemoryService {
         let Some((project, allowed)) = candidate else {
             return Ok(false);
         };
+        let started = Instant::now();
         let snapshot = if allowed {
             project_git::snapshot(
                 Path::new(&project.path),
@@ -201,6 +206,9 @@ impl MemoryService {
                 worktree: None,
             }
         };
+        if allowed {
+            metrics::record(Timing::GitRead, started);
+        }
         self.with_connection(|connection| {
             if self.control.epoch() != epoch || self.control.stopped() {
                 return Ok(false);

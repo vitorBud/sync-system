@@ -46,6 +46,18 @@ pub(crate) fn restore_copy(app: &AppHandle, id: &str) -> bool {
         .is_ok_and(|status| matches!(status.database, models::DatabaseStatus::Available { .. }))
 }
 
+pub(crate) fn measure(app: &AppHandle) -> Option<crate::core::diagnostics::Database> {
+    app.state::<MemoryService>()
+        .with_connection(|connection| db::measure(connection))
+        .ok()
+}
+
+pub(crate) fn compact(app: &AppHandle) -> bool {
+    app.state::<MemoryService>()
+        .with_connection(|connection| Ok(connection.execute_batch("VACUUM")?))
+        .is_ok()
+}
+
 pub(crate) fn setup(app: &App) {
     let handle = app.handle().clone();
     let service = MemoryService::new().with_home(app.path().home_dir().ok());

@@ -98,3 +98,19 @@ Vários avisos de rede seguidos viram um evento, e só se os endereços mudaram.
 - Com o Connect ativo, o SYNC pede ao macOS para não ser desacelerado em segundo plano (App Nap). O computador ainda suspende normalmente.
 
 Fechar a janela pelo sistema minimiza. No macOS, clicar no ícone do Dock traz a janela de volta. Sair fica na barra superior, na bandeja ou em ⌘Q.
+
+## Diagnóstico de uso
+
+`core/diagnostics.rs` mede o processo principal, sem o WebView: processador no último segundo e desde a abertura, memória e tamanho dos três bancos. `core/metrics.rs` guarda em memória a duração de quatro operações: receber mudanças, preparar a lista compartilhada, ler uma pasta e consultar um projeto Git. Não há telemetria nem registro em disco.
+
+O relatório só aceita números e nomes fixos do SYNC. Um campo novo com nome, caminho, endereço ou mensagem de erro não pode entrar nele. A exportação grava apenas no arquivo escolhido no seletor do sistema.
+
+| Dado | Limite |
+| --- | --- |
+| Histórico da Memória | Retenção escolhida pela pessoa, 90 dias por padrão. Aviso acima de 1 GiB |
+| Itens na busca | 50 mil por pasta e 300 mil no total. O que passa disso aparece como leitura parcial |
+| Mudanças guardadas para o Connect | 4.096 por computador |
+| Registro de ações | 90 dias e 2.000 entradas |
+| Cópias de segurança | 3 por banco, por até 30 dias |
+
+Um banco é compactado na abertura quando tem ao menos 16 MiB e um quarto das páginas sem uso, ou pelo botão "Compactar bancos". Sem espaço em disco, ele fica como estava.
