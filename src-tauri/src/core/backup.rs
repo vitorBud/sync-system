@@ -68,6 +68,11 @@ fn new_file(path: &Path) -> io::Result<()> {
     options.open(path).map(|_| ())
 }
 
+/// Grava no disco. O Windows só aceita isso num arquivo aberto para escrita.
+fn flush(path: &Path) -> io::Result<()> {
+    fs::OpenOptions::new().write(true).open(path)?.sync_all()
+}
+
 fn open(path: &Path, flags: OpenFlags) -> io::Result<Connection> {
     let connection = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NOFOLLOW)
         .map_err(io::Error::other)?;
@@ -168,7 +173,7 @@ impl Source {
                 .map_err(io::Error::other)?;
             self.verify(&copy)?;
             copy.close().map_err(|(_, error)| io::Error::other(error))?;
-            fs::File::open(&partial)?.sync_all()?;
+            flush(&partial)?;
             fs::rename(&partial, &path)
         })();
         if result.is_err() {
@@ -227,7 +232,7 @@ impl Source {
             }
             adjust(&mut copy).map_err(io::Error::other)?;
             copy.close().map_err(|(_, error)| io::Error::other(error))?;
-            fs::File::open(&prepared)?.sync_all()?;
+            flush(&prepared)?;
 
             let current = directory.join(self.file);
             let aside = folder.join(format!("{}-replaced-{}.sqlite3", self.name, now_ms()));
