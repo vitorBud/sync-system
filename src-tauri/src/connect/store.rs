@@ -4,7 +4,7 @@ use std::{fs, io, path::Path};
 use crate::core::{backup::Source, diagnostics};
 
 const APP_ID: i32 = 0x5359434e;
-const SCHEMA_VERSION: i32 = 6;
+const SCHEMA_VERSION: i32 = 7;
 pub(super) const COPIES: Source = Source {
     name: "connect",
     file: "connect.sqlite3",
@@ -134,6 +134,12 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
         tx.pragma_update(None, "user_version", 6)
             .map_err(io::Error::other)?;
     }
+    if version < 7 {
+        tx.execute_batch(include_str!("schema_v7.sql"))
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "user_version", 7)
+            .map_err(io::Error::other)?;
+    }
     tx.commit().map_err(io::Error::other)?;
     db.pragma_update(None, "secure_delete", true)
         .map_err(io::Error::other)?;
@@ -182,6 +188,9 @@ pub(super) fn without_permissions(copy: &mut Connection) -> rusqlite::Result<()>
     if version >= 6 {
         // Um aceite antigo também não volta. Vencidas, as entregas saem com o arquivo parcial.
         tx.execute_batch("UPDATE connect_deliveries SET updated_at=0;")?;
+    }
+    if version >= 7 {
+        tx.execute_batch("UPDATE connect_peers SET assistant_allowed=0,assistant_granted=0;")?;
     }
     tx.commit()
 }
@@ -264,6 +273,53 @@ pub(super) fn peers(db: &Connection) -> rusqlite::Result<Vec<Peer>> {
 
 pub(super) fn find(db: &Connection, fingerprint: &str) -> rusqlite::Result<Option<Peer>> {
     db.query_row("SELECT fingerprint,installation,name,address,last_seen,private_endpoint,previous FROM connect_peers WHERE fingerprint=?1", [fingerprint], peer).optional()
+}
+
+pub(super) fn assistant_allowed(
+    db: &Connection,
+    fingerprint: &str,
+) -> rusqlite::Result<Option<bool>> {
+    db.query_row(
+        "SELECT assistant_allowed FROM connect_peers WHERE fingerprint=?1",
+        [fingerprint],
+        |row| row.get(0),
+    )
+    .optional()
+}
+
+pub(super) fn allow_assistant(
+    db: &Connection,
+    fingerprint: &str,
+    allowed: bool,
+) -> rusqlite::Result<()> {
+    if db.execute(
+        "UPDATE connect_peers SET assistant_allowed=?2 WHERE fingerprint=?1",
+        params![fingerprint, allowed],
+    )? != 1
+    {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    Ok(())
+}
+
+pub(super) fn note_assistant_grant(
+    db: &Connection,
+    fingerprint: &str,
+    allowed: bool,
+) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE connect_peers SET assistant_granted=?2 WHERE fingerprint=?1",
+        params![fingerprint, allowed],
+    )
+    .map(|_| ())
+}
+
+pub(super) fn assistant_owners(
+    db: &Connection,
+) -> rusqlite::Result<std::collections::HashSet<String>> {
+    db.prepare_cached("SELECT fingerprint FROM connect_peers WHERE assistant_granted=1")?
+        .query_map([], |row| row.get(0))?
+        .collect()
 }
 
 pub(super) fn private_listener(db: &Connection) -> rusqlite::Result<Option<String>> {

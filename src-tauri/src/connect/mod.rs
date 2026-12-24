@@ -25,7 +25,7 @@ use crate::{
     memory::{models::MemoryError, service::MemoryService},
 };
 use commands::ConnectError;
-use service::Connect;
+pub(crate) use service::Connect;
 
 /// O serviço pode faltar quando o banco não abre. Nesse caso a tela oferece uma cópia de
 /// segurança, e o serviço volta sem reabrir o aplicativo.
@@ -106,6 +106,11 @@ pub(crate) fn presence(app: &AppHandle) -> (usize, usize) {
         .get()
         .and_then(|connect| connect.presence().ok())
         .unwrap_or_default()
+}
+
+/// Serviço aberto, se houver.
+pub(crate) fn service(app: &AppHandle) -> Option<Connect> {
+    app.state::<Managed>().get()
 }
 
 /// Usa o Connect a partir de outro módulo do SYNC, com os mesmos erros das telas.

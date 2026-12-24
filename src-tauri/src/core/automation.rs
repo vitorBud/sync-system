@@ -277,6 +277,29 @@ impl AutomationStore {
         self.write(config, &saved.preserved, saved.extra)
     }
 
+    /// Acrescenta uma regra desligada, sem mexer nas outras. Só a pessoa a ativa.
+    pub(crate) fn propose(
+        &self,
+        name: &str,
+        trigger: &Trigger,
+        steps: &[AutomationStep],
+    ) -> Result<(), String> {
+        let _writing = self
+            .writing
+            .lock()
+            .map_err(|_| "Não foi possível salvar as automações.")?;
+        let mut saved = self.read()?;
+        saved.config.rules.push(AutomationRule {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: name.trim().to_owned(),
+            enabled: false,
+            trigger: trigger.clone(),
+            steps: steps.to_vec(),
+        });
+        saved.config.validate()?;
+        self.write(&saved.config, &saved.preserved, saved.extra)
+    }
+
     /// Exclui uma regra preservada, a pedido do usuário.
     pub fn discard(&self, id: &str) -> Result<(), String> {
         let _writing = self
@@ -670,7 +693,11 @@ fn run_automations(app: &AppHandle, subscription: &Subscription, processes: &Pro
                 running: opened,
             }) => {
                 if let Some(config) = &config {
-                    let label = if opened { "Jogo iniciado" } else { "Jogo encerrado" };
+                    let label = if opened {
+                        "Jogo iniciado"
+                    } else {
+                        "Jogo encerrado"
+                    };
                     for rule in rules_for_process(config, &process, opened) {
                         let allow = !config.confirm_destructive;
                         spawn_rule(app, &running, rule.clone(), label, allow);

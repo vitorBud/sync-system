@@ -22,6 +22,8 @@ pub(super) enum Feature {
     Routes,
     /// Entregas com fila, pastas e retomada.
     Deliveries,
+    /// Aviso de que as cópias deste computador podem ir a um provedor de IA externo.
+    AssistantUse,
 }
 
 /// O que esta versão oferece.
@@ -31,6 +33,7 @@ const LOCAL: &[Feature] = &[
     Feature::Bridge,
     Feature::Routes,
     Feature::Deliveries,
+    Feature::AssistantUse,
 ];
 /// O que a 0.2.3 já fazia, sem anunciar.
 const BASELINE: &[Feature] = &[Feature::SharedMemory, Feature::Files, Feature::Bridge];
@@ -43,6 +46,7 @@ impl Feature {
             Self::Bridge => "bridge",
             Self::Routes => "routes",
             Self::Deliveries => "deliveries",
+            Self::AssistantUse => "assistantUse",
         }
     }
 }

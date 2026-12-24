@@ -329,6 +329,32 @@ pub(super) fn summary(
     Ok(result)
 }
 
+impl Recovery {
+    /// Projetos recentes e os registros em volta deles, sem repetição.
+    pub(super) fn into_parts(self) -> (Vec<Project>, Vec<HistoryRecord>) {
+        let mut records: Vec<_> = self.latest.into_iter().collect();
+        for record in self
+            .files
+            .into_iter()
+            .chain(self.apps)
+            .chain(self.resume.into_iter().flat_map(|resume| resume.evidence))
+        {
+            if records
+                .iter()
+                .all(|other| other.cursor.id != record.cursor.id)
+            {
+                records.push(record);
+            }
+        }
+        (self.projects, records)
+    }
+}
+
+/// Horário de cada evidência de um projeto, em ordem.
+pub(super) fn project_moments() -> String {
+    format!("{ROWS} SELECT start_ms FROM records WHERE kind_order=0 ORDER BY start_ms LIMIT 20000")
+}
+
 pub(super) fn attach_activity(
     connection: &Connection,
     projects: &mut [Project],

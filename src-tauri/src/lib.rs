@@ -148,6 +148,8 @@ pub fn run() {
         connect::commands::connect_revoke,
         connect::commands::connect_sharing,
         connect::commands::connect_save_sharing,
+        connect::commands::connect_assistant_use,
+        connect::commands::connect_allow_assistant,
         connect::commands::connect_search_shared,
         connect::commands::connect_sync_now,
         connect::commands::connect_cancel_sync,

@@ -103,6 +103,16 @@ impl Failure {
     }
 }
 
+impl Failure {
+    /// Mantém o código e troca o texto por um mais claro.
+    pub(crate) fn saying(self, message: &str) -> Self {
+        Self {
+            message: message.into(),
+            ..self
+        }
+    }
+}
+
 impl From<String> for Failure {
     fn from(message: String) -> Self {
         Self::new(Reason::Failed, message)
@@ -173,7 +183,7 @@ pub(crate) struct ActionCore {
     pub(crate) audit: Audit,
 }
 
-fn now_ms() -> i64 {
+pub(super) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()

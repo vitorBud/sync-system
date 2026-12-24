@@ -106,8 +106,7 @@ impl Connect {
                 },
             },
         ))?;
-        let reply: Frame<Reply> =
-            channel.receive(Some(transfer::WAIT + Duration::from_secs(5)))?;
+        let reply: Frame<Reply> = channel.receive(Some(transfer::WAIT + Duration::from_secs(5)))?;
         let Reply::RouteDecision { endpoint: answer } = reply.body else {
             return Err(denied());
         };

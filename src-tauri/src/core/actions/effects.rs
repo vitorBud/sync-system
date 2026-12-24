@@ -5,14 +5,20 @@ use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
 
 use super::{
+    queries::Sources,
     runner::{Cancel, Effects, Failure, Outcome},
     Action,
 };
 use crate::{
     connect,
-    core::{read_catalog, settings::SettingsStore},
+    core::{
+        automation::AutomationStore,
+        events::{Event, Events},
+        settings::SettingsStore,
+    },
     integrations::{games, power},
-    memory, remote_computers,
+    memory::{self, service::MemoryService},
+    remote_computers,
 };
 
 pub(crate) struct Desktop(pub(crate) AppHandle);
@@ -21,22 +27,59 @@ fn to_value(value: impl serde::Serialize) -> Result<Value, Failure> {
     serde_json::to_value(value).map_err(|_| "Não foi possível preparar o resultado.".into())
 }
 
+impl Desktop {
+    fn sources(&self) -> Result<Sources<'_>, Failure> {
+        let app = &self.0;
+        Ok(Sources {
+            memory: app.state::<MemoryService>().inner(),
+            connect: connect::service(app),
+            registered: remote_computers::registered(app)?,
+            wake_target: app
+                .state::<SettingsStore>()
+                .load()?
+                .wake_target
+                .and_then(|target| target.device_id),
+        })
+    }
+}
+
 impl Effects for Desktop {
-    fn perform(&self, action: &Action, _: &Cancel) -> Result<Outcome, Failure> {
+    fn perform(&self, action: &Action, cancel: &Cancel) -> Result<Outcome, Failure> {
         let app = &self.0;
         match action {
-            Action::ListDevices {} => {
-                let settings = app.state::<SettingsStore>().load()?;
-                let connect = connect::with(app, |connect| connect.status())
-                    .map(to_value)
-                    .unwrap_or(Ok(Value::Null))?;
+            Action::ListDevices {} => Ok(Outcome::completed(
+                "Computadores consultados.",
+                to_value(self.sources()?.computers()?)?,
+            )),
+            Action::GetDeviceStatus { device } => Ok(Outcome::completed(
+                "Computador consultado.",
+                to_value(self.sources()?.computer(device)?)?,
+            )),
+            Action::SearchMemory {
+                term,
+                topic,
+                period,
+            } => Ok(Outcome::completed(
+                "Memória consultada.",
+                to_value(self.sources()?.search(term, *topic, *period)?)?,
+            )),
+            Action::GetRecentContext { device } => Ok(Outcome::completed(
+                "Contexto consultado.",
+                to_value(self.sources()?.recent(device.as_deref())?)?,
+            )),
+            Action::GetProjectStatus { project, device } => Ok(Outcome::completed(
+                "Projeto consultado.",
+                to_value(self.sources()?.project(project, device.as_deref())?)?,
+            )),
+            Action::GetProjectTime { project, period } => Ok(Outcome::completed(
+                "Tempo do projeto consultado.",
+                to_value(self.sources()?.project_time(project, *period)?)?,
+            )),
+            Action::ListUncommittedProjects {} => {
+                let (projects, unchecked) = self.sources()?.uncommitted(cancel)?;
                 Ok(Outcome::completed(
-                    "Computadores consultados.",
-                    json!({
-                        "local": to_value(read_catalog(&settings))?,
-                        "registered": to_value(remote_computers::registered(app)?)?,
-                        "paired": connect["peers"],
-                    }),
+                    "Projetos conferidos.",
+                    json!({ "projects": to_value(projects)?, "unchecked": unchecked }),
                 ))
             }
             Action::GetTransferStatus {} => {
@@ -116,6 +159,19 @@ impl Effects for Desktop {
                 memory::commands::open_project(app, project, *editor)
                     .map(|()| Outcome::requested("Projeto aberto.", Value::Null))
                     .map_err(|code| Failure::coded(&code))
+            }
+            Action::ProposeAutomation {
+                name,
+                trigger,
+                steps,
+            } => {
+                app.state::<AutomationStore>()
+                    .propose(name, trigger, steps)?;
+                app.state::<Events>().publish(Event::AutomationsChanged);
+                Ok(Outcome::completed(
+                    "Automação guardada, desligada. Revise e ative em Automações.",
+                    Value::Null,
+                ))
             }
             Action::ShutdownThisComputer {} => {
                 power::shutdown_local(true)?;

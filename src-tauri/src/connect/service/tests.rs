@@ -12,7 +12,13 @@ fn fixture_peer(
     name: &str,
     memory: Option<MemoryService>,
 ) -> Connect {
-    let connect = Connect::open(directory.clone(), Arc::new(|| {}), memory, Events::default()).unwrap();
+    let connect = Connect::open(
+        directory.clone(),
+        Arc::new(|| {}),
+        memory,
+        Events::default(),
+    )
+    .unwrap();
     connect.enable_on(id, name, true, false).unwrap();
     connect
 }
@@ -40,7 +46,13 @@ pub(super) fn peer_with_identity(
     installation: &str,
     identity: impl FnOnce() -> io::Result<Tls>,
 ) -> Connect {
-    let connect = Connect::open(directory.to_owned(), Arc::new(|| {}), memory, Events::default()).unwrap();
+    let connect = Connect::open(
+        directory.to_owned(),
+        Arc::new(|| {}),
+        memory,
+        Events::default(),
+    )
+    .unwrap();
     connect
         .enable_with(installation, name, true, false, |_, _| identity())
         .unwrap();
@@ -997,10 +1009,9 @@ fn other_modules_learn_about_presence_requests_and_transfers() {
     let (first, second) = (directory.path().join("a"), directory.path().join("b"));
     let a = isolated_peer(&first, "PC Gamer");
     let b = isolated_peer(&second, "Avell");
-    let inbox = b
-        .0
-        .events
-        .subscribe(&[Topic::Presence, Topic::Requests, Topic::Transfers]);
+    let inbox =
+        b.0.events
+            .subscribe(&[Topic::Presence, Topic::Requests, Topic::Transfers]);
     let next = || match inbox.next(Some(Duration::from_secs(12))) {
         Received::Event(event) => event,
         _ => panic!("nenhum evento"),
@@ -1259,4 +1270,36 @@ fn a_lost_key_is_never_replaced_without_a_decision() {
     })
     .unwrap();
     assert_eq!(a.status().unwrap().identity, "current");
+}
+
+#[test]
+fn the_owner_allows_and_withdraws_the_use_of_its_copies_with_an_external_assistant() {
+    let (left, right) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let owner = isolated_peer(left.path(), "Dono");
+    let reader = isolated_peer(right.path(), "Leitor");
+    pair(&owner, &reader);
+    let (owner_key, reader_key) = (key_of(&owner), key_of(&reader));
+    assert!(!owner.assistant_allowed(&reader_key).unwrap());
+    assert!(reader.assistant_owners().unwrap().is_empty());
+
+    owner.allow_assistant(&reader_key, true).unwrap();
+    wait_for(|| {
+        probe_soon(&owner, &reader_key);
+        reader
+            .assistant_owners()
+            .unwrap()
+            .contains(&owner_key)
+            .then_some(())
+    });
+    // A permissão tem um sentido só: o dono não ganhou nada em troca.
+    assert!(owner.assistant_owners().unwrap().is_empty());
+
+    owner.allow_assistant(&reader_key, false).unwrap();
+    wait_for(|| {
+        probe_soon(&owner, &reader_key);
+        reader.assistant_owners().unwrap().is_empty().then_some(())
+    });
+    assert!(owner.allow_assistant(&"f".repeat(64), true).is_err());
+    owner.stop(false).unwrap();
+    reader.stop(false).unwrap();
 }

@@ -38,6 +38,7 @@ use super::{
 };
 
 mod anywhere;
+mod assistant;
 mod capabilities;
 mod deliveries;
 mod pairing;
@@ -47,8 +48,8 @@ mod session;
 mod sync;
 mod transfers;
 
-use anywhere::{RouteOffer, RouteOfferView};
 pub(in crate::connect) use anywhere::RouteTest;
+use anywhere::{RouteOffer, RouteOfferView};
 pub(crate) use deliveries::Queued;
 use routes::{discovery_socket, local_address};
 
@@ -225,6 +226,8 @@ struct State {
     file_requests: HashMap<String, FileRequest>,
     route_offers: HashMap<String, RouteOffer>,
     features: HashMap<String, Known>,
+    /// Última escolha sobre o Assistente que cada par confirmou ter recebido.
+    assistant_told: HashMap<String, bool>,
     paces: HashMap<String, deliveries::Pace>,
     /// A chave deste computador não abre. Só uma pessoa decide criar outra.
     identity_lost: bool,
@@ -343,6 +346,7 @@ impl Connect {
                 file_requests: HashMap::new(),
                 route_offers: HashMap::new(),
                 features: HashMap::new(),
+                assistant_told: HashMap::new(),
                 paces: HashMap::new(),
                 identity_lost: false,
                 announced: HashMap::new(),

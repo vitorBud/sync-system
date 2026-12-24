@@ -393,6 +393,31 @@ pub(crate) async fn connect_save_sharing(
 }
 
 #[tauri::command]
+pub(crate) async fn connect_assistant_use(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    fingerprint: String,
+) -> Result<bool> {
+    call(window, state, move |connect| {
+        connect.assistant_allowed(&fingerprint)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn connect_allow_assistant(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    fingerprint: String,
+    allowed: bool,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.allow_assistant(&fingerprint, allowed)
+    })
+    .await
+}
+
+#[tauri::command]
 pub(crate) async fn connect_sync_now(
     window: WebviewWindow,
     state: State<'_, Managed>,

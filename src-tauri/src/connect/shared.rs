@@ -575,14 +575,14 @@ pub(crate) struct Search {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Hit {
     pub(crate) fingerprint: String,
-    name: String,
-    synced_at_utc_ms: i64,
-    item: Item,
+    pub(super) name: String,
+    pub(super) synced_at_utc_ms: i64,
+    pub(super) item: Item,
 }
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SearchPage {
-    hits: Vec<Hit>,
+    pub(super) hits: Vec<Hit>,
     next_offset: Option<usize>,
 }
 pub(super) fn search(db: &Connection, query: Search) -> rusqlite::Result<SearchPage> {

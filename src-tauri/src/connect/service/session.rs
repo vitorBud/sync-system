@@ -211,6 +211,9 @@ impl Connect {
             Operation::RouteOffer { endpoint } => {
                 self.receive_route_offer(live, &mut channel, id, &body.from, &endpoint)
             }
+            Operation::AssistantUse { allowed } => {
+                self.receive_assistant_use(live, &mut channel, id, &body.from, allowed)
+            }
             Operation::Features { names } => {
                 if !channel.features || !names.valid() {
                     return Err(denied());

@@ -143,6 +143,11 @@ pub(super) enum Operation {
     RouteOffer {
         endpoint: String,
     },
+    /// Quem envia permite, ou não, que o par use os dados dele com um provedor de IA externo.
+    /// Só com `Feature::AssistantUse`.
+    AssistantUse {
+        allowed: bool,
+    },
 }
 
 #[derive(Deserialize, Serialize)]

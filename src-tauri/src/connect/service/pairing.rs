@@ -122,6 +122,7 @@ impl Connect {
         state.receive_errors.remove(fingerprint);
         state.export_errors.remove(fingerprint);
         state.features.remove(fingerprint);
+        state.assistant_told.remove(fingerprint);
         state
             .route_offers
             .retain(|_, offer| offer.fingerprint != fingerprint);

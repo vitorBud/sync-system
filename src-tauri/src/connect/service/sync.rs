@@ -381,6 +381,7 @@ impl Connect {
         }
         if let (Ok(()), Some(path)) = (&result, selected) {
             self.refresh_features(live, &peer, path, &cancelled);
+            self.tell_assistant_use(live, &peer, path, &cancelled);
         }
         if let Ok(mut state) = self.state() {
             if Self::current(&state, live) {
@@ -416,8 +417,9 @@ impl Connect {
                     }
                 }
                 if let Err(problem) = &result {
-                    // O par pode voltar em outra versão.
+                    // O par pode voltar em outra versão, ou depois de um novo pareamento.
                     state.features.remove(&peer.fingerprint);
+                    state.assistant_told.remove(&peer.fingerprint);
                     let pairing_until = state
                         .reach
                         .get(&peer.fingerprint)

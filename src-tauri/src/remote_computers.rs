@@ -134,6 +134,18 @@ fn legacy_kind(name: &str) -> Option<DeviceKind> {
 }
 
 impl RemoteSettings {
+    /// ID do cadastro, nome escolhido pela pessoa, chave do Connect e se há acesso remoto.
+    pub(crate) fn entries(&self) -> impl Iterator<Item = (&str, &str, Option<&str>, bool)> {
+        self.computers.iter().map(|computer| {
+            (
+                computer.device_id.as_str(),
+                computer.name.as_str(),
+                computer.connect_fingerprint.as_deref(),
+                computer.rustdesk_id.is_some(),
+            )
+        })
+    }
+
     fn initialize_identities(&mut self) -> bool {
         let mut changed = false;
         let mut assigned = HashSet::new();

@@ -7,11 +7,13 @@ pub(crate) mod approvals;
 pub(crate) mod audit;
 pub(crate) mod commands;
 mod effects;
+pub(crate) mod queries;
 pub(crate) mod runner;
 
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 
+use super::automation::{AutomationStep, Trigger};
+use queries::Topic;
 pub(crate) use runner::{ActionCore, Authority, Cancel, Failure, Outcome};
 
 /// Uma ação com a entrada dela. Um campo desconhecido ou uma ação fora da lista é recusado na
@@ -30,6 +32,29 @@ pub(crate) enum Action {
     SearchGames {
         term: String,
     },
+    GetDeviceStatus {
+        /// Cadastro local ou chave do Connect.
+        device: String,
+    },
+    SearchMemory {
+        term: String,
+        /// Vazio busca arquivos, projetos, aplicativos e jogos.
+        topic: Option<Topic>,
+        period: Option<Period>,
+    },
+    GetRecentContext {
+        /// Chave do Connect. Vazio é este computador.
+        device: Option<String>,
+    },
+    GetProjectStatus {
+        project: String,
+        device: Option<String>,
+    },
+    GetProjectTime {
+        project: String,
+        period: Period,
+    },
+    ListUncommittedProjects {},
     WakeDevice {
         /// Destino que a tela mostrava. Se a configuração mudou, a ação é recusada.
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -54,7 +79,30 @@ pub(crate) enum Action {
         project: String,
         editor: bool,
     },
+    /// Guarda uma automação desligada. Só a pessoa ativa, na tela de Automações.
+    ProposeAutomation {
+        name: String,
+        trigger: Trigger,
+        steps: Vec<AutomationStep>,
+    },
     ShutdownThisComputer {},
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct Period {
+    pub(crate) from_utc_ms: i64,
+    pub(crate) to_utc_ms: i64,
+}
+
+impl Period {
+    pub(crate) fn last_days(days: i64) -> Self {
+        let now = runner::now_ms();
+        Self {
+            from_utc_ms: now - days * 86_400_000,
+            to_utc_ms: now + 1,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -78,38 +126,12 @@ pub(crate) enum Permission {
     AuthorizedProject,
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Kind {
-    Text,
-    Integer,
-    Boolean,
-}
-
-#[allow(dead_code)] // Lido pelo esquema das ferramentas do Assistente, na etapa 3.
-pub(crate) struct Field {
-    pub(crate) name: &'static str,
-    pub(crate) kind: Kind,
-    pub(crate) required: bool,
-    pub(crate) description: &'static str,
-}
-
-#[allow(dead_code)] // Descrição, permissão e campos aparecem no cartão do Assistente, na etapa 3.
 pub(crate) struct Spec {
     pub(crate) id: &'static str,
     pub(crate) title: &'static str,
     pub(crate) description: &'static str,
     pub(crate) risk: Risk,
     pub(crate) permission: Permission,
-    pub(crate) fields: &'static [Field],
-}
-
-const fn text(name: &'static str, description: &'static str) -> Field {
-    Field {
-        name,
-        kind: Kind::Text,
-        required: true,
-        description,
-    }
 }
 
 pub(crate) static CATALOG: &[Spec] = &[
@@ -119,7 +141,6 @@ pub(crate) static CATALOG: &[Spec] = &[
         description: "Lista os computadores cadastrados e pareados, com a disponibilidade confirmada.",
         risk: Risk::Query,
         permission: Permission::ThisComputer,
-        fields: &[],
     },
     Spec {
         id: "get_transfer_status",
@@ -127,7 +148,6 @@ pub(crate) static CATALOG: &[Spec] = &[
         description: "Mostra os envios e recebimentos de arquivos em andamento.",
         risk: Risk::Query,
         permission: Permission::ThisComputer,
-        fields: &[],
     },
     Spec {
         id: "search_games",
@@ -135,7 +155,48 @@ pub(crate) static CATALOG: &[Spec] = &[
         description: "Busca pelo nome nos jogos instalados neste computador.",
         risk: Risk::Query,
         permission: Permission::ThisComputer,
-        fields: &[text("term", "Parte do nome do jogo.")],
+    },
+    Spec {
+        id: "get_device_status",
+        title: "Consultar um computador",
+        description: "Mostra a disponibilidade confirmada de um computador.",
+        risk: Risk::Query,
+        permission: Permission::ThisComputer,
+    },
+    Spec {
+        id: "search_memory",
+        title: "Buscar na Memória",
+        description: "Busca arquivos, projetos, aplicativos e jogos deste computador e das cópias recebidas.",
+        risk: Risk::Query,
+        permission: Permission::ThisComputer,
+    },
+    Spec {
+        id: "get_recent_context",
+        title: "Consultar o contexto recente",
+        description: "Mostra o que estava em uso por último em um computador.",
+        risk: Risk::Query,
+        permission: Permission::ThisComputer,
+    },
+    Spec {
+        id: "get_project_status",
+        title: "Consultar um projeto",
+        description: "Mostra o ramo e as alterações de um projeto autorizado.",
+        risk: Risk::Query,
+        permission: Permission::AuthorizedProject,
+    },
+    Spec {
+        id: "get_project_time",
+        title: "Consultar o tempo de um projeto",
+        description: "Estima o tempo pelas evidências registradas de um projeto.",
+        risk: Risk::Query,
+        permission: Permission::AuthorizedProject,
+    },
+    Spec {
+        id: "list_uncommitted_projects",
+        title: "Listar projetos com alterações",
+        description: "Confere no Git quais projetos têm alterações locais ou commits por enviar.",
+        risk: Risk::Query,
+        permission: Permission::AuthorizedProject,
     },
     Spec {
         id: "wake_device",
@@ -143,12 +204,6 @@ pub(crate) static CATALOG: &[Spec] = &[
         description: "Envia o Wake-on-LAN ao destino salvo. O envio não confirma que o computador ligou.",
         risk: Risk::Reversible,
         permission: Permission::ThisComputer,
-        fields: &[Field {
-            name: "expectedTarget",
-            kind: Kind::Text,
-            required: false,
-            description: "ID do computador que deveria ser despertado.",
-        }],
     },
     Spec {
         id: "request_wake",
@@ -156,10 +211,6 @@ pub(crate) static CATALOG: &[Spec] = &[
         description: "Pede a um computador ligado em casa que desperte outro. O pedido enviado não confirma que ele ligou.",
         risk: Risk::Sensitive,
         permission: Permission::BridgeGrant,
-        fields: &[
-            text("relay", "Computador pareado que está ligado em casa."),
-            text("target", "Computador pareado que deve ser despertado."),
-        ],
     },
     Spec {
         id: "request_file",
@@ -167,16 +218,6 @@ pub(crate) static CATALOG: &[Spec] = &[
         description: "Pede um arquivo compartilhado a outro computador. A origem precisa aprovar.",
         risk: Risk::Reversible,
         permission: Permission::SharedFile,
-        fields: &[
-            text("device", "Computador pareado de origem."),
-            text("entity", "ID do arquivo no resultado da busca compartilhada."),
-            Field {
-                name: "revision",
-                kind: Kind::Integer,
-                required: true,
-                description: "Revisão do arquivo no resultado da busca.",
-            },
-        ],
     },
     Spec {
         id: "open_remote_access",
@@ -184,7 +225,6 @@ pub(crate) static CATALOG: &[Spec] = &[
         description: "Entrega o pedido de acesso ao RustDesk. A sessão é confirmada no próprio RustDesk.",
         risk: Risk::Reversible,
         permission: Permission::ThisComputer,
-        fields: &[text("device", "ID do computador cadastrado.")],
     },
     Spec {
         id: "launch_game",
@@ -192,7 +232,6 @@ pub(crate) static CATALOG: &[Spec] = &[
         description: "Abre um jogo do catálogo deste computador.",
         risk: Risk::Reversible,
         permission: Permission::ThisComputer,
-        fields: &[text("game", "ID do jogo no catálogo.")],
     },
     Spec {
         id: "open_project",
@@ -200,15 +239,13 @@ pub(crate) static CATALOG: &[Spec] = &[
         description: "Abre a pasta ou o editor de um projeto autorizado.",
         risk: Risk::Reversible,
         permission: Permission::AuthorizedProject,
-        fields: &[
-            text("project", "ID do projeto autorizado."),
-            Field {
-                name: "editor",
-                kind: Kind::Boolean,
-                required: true,
-                description: "Verdadeiro abre no editor configurado; falso abre a pasta.",
-            },
-        ],
+    },
+    Spec {
+        id: "propose_automation",
+        title: "Guardar uma automação desligada",
+        description: "Guarda a automação proposta, desligada. Ela só funciona depois que você a ativar.",
+        risk: Risk::Reversible,
+        permission: Permission::ThisComputer,
     },
     Spec {
         id: "shutdown_this_computer",
@@ -216,43 +253,8 @@ pub(crate) static CATALOG: &[Spec] = &[
         description: "Solicita o desligamento deste computador ao sistema.",
         risk: Risk::Sensitive,
         permission: Permission::ThisComputer,
-        fields: &[],
     },
 ];
-
-impl Spec {
-    /// Esquema JSON da entrada, no formato usado por ferramentas de modelos de linguagem.
-    #[cfg_attr(not(test), allow(dead_code))] // Usado pela etapa 3.
-    pub(crate) fn input_schema(&self) -> Value {
-        let properties: serde_json::Map<_, _> = self
-            .fields
-            .iter()
-            .map(|field| {
-                let kind = match field.kind {
-                    Kind::Text => "string",
-                    Kind::Integer => "integer",
-                    Kind::Boolean => "boolean",
-                };
-                (
-                    field.name.to_owned(),
-                    json!({ "type": kind, "description": field.description }),
-                )
-            })
-            .collect();
-        let required: Vec<_> = self
-            .fields
-            .iter()
-            .filter(|field| field.required)
-            .map(|field| field.name)
-            .collect();
-        json!({
-            "type": "object",
-            "properties": properties,
-            "required": required,
-            "additionalProperties": false,
-        })
-    }
-}
 
 impl Action {
     pub(crate) fn id(&self) -> &'static str {
@@ -260,12 +262,19 @@ impl Action {
             Self::ListDevices {} => "list_devices",
             Self::GetTransferStatus {} => "get_transfer_status",
             Self::SearchGames { .. } => "search_games",
+            Self::GetDeviceStatus { .. } => "get_device_status",
+            Self::SearchMemory { .. } => "search_memory",
+            Self::GetRecentContext { .. } => "get_recent_context",
+            Self::GetProjectStatus { .. } => "get_project_status",
+            Self::GetProjectTime { .. } => "get_project_time",
+            Self::ListUncommittedProjects {} => "list_uncommitted_projects",
             Self::WakeDevice { .. } => "wake_device",
             Self::RequestWake { .. } => "request_wake",
             Self::RequestFile { .. } => "request_file",
             Self::OpenRemoteAccess { .. } => "open_remote_access",
             Self::LaunchGame { .. } => "launch_game",
             Self::OpenProject { .. } => "open_project",
+            Self::ProposeAutomation { .. } => "propose_automation",
             Self::ShutdownThisComputer {} => "shutdown_this_computer",
         }
     }
@@ -281,42 +290,81 @@ impl Action {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::{json, Value};
 
-    fn sample(spec: &Spec) -> Value {
-        let input: serde_json::Map<_, _> = spec
-            .fields
-            .iter()
-            .map(|field| {
-                let value = match field.kind {
-                    Kind::Text => json!("x"),
-                    Kind::Integer => json!(1),
-                    Kind::Boolean => json!(true),
-                };
-                (field.name.to_owned(), value)
-            })
-            .collect();
-        json!({ "action": spec.id, "input": input })
+    fn samples() -> Vec<Value> {
+        let period = json!({ "fromUtcMs": 1, "toUtcMs": 2 });
+        [
+            ("list_devices", json!({})),
+            ("get_transfer_status", json!({})),
+            ("search_games", json!({ "term": "x" })),
+            ("get_device_status", json!({ "device": "x" })),
+            (
+                "search_memory",
+                json!({ "term": "x", "topic": "files", "period": period }),
+            ),
+            ("get_recent_context", json!({ "device": "x" })),
+            (
+                "get_project_status",
+                json!({ "project": "x", "device": null }),
+            ),
+            (
+                "get_project_time",
+                json!({ "project": "x", "period": period }),
+            ),
+            ("list_uncommitted_projects", json!({})),
+            ("wake_device", json!({ "expectedTarget": "x" })),
+            ("request_wake", json!({ "relay": "x", "target": "y" })),
+            (
+                "request_file",
+                json!({ "device": "x", "entity": "y", "revision": 1 }),
+            ),
+            ("open_remote_access", json!({ "device": "x" })),
+            ("launch_game", json!({ "game": "x" })),
+            ("open_project", json!({ "project": "x", "editor": true })),
+            (
+                "propose_automation",
+                json!({ "name": "x", "trigger": { "type": "manual" },
+                    "steps": [{ "type": "wake_gamer_pc" }] }),
+            ),
+            ("shutdown_this_computer", json!({})),
+        ]
+        .into_iter()
+        .map(|(action, input)| json!({ "action": action, "input": input }))
+        .collect()
     }
 
     #[test]
-    fn every_catalog_entry_matches_the_typed_action_and_its_schema() {
+    fn every_catalog_entry_matches_one_typed_action_with_its_required_fields() {
+        let samples = samples();
+        assert_eq!(samples.len(), CATALOG.len());
         for (index, spec) in CATALOG.iter().enumerate() {
             assert!(CATALOG[..index].iter().all(|other| other.id != spec.id));
-            let value = sample(spec);
+            let value = samples
+                .iter()
+                .find(|sample| sample["action"] == spec.id)
+                .unwrap_or_else(|| panic!("{} sem exemplo", spec.id));
             let action: Action = serde_json::from_value(value.clone())
                 .unwrap_or_else(|error| panic!("{}: {error}", spec.id));
             assert_eq!(action.spec().id, spec.id);
-            // O esquema descreve todos os campos, com os nomes usados na entrada.
-            assert_eq!(serde_json::to_value(&action).unwrap(), value);
-            for field in spec.fields.iter().filter(|field| field.required) {
+            assert_eq!(serde_json::to_value(&action).unwrap(), *value);
+            // Só os campos opcionais podem faltar.
+            for field in value["input"].as_object().unwrap().keys() {
                 let mut incomplete = value.clone();
-                incomplete["input"]
-                    .as_object_mut()
-                    .unwrap()
-                    .remove(field.name);
-                assert!(serde_json::from_value::<Action>(incomplete).is_err());
+                incomplete["input"].as_object_mut().unwrap().remove(field);
+                let optional = matches!(
+                    (spec.id, field.as_str()),
+                    ("wake_device", "expectedTarget")
+                        | ("search_memory", "topic" | "period")
+                        | ("get_recent_context" | "get_project_status", "device")
+                );
+                assert_eq!(
+                    serde_json::from_value::<Action>(incomplete).is_ok(),
+                    optional,
+                    "{} {field}",
+                    spec.id
+                );
             }
-            assert_eq!(spec.input_schema()["additionalProperties"], false);
         }
     }
 

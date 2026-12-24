@@ -15,6 +15,7 @@ use super::{
     repository,
     service::MemoryService,
 };
+use crate::core::actions::queries::{Found, Topic};
 
 mod inventory;
 mod worker;
@@ -102,6 +103,17 @@ pub(crate) struct IndexQuery {
     limit: Option<usize>,
 }
 
+impl IndexQuery {
+    pub(super) fn simple(term: &str, kind: IndexKind, limit: usize) -> Self {
+        Self {
+            term: term.to_owned(),
+            kind: Some(kind),
+            limit: Some(limit),
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct IndexPage {
@@ -129,6 +141,30 @@ pub(crate) struct Entity {
     project_name: Option<String>,
     metadata: serde_json::Value,
     revision: i64,
+}
+
+impl IndexPage {
+    pub(super) fn into_entities(self) -> impl Iterator<Item = Entity> {
+        self.entities.into_iter()
+    }
+}
+
+impl Entity {
+    pub(super) fn found(self, topic: Topic) -> Found {
+        Found {
+            topic,
+            id: self.id,
+            title: self.name,
+            detail: None,
+            place: (self.kind == IndexKind::Files).then_some(self.source_label),
+            project: self.project_name,
+            owner: None,
+            observed_at_utc_ms: self.modified_at_utc_ms.unwrap_or(self.observed_at_utc_ms),
+            copied_at_utc_ms: None,
+            available: Some(self.available),
+            revision: Some(self.revision),
+        }
+    }
 }
 
 #[derive(Serialize)]
