@@ -48,6 +48,7 @@ mod relay;
 mod remote;
 mod routes;
 mod session;
+mod storage;
 mod sync;
 mod transfers;
 
@@ -57,6 +58,7 @@ pub(crate) use clipboard::ClipboardPeer;
 pub(crate) use deliveries::Queued;
 pub(crate) use remote::RemotePeer;
 use routes::{discovery_socket, local_address};
+pub(crate) use storage::StoragePeer;
 
 const PAIR_WAIT: Duration = Duration::from_secs(75);
 const PAIR_SETTLING: Duration = Duration::from_secs(8);
@@ -262,6 +264,8 @@ struct Inner {
     clipboard_arriving: Mutex<HashSet<String>>,
     /// Quem decide sobre a tela daqui.
     remote: std::sync::OnceLock<crate::remote::host::Host>,
+    /// Quem monta os totais de armazenamento daqui.
+    storage: std::sync::OnceLock<storage::Source>,
     /// Chave e servidor de passagem usados num teste, sem o cofre do sistema.
     #[cfg(test)]
     lab: std::sync::OnceLock<([u8; 32], crate::connect::internet::tests::Lab)>,
@@ -395,6 +399,7 @@ impl Connect {
             awake: Awake::default(),
             clipboard: std::sync::OnceLock::new(),
             clipboard_arriving: Mutex::default(),
+            storage: std::sync::OnceLock::new(),
             remote: std::sync::OnceLock::new(),
             #[cfg(test)]
             lab: std::sync::OnceLock::new(),

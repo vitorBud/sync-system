@@ -8,7 +8,7 @@ use crate::{
 };
 
 const APP_ID: i32 = 0x5359434e;
-const SCHEMA_VERSION: i32 = 10;
+const SCHEMA_VERSION: i32 = 11;
 pub(super) const COPIES: Source = Source {
     name: "connect",
     file: "connect.sqlite3",
@@ -173,6 +173,12 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
         tx.pragma_update(None, "user_version", 10)
             .map_err(io::Error::other)?;
     }
+    if version < 11 {
+        tx.execute_batch(include_str!("schema_v11.sql"))
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "user_version", 11)
+            .map_err(io::Error::other)?;
+    }
     tx.commit().map_err(io::Error::other)?;
     db.pragma_update(None, "secure_delete", true)
         .map_err(io::Error::other)?;
@@ -239,6 +245,9 @@ pub(super) fn without_permissions(copy: &mut Connection) -> rusqlite::Result<()>
             "UPDATE connect_peers SET remote_view=0,remote_control=0,remote_audio=0,
              remote_unattended_since=NULL,remote_unattended_until=NULL;",
         )?;
+    }
+    if version >= 11 {
+        tx.execute_batch("UPDATE connect_peers SET storage_view=0;")?;
     }
     tx.commit()
 }
@@ -409,6 +418,32 @@ pub(super) fn set_clipboard(
     if db.execute(
         "UPDATE connect_peers SET clipboard_send=?2,clipboard_receive=?3 WHERE fingerprint=?1",
         params![fingerprint, permission.send, permission.receive],
+    )? != 1
+    {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    Ok(())
+}
+
+/// Falso também para quem não está pareado.
+pub(super) fn storage_view(db: &Connection, fingerprint: &str) -> rusqlite::Result<bool> {
+    db.query_row(
+        "SELECT storage_view FROM connect_peers WHERE fingerprint=?1",
+        [fingerprint],
+        |row| row.get(0),
+    )
+    .optional()
+    .map(Option::unwrap_or_default)
+}
+
+pub(super) fn set_storage_view(
+    db: &Connection,
+    fingerprint: &str,
+    allowed: bool,
+) -> rusqlite::Result<()> {
+    if db.execute(
+        "UPDATE connect_peers SET storage_view=?2 WHERE fingerprint=?1",
+        params![fingerprint, allowed],
     )? != 1
     {
         return Err(rusqlite::Error::QueryReturnedNoRows);
@@ -822,6 +857,7 @@ mod tests {
             audio: true,
         };
         set_remote(&db, &peer, everything).unwrap();
+        set_storage_view(&db, &peer, true).unwrap();
         set_unattended(&db, &peer, Some((1, None))).unwrap();
         assert!(remote_standing(&db, &peer, 2).unwrap().unwrap().unattended);
         COPIES
@@ -846,6 +882,7 @@ mod tests {
             .unwrap();
         assert!(!enabled);
         assert!(!internet(&db).unwrap().0);
+        assert!(!storage_view(&db, &peer).unwrap());
         assert_eq!(
             remote_standing(&db, &peer, 2).unwrap(),
             Some(Standing::default())

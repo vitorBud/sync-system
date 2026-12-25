@@ -222,6 +222,7 @@ impl Connect {
             Operation::RemoteStream { session } => {
                 self.receive_remote(live, &mut channel, id, &body.from, Err(session))
             }
+            Operation::Storage => self.answer_storage(live, &mut channel, id, &body.from),
             Operation::Internet { address } => {
                 self.receive_internet(live, &mut channel, id, &body.from, address)
             }

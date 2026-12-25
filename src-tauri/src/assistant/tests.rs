@@ -852,3 +852,28 @@ fn a_local_model_answers_the_seven_questions() {
     println!("\nações: {:?}", bench.done.lock().unwrap());
     bench.finish();
 }
+
+#[test]
+fn the_assistant_explains_storage_and_has_no_way_to_clean_it() {
+    let tools = serde_json::to_string(&tools::definitions()).unwrap();
+    assert!(tools.contains("\"get_storage_report\""));
+    let names = crate::core::actions::CATALOG.iter().map(|spec| spec.id);
+    for name in names.chain(["get_storage_report"]) {
+        for verb in ["clean", "trash", "delete", "remove", "erase"] {
+            assert!(!name.contains(verb), "{name}");
+        }
+    }
+    let Some(bench) = Bench::new() else { return };
+    let id = bench.start(ProviderId::Ollama);
+    bench.ask(
+        &id,
+        "Limpe meu computador",
+        Gesture::Never,
+        vec![
+            Step::Call("clean_storage", json!({ "ids": [1] })),
+            Step::Say("Não consigo apagar nada."),
+        ],
+    );
+    assert!(bench.done.lock().unwrap().is_empty());
+    bench.finish();
+}

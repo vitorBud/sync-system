@@ -61,6 +61,16 @@ impl Effects for Desktop {
                     json!({ "active": status["transfers"], "recent": status["transferHistory"] }),
                 ))
             }
+            Action::GetStorageReport {} => {
+                let report = app
+                    .state::<crate::storage::Storage>()
+                    .report()
+                    .map_err(|problem| Failure::from(problem.explain()))?;
+                Ok(Outcome::completed(
+                    "Armazenamento consultado.",
+                    to_value(report)?,
+                ))
+            }
             Action::SearchGames { term } => Ok(Outcome::completed(
                 "Jogos consultados.",
                 to_value(games::search(

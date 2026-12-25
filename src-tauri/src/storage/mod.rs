@@ -687,6 +687,14 @@ pub(crate) fn setup(app: &App) -> io::Result<()> {
     Ok(())
 }
 
+/// O relatório que o Connect entrega a quem a pessoa permitiu.
+pub(crate) fn source(
+    app: &tauri::AppHandle,
+) -> Arc<dyn Fn() -> Option<report::Report> + Send + Sync> {
+    let storage = app.state::<Storage>().inner().clone();
+    Arc::new(move || storage.report().ok())
+}
+
 pub(crate) fn measure(app: &tauri::AppHandle) -> Option<diagnostics::Database> {
     let storage = app.state::<Storage>();
     let db = storage.db().ok()?;

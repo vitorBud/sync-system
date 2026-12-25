@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 
 /** O principal é a conta da pessoa no ChatGPT. O Ollama só responde numa emergência pedida por ela. */
 export type ProviderId = 'chatgpt' | 'ollama';
-export type Category = 'devices' | 'files' | 'projects' | 'activity' | 'games' | 'transfers';
+export type Category = 'devices' | 'files' | 'projects' | 'activity' | 'games' | 'transfers' | 'storage';
 
 export type Chatgpt = {
   signedIn: boolean; known: boolean; email: string | null; model: string | null;

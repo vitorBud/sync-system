@@ -6,6 +6,7 @@ use super::{
 use crate::{
     clipboard::offer::{Answer, Offer},
     remote::wire,
+    storage::report::Report,
 };
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
@@ -171,6 +172,8 @@ pub(super) enum Operation {
     RemoteStream {
         session: String,
     },
+    /// Pede os totais de armazenamento. Só com `Feature::Storage`.
+    Storage,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -220,5 +223,9 @@ pub(super) enum Reply {
     },
     Remote {
         answer: wire::Answer,
+    },
+    /// Sem relatório quando este par não pode ver.
+    Storage {
+        report: Option<Report>,
     },
 }

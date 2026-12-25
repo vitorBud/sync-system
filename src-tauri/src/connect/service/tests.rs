@@ -2,6 +2,7 @@ use super::*;
 
 mod away;
 mod remote;
+mod storage;
 
 #[cfg(windows)]
 fn peer(directory: &PathBuf, id: &str, name: &str) -> Connect {

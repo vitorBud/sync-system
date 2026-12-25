@@ -7,6 +7,7 @@ export const categoryLabels: Record<Category, { name: string; hint: string }> = 
   activity: { name: 'Atividade', hint: 'Aplicativos e o que estava em uso, com horários.' },
   games: { name: 'Jogos', hint: 'Nomes dos jogos instalados.' },
   transfers: { name: 'Transferências', hint: 'Nomes, tamanho e estado dos envios.' },
+  storage: { name: 'Armazenamento', hint: 'Só totais da análise. Nenhum nome de arquivo.' },
 };
 export const categories = Object.keys(categoryLabels) as Category[];
 
@@ -15,6 +16,7 @@ const tools: Record<string, [running: string, done: string]> = {
   get_device_status: ['Consultando um computador', 'Consultou um computador'],
   search_memory: ['Buscando na Memória', 'Buscou na Memória'],
   get_recent_context: ['Consultando a atividade recente', 'Consultou a atividade recente'],
+  get_storage_report: ['Consultando o armazenamento', 'Consultou o armazenamento'],
   get_project_status: ['Consultando um projeto', 'Consultou um projeto'],
   get_project_time: ['Estimando o tempo do projeto', 'Estimou o tempo do projeto'],
   list_uncommitted_projects: ['Conferindo os projetos no Git', 'Conferiu os projetos no Git'],

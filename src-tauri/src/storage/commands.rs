@@ -1,15 +1,21 @@
 //! Comandos da tela de armazenamento. O caminho de uma pasta vem só do seletor do sistema, e a
 //! limpeza só aceita a confirmação de uma prévia.
 
+use std::io;
+
 use tauri::{AppHandle, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
 use super::{
     found::{Group, Spot},
+    report::Report,
     Entry, Overview, Preview, Problem, Storage, Verdict,
 };
-use crate::core::actions::ActionCore;
+use crate::{
+    connect::{self, Connect, StoragePeer},
+    core::actions::ActionCore,
+};
 
 async fn call<T: Send + 'static>(
     window: &WebviewWindow,
@@ -136,4 +142,54 @@ pub(crate) async fn storage_clean(
         storage.clean(&token, &app.state::<ActionCore>().audit)
     })
     .await
+}
+
+/// Os computadores pareados e quais podem ver os totais daqui.
+#[tauri::command]
+pub(crate) async fn storage_peers(window: WebviewWindow) -> Result<Vec<StoragePeer>, String> {
+    peers(&window, Connect::storage_peers).await
+}
+
+#[tauri::command]
+pub(crate) async fn storage_allow(
+    window: WebviewWindow,
+    fingerprint: String,
+    allowed: bool,
+) -> Result<(), String> {
+    peers(&window, move |connect| {
+        connect.allow_storage(&fingerprint, allowed)
+    })
+    .await
+}
+
+/// Vazio quando o outro computador não permite.
+#[tauri::command]
+pub(crate) async fn storage_of_peer(
+    window: WebviewWindow,
+    fingerprint: String,
+) -> Result<Option<Report>, String> {
+    peers(&window, move |connect| connect.storage_of(&fingerprint)).await
+}
+
+async fn peers<T: Send + 'static>(
+    window: &WebviewWindow,
+    run: impl FnOnce(&Connect) -> io::Result<T> + Send + 'static,
+) -> Result<T, String> {
+    if window.label() != "main" {
+        return Err("Comando indisponível nesta janela.".into());
+    }
+    let app = window.app_handle().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let connect = connect::service(&app)
+            .ok_or("O SYNC Connect não abriu. Veja a tela do Connect para tentar de novo.")?;
+        run(&connect).map_err(|problem| match problem.kind() {
+            io::ErrorKind::NotConnected => "O outro computador não respondeu. Abra o SYNC nele e tente de novo.",
+            io::ErrorKind::Unsupported => "O SYNC do outro computador ainda não mostra o armazenamento. Atualize-o e tente de novo.",
+            io::ErrorKind::PermissionDenied => "Os dois computadores precisam estar pareados. Confira na tela do Connect.",
+            _ => "Não foi possível falar com o outro computador. Tente de novo.",
+        })
+    })
+    .await
+    .map_err(|_| "O SYNC Connect não respondeu. Tente de novo.".to_owned())?
+    .map_err(str::to_owned)
 }

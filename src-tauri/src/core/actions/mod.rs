@@ -29,6 +29,8 @@ pub(crate) use runner::{ActionCore, Authority, Cancel, Failure, Outcome};
 pub(crate) enum Action {
     ListDevices {},
     GetTransferStatus {},
+    /// Só totais. A limpeza não é uma ação: nenhuma automação e nenhuma IA consegue pedi-la.
+    GetStorageReport {},
     SearchGames {
         term: String,
     },
@@ -159,6 +161,13 @@ pub(crate) static CATALOG: &[Spec] = &[
         id: "get_transfer_status",
         title: "Consultar transferências",
         description: "Mostra os envios e recebimentos de arquivos em andamento.",
+        risk: Risk::Query,
+        permission: Permission::ThisComputer,
+    },
+    Spec {
+        id: "get_storage_report",
+        title: "Consultar o armazenamento",
+        description: "Mostra os totais da última análise de espaço deste computador.",
         risk: Risk::Query,
         permission: Permission::ThisComputer,
     },
@@ -309,6 +318,7 @@ impl Action {
         match self {
             Self::ListDevices {} => "list_devices",
             Self::GetTransferStatus {} => "get_transfer_status",
+            Self::GetStorageReport {} => "get_storage_report",
             Self::SearchGames { .. } => "search_games",
             Self::GetDeviceStatus { .. } => "get_device_status",
             Self::SearchMemory { .. } => "search_memory",
@@ -350,6 +360,7 @@ mod tests {
         [
             ("list_devices", json!({})),
             ("get_transfer_status", json!({})),
+            ("get_storage_report", json!({})),
             ("search_games", json!({ "term": "x" })),
             ("get_device_status", json!({ "device": "x" })),
             (
@@ -437,6 +448,9 @@ mod tests {
         for value in [
             json!({ "action": "run_shell", "input": { "command": "ls" } }),
             json!({ "action": "launch_game", "input": { "game": "x", "path": "/bin/sh" } }),
+            // A limpeza aparece no registro, mas não existe como ação.
+            json!({ "action": "clean_storage", "input": {} }),
+            json!({ "action": "get_storage_report", "input": { "clean": true } }),
             json!({ "action": "shutdown_this_computer", "input": { "force": true } }),
             json!({ "action": "open_application", "input": { "application": "x", "path": "/bin/sh" } }),
             json!({ "action": "send_file", "input": { "device": "x", "file": "/etc/passwd" } }),

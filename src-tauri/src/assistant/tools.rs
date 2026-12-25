@@ -142,6 +142,12 @@ pub(super) fn definitions() -> Value {
             &[],
         ),
         tool(
+            "get_storage_report",
+            "Mostra os totais de espaço deste computador na última análise: discos, categorias e grupos. Não tem nomes de arquivos. Serve só para explicar: você não pode apagar nada, e a pessoa limpa na tela Armazenamento.",
+            json!({}),
+            &[],
+        ),
+        tool(
             "search_games",
             "Busca jogos instalados neste computador, que podem ser abertos aqui.",
             json!({ "query": words }),
@@ -829,6 +835,39 @@ impl Desk<'_> {
         self.finish(answer, body, 0)
     }
 
+    fn storage(&self, data: &Value) -> Answer {
+        let mut answer = Answer::default();
+        answer.categories.insert(Category::Storage);
+        let at = data["analyzedAtUtcMs"].as_i64();
+        let mut body = Map::from_iter([
+            ("disks".to_owned(), data["disks"].clone()),
+            ("unit".to_owned(), "bytes".into()),
+        ]);
+        match at {
+            Some(at) => {
+                body.insert("analyzedAt".into(), self.clock.format(at).into());
+                body.insert("categories".into(), data["sizes"].clone());
+                body.insert("groups".into(), data["groups"].clone());
+                body.insert(
+                    "meaning".into(),
+                    json!({
+                        "candidate": "pode ser refeito ou tem outra cópia igual",
+                        "review": "só a pessoa sabe se ainda precisa",
+                        "keep": "o SYNC não remove",
+                        "frees": "o máximo que o disco ganha depois de a pessoa esvaziar a Lixeira",
+                    }),
+                );
+            }
+            None => {
+                body.insert(
+                    "analysis".into(),
+                    "Ainda não houve análise. A pessoa começa uma na tela Armazenamento.".into(),
+                );
+            }
+        }
+        self.finish(answer, body, 0)
+    }
+
     fn games(&self, data: &Value) -> Result<Answer, Failure> {
         let mut answer = Answer::default();
         answer.categories.insert(Category::Games);
@@ -1047,6 +1086,11 @@ impl Desk<'_> {
                 let Nothing {} = parse(input)?;
                 self.require(Category::Transfers)?;
                 self.transfers(&self.query(&Action::GetTransferStatus {})?.data)
+            }
+            "get_storage_report" => {
+                let Nothing {} = parse(input)?;
+                self.require(Category::Storage)?;
+                self.storage(&self.query(&Action::GetStorageReport {})?.data)
             }
             "search_games" => {
                 let ByWords { query } = parse(input)?;
@@ -1311,6 +1355,7 @@ pub(super) fn preview(desk: &Desk<'_>, category: Category) -> Result<String, Fai
         Category::Activity => ("get_recent_context", json!({})),
         Category::Games => ("search_games", json!({ "query": "" })),
         Category::Transfers => ("get_transfer_status", json!({})),
+        Category::Storage => ("get_storage_report", json!({})),
     };
     let answer = |tool: &str, input: &Value| match desk.plan(tool, input)? {
         Plan::Answer(answer) => Ok(answer.content),

@@ -30,6 +30,8 @@ pub(super) enum Feature {
     Internet,
     /// Ver e controlar a tela pelo próprio SYNC.
     Remote,
+    /// Totais de armazenamento, só para ver.
+    Storage,
 }
 
 /// O que esta versão oferece.
@@ -43,6 +45,7 @@ const LOCAL: &[Feature] = &[
     Feature::Clipboard,
     Feature::Internet,
     Feature::Remote,
+    Feature::Storage,
 ];
 /// O que a 0.2.3 já fazia, sem anunciar.
 const BASELINE: &[Feature] = &[Feature::SharedMemory, Feature::Files, Feature::Bridge];
@@ -59,6 +62,7 @@ impl Feature {
             Self::Clipboard => "clipboard",
             Self::Internet => "internet",
             Self::Remote => "remote",
+            Self::Storage => "storage",
         }
     }
 }

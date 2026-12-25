@@ -44,16 +44,18 @@ pub(crate) enum Category {
     Activity,
     Games,
     Transfers,
+    Storage,
 }
 
 impl Category {
-    pub(crate) const ALL: [Self; 6] = [
+    pub(crate) const ALL: [Self; 7] = [
         Self::Devices,
         Self::Files,
         Self::Projects,
         Self::Activity,
         Self::Games,
         Self::Transfers,
+        Self::Storage,
     ];
 
     pub(crate) fn of(topic: Topic) -> Self {
@@ -73,6 +75,7 @@ impl Category {
             Self::Activity => "atividade e aplicativos",
             Self::Games => "jogos",
             Self::Transfers => "transferências",
+            Self::Storage => "armazenamento",
         }
     }
 }
