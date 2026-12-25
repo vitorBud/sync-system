@@ -4,7 +4,7 @@ use std::{
     io,
     ptr::{self, NonNull},
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering},
         Arc,
     },
 };
@@ -27,11 +27,42 @@ use objc2_video_toolbox::{
 
 use crate::remote::desk::Sink;
 
+/// O que o codificador deixou de entregar. Com o computador ocupado, ele descarta um quadro ou outro,
+/// e isso não é o fim da captura.
+#[derive(Default)]
+struct Gaps {
+    /// A imagem de quem vê ficou para trás.
+    behind: AtomicBool,
+    /// O próximo quadro precisa ser completo.
+    key: AtomicBool,
+    score: AtomicU32,
+}
+impl Gaps {
+    /// Cerca de cinco segundos só de descartes, ou dez erros seguidos.
+    const LIMIT: u32 = 300;
+
+    fn delivered(&self) {
+        self.score.store(0, Ordering::Release);
+    }
+
+    /// Falso quando não adianta continuar.
+    fn missed(&self, wanted_key: bool, error: bool) -> bool {
+        // Um descarte fica fora da sequência. Depois de um erro, ela não é confiável.
+        if wanted_key || error {
+            self.key.store(true, Ordering::Release);
+        }
+        self.behind.store(true, Ordering::Release);
+        let weight = if error { Self::LIMIT / 10 } else { 1 };
+        self.score.fetch_add(weight, Ordering::AcqRel) + weight < Self::LIMIT
+    }
+}
+
 pub(super) struct Encoder {
     session: CFRetained<VTCompressionSession>,
     sink: Arc<dyn Sink>,
     /// Quadros que entraram e ainda não saíram.
     inside: Arc<AtomicUsize>,
+    gaps: Arc<Gaps>,
 }
 
 // O VideoToolbox aceita chamadas de várias threads para a mesma sessão.
@@ -85,6 +116,7 @@ impl Encoder {
             session: unsafe { CFRetained::from_raw(session) },
             sink,
             inside: Arc::default(),
+            gaps: Arc::default(),
         };
         let number = CFNumber::new_i32;
         unsafe {
@@ -135,19 +167,31 @@ impl Encoder {
         self.inside.load(Ordering::Acquire) >= 2
     }
 
+    /// O último quadro não chegou a sair. Uma tela parada não mandaria outro.
+    pub(super) fn behind(&self) -> bool {
+        self.gaps.behind.load(Ordering::Acquire)
+    }
+
     /// Entrega um quadro. O resultado sai pelo `Sink`, em outra thread.
     pub(super) fn encode(&self, image: &CVImageBuffer, at_us: i64, key: bool) -> io::Result<()> {
+        let key = self.gaps.key.swap(false, Ordering::AcqRel) || key;
+        self.gaps.behind.store(false, Ordering::Release);
         let (sink, inside) = (self.sink.clone(), self.inside.clone());
+        let gaps = self.gaps.clone();
         let done = RcBlock::new(
             move |code: i32, _: VTEncodeInfoFlags, sample: *mut CMSampleBuffer| {
                 inside.fetch_sub(1, Ordering::AcqRel);
-                let data = (code == 0)
-                    .then(|| unsafe { sample.as_ref() })
-                    .flatten()
+                let sample = unsafe { sample.as_ref() };
+                let dropped = code == 0 && sample.is_none();
+                let data = sample
+                    .filter(|_| code == 0)
                     .and_then(|sample| unsafe { annex_b(sample) });
                 match data {
-                    Some((data, key)) => sink.video(key, at_us.max(0) as u64, &data),
-                    // Sem este quadro, os próximos não têm em que se apoiar.
+                    Some((data, key)) => {
+                        gaps.delivered();
+                        sink.video(key, at_us.max(0) as u64, &data);
+                    }
+                    None if gaps.missed(key, !dropped) => {}
                     None => sink.lost(),
                 }
             },
@@ -228,10 +272,14 @@ unsafe fn annex_b(sample: &CMSampleBuffer) -> Option<(Vec<u8>, bool)> {
 mod tests {
     use super::*;
     use objc2_core_video::{CVPixelBuffer, CVPixelBufferCreate};
-    use std::sync::Mutex;
+    use std::{
+        sync::Mutex,
+        thread,
+        time::{Duration, Instant},
+    };
 
     #[derive(Default)]
-    struct Kept(Mutex<Vec<(bool, u64, Vec<u8>)>>);
+    struct Kept(Mutex<Vec<(bool, u64, Vec<u8>)>>, AtomicBool);
     impl Sink for Kept {
         fn room(&self) -> bool {
             true
@@ -241,7 +289,7 @@ mod tests {
         }
         fn audio(&self, _: u64, _: &[u8]) {}
         fn lost(&self) {
-            panic!("frame lost");
+            self.1.store(true, Ordering::Release);
         }
     }
 
@@ -264,21 +312,50 @@ mod tests {
         };
         assert_eq!(code, 0);
         let image = unsafe { CFRetained::from_raw(NonNull::new(image).unwrap()) };
-        for frame in 0..12 {
+        // Como na captura: espera quando o codificador está cheio e repete o que ele descartou.
+        let end = Instant::now() + Duration::from_secs(20);
+        let mut sent = 0;
+        while kept.0.lock().unwrap().len() < 12 {
+            assert!(Instant::now() < end, "o codificador parou de entregar");
+            if encoder.full() || sent >= 12 && !encoder.behind() {
+                thread::sleep(Duration::from_millis(2));
+                continue;
+            }
             encoder
-                .encode(&image, 1_000_000 + frame * 16_667, matches!(frame, 0 | 8))
+                .encode(&image, 1_000_000 + sent * 16_667, matches!(sent, 0 | 8))
                 .unwrap();
+            sent += 1;
         }
         encoder.set_rate(1_000).unwrap();
         drop(encoder);
+        assert!(!kept.1.load(Ordering::Acquire));
         let kept = kept.0.lock().unwrap();
-        assert_eq!(kept.len(), 12);
-        for (index, (key, at, data)) in kept.iter().enumerate() {
-            assert_eq!(*key, matches!(index, 0 | 8), "{index}");
-            assert_eq!(*at, 1_000_000 + index as u64 * 16_667);
+        assert!(kept.windows(2).all(|pair| pair[0].1 < pair[1].1));
+        for (key, _, data) in kept.iter() {
             assert!(data.starts_with(&[0, 0, 0, 1]));
             // Um quadro-chave começa pelo SPS, de onde quem vê tira o formato.
             assert_eq!(data[4] & 31 == 7, *key);
         }
+        // Sem descarte, exatamente o primeiro e o nono. Com descarte, o seguinte assume.
+        let keys: Vec<_> = kept.iter().filter(|frame| frame.0).map(|f| f.1).collect();
+        assert_eq!(keys.len(), 2);
+        assert!(kept[0].0 && keys[1] >= 1_000_000 + 8 * 16_667);
+        if sent == 12 {
+            assert_eq!(keys[1], 1_000_000 + 8 * 16_667);
+        }
+    }
+
+    #[test]
+    fn a_dropped_frame_is_not_the_end_of_the_session() {
+        let gaps = Gaps::default();
+        assert!(gaps.missed(false, false));
+        assert!(gaps.behind.load(Ordering::Acquire) && !gaps.key.load(Ordering::Acquire));
+        assert!(gaps.missed(true, false) && gaps.key.load(Ordering::Acquire));
+        gaps.delivered();
+        assert!((1..Gaps::LIMIT).all(|_| gaps.missed(false, false)));
+        assert!(!gaps.missed(false, false));
+        gaps.delivered();
+        assert!((1..10).all(|_| gaps.missed(false, true)));
+        assert!(!gaps.missed(false, true));
     }
 }

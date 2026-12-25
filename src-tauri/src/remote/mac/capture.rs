@@ -89,7 +89,7 @@ impl Shared {
         let due = self.last.lock().is_ok_and(|mut last| {
             let settling = last.settle > 0 && last.changed.elapsed() > STILL;
             last.settle -= settling as u8;
-            last.key || last.skipped || settling
+            last.key || last.skipped || settling || self.encoder.behind()
         });
         if due {
             self.frame(None, clock());
