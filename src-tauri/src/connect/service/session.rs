@@ -214,6 +214,9 @@ impl Connect {
             Operation::AssistantUse { allowed } => {
                 self.receive_assistant_use(live, &mut channel, id, &body.from, allowed)
             }
+            Operation::Clipboard { offer } => {
+                self.receive_clipboard(live, &mut channel, id, &body.from, &offer)
+            }
             Operation::Features { names } => {
                 if !channel.features || !names.valid() {
                     return Err(denied());

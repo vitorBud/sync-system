@@ -14,7 +14,7 @@ use tauri::{Manager, State, WebviewWindow};
 use tauri_plugin_notification::NotificationExt;
 
 use super::{
-    events::{Event, Events, Received, RequestKind, Topic, TransferResult},
+    events::{ClipboardNotice, Event, Events, Received, RequestKind, Topic, TransferResult},
     settings::replace_file,
 };
 
@@ -25,6 +25,7 @@ pub(crate) struct Preferences {
     transfers: bool,
     automations: bool,
     devices: bool,
+    clipboard: bool,
 }
 
 impl Default for Preferences {
@@ -35,6 +36,7 @@ impl Default for Preferences {
             automations: true,
             // Computadores entram e saem o dia todo.
             devices: false,
+            clipboard: true,
         }
     }
 }
@@ -113,6 +115,24 @@ fn message(event: &Event, wanted: Preferences) -> Option<&'static str> {
                 "Um computador pareado parou de responder. Isso não confirma que ele foi desligado."
             },
         ),
+        Event::Clipboard(notice) => (
+            wanted.clipboard,
+            match notice {
+                ClipboardNotice::Arrived => {
+                    "Um computador pareado enviou algo para a sua área de transferência."
+                }
+                ClipboardNotice::Sent => "A área de transferência foi enviada.",
+                ClipboardNotice::PartlySent => {
+                    "Nem todos os computadores receberam. Abra o SYNC para ver quais."
+                }
+                ClipboardNotice::Unsent => {
+                    "Nenhum computador confirmou o recebimento. Abra o SYNC para ver o motivo."
+                }
+                ClipboardNotice::Stopped => {
+                    "A área de transferência não foi enviada. Abra o SYNC para ver o motivo."
+                }
+            },
+        ),
         _ => return None,
     };
     enabled.then_some(text)
@@ -160,6 +180,7 @@ pub(crate) fn setup(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> 
         Topic::Transfers,
         Topic::Automations,
         Topic::Presence,
+        Topic::Clipboard,
     ]);
     let app = app.handle().clone();
     std::thread::Builder::new()
@@ -228,6 +249,7 @@ mod tests {
             transfers: false,
             automations: false,
             devices: false,
+            clipboard: false,
         };
         let away = Event::Presence {
             fingerprint: "segredo".into(),

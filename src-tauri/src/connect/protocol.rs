@@ -3,6 +3,7 @@ use super::{
     features::Names,
     shared::{Cursor, Page},
 };
+use crate::clipboard::offer::{Answer, Offer};
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
 use uuid::Uuid;
@@ -148,6 +149,11 @@ pub(super) enum Operation {
     AssistantUse {
         allowed: bool,
     },
+    /// Um item da área de transferência. Os bytes só seguem depois de `Answer::Ready`.
+    /// Só com `Feature::Clipboard`.
+    Clipboard {
+        offer: Offer,
+    },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -191,5 +197,8 @@ pub(super) enum Reply {
     /// Sem endereço quando a oferta não foi aceita.
     RouteDecision {
         endpoint: Option<String>,
+    },
+    Clipboard {
+        answer: Answer,
     },
 }

@@ -1,8 +1,23 @@
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager,
+    AppHandle, Manager, Wry,
 };
+
+/// Itens da bandeja que acompanham a área de transferência.
+struct ClipboardItems {
+    send: MenuItem<Wry>,
+    pause: CheckMenuItem<Wry>,
+}
+
+/// `sharing` diz se há o que enviar, e `active` se há o que pausar.
+pub(crate) fn show_clipboard(app: &AppHandle, sharing: bool, active: bool, paused: bool) {
+    if let Some(items) = app.try_state::<ClipboardItems>() {
+        let _ = items.send.set_enabled(sharing && !paused);
+        let _ = items.pause.set_enabled(active);
+        let _ = items.pause.set_checked(active && paused);
+    }
+}
 
 pub fn show(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window("main") {
@@ -17,7 +32,38 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let show_item = MenuItem::with_id(app, "show", "Mostrar Sync System", true, None::<&str>)?;
     let minimize_item = MenuItem::with_id(app, "minimize", "Minimizar", true, None::<&str>)?;
     let quit_item = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show_item, &minimize_item, &quit_item])?;
+    let send_item = MenuItem::with_id(
+        app,
+        "clipboard-send",
+        "Enviar área de transferência",
+        false,
+        None::<&str>,
+    )?;
+    let pause_item = CheckMenuItem::with_id(
+        app,
+        "clipboard-pause",
+        "Pausar área de transferência",
+        false,
+        false,
+        None::<&str>,
+    )?;
+    let menu = Menu::with_items(
+        app,
+        &[
+            &show_item,
+            &minimize_item,
+            &PredefinedMenuItem::separator(app)?,
+            &send_item,
+            &pause_item,
+            &PredefinedMenuItem::separator(app)?,
+            &quit_item,
+        ],
+    )?;
+    app.manage(ClipboardItems {
+        send: send_item,
+        pause: pause_item,
+    });
+    crate::clipboard::show_in_tray(app.handle());
     let icon = app
         .default_window_icon()
         .ok_or("Ícone do aplicativo indisponível")?
@@ -34,6 +80,14 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
                 "minimize" => app
                     .get_webview_window("main")
                     .map_or(Ok(()), |w| w.minimize()),
+                "clipboard-send" => {
+                    crate::clipboard::send_in_background(app);
+                    Ok(())
+                }
+                "clipboard-pause" => {
+                    crate::clipboard::toggle_pause(app);
+                    Ok(())
+                }
                 "quit" => {
                     app.exit(0);
                     Ok(())

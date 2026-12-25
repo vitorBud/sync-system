@@ -1,5 +1,6 @@
 mod assistant;
 mod automations;
+mod clipboard;
 mod connect;
 mod core;
 mod desktop;
@@ -40,6 +41,7 @@ pub fn run() {
             remote_computers::setup(app)?;
             integrations::games::setup_games_store(app)?;
             memory::setup(app);
+            clipboard::setup(app)?;
             connect::setup(app);
             automations::setup(app)?;
             assistant::setup(app);
@@ -47,7 +49,9 @@ pub fn run() {
         });
 
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    let builder = builder.plugin(tauri_plugin_dialog::init());
+    let builder = builder
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build());
 
     let builder = builder.invoke_handler(tauri::generate_handler![
         core::device_catalog,
@@ -95,6 +99,21 @@ pub fn run() {
         automations::commands::automation_remove_network,
         automations::commands::automation_pick_application,
         automations::commands::automation_pick_file,
+        clipboard::commands::clipboard_overview,
+        clipboard::commands::clipboard_choose,
+        clipboard::commands::clipboard_pause,
+        clipboard::commands::clipboard_resume,
+        clipboard::commands::clipboard_allow,
+        clipboard::commands::clipboard_send,
+        clipboard::commands::clipboard_applications,
+        clipboard::commands::clipboard_block,
+        clipboard::commands::clipboard_unblock,
+        clipboard::commands::clipboard_history,
+        clipboard::commands::clipboard_reveal,
+        clipboard::commands::clipboard_copy,
+        clipboard::commands::clipboard_pin,
+        clipboard::commands::clipboard_forget,
+        clipboard::commands::clipboard_clear,
         core::recovery::storage_copies,
         core::recovery::storage_restore,
         core::notifications::notification_preferences,

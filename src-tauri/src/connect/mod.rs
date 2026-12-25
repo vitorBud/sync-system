@@ -27,7 +27,7 @@ use crate::{
 use commands::ConnectError;
 #[cfg(test)]
 pub(crate) use service::tests as fixture;
-pub(crate) use service::Connect;
+pub(crate) use service::{ClipboardPeer, Connect};
 
 /// O serviço pode faltar quando o banco não abre. Nesse caso a tela oferece uma cópia de
 /// segurança, e o serviço volta sem reabrir o aplicativo.
@@ -134,7 +134,9 @@ fn open(app: &AppHandle, directory: &Path) -> Option<Connect> {
     });
     let memory = app.state::<MemoryService>().inner().clone();
     let events = app.state::<Events>().inner().clone();
-    Connect::open(directory.to_owned(), callback, Some(memory), events).ok()
+    let connect = Connect::open(directory.to_owned(), callback, Some(memory), events).ok()?;
+    connect.receive_clipboard_with(crate::clipboard::inbox(app));
+    Some(connect)
 }
 
 pub(crate) fn setup(app: &App) {

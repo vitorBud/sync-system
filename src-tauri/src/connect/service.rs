@@ -40,6 +40,7 @@ use super::{
 mod anywhere;
 mod assistant;
 mod capabilities;
+mod clipboard;
 mod deliveries;
 mod pairing;
 mod relay;
@@ -50,6 +51,7 @@ mod transfers;
 
 pub(in crate::connect) use anywhere::RouteTest;
 use anywhere::{RouteOffer, RouteOfferView};
+pub(crate) use clipboard::ClipboardPeer;
 pub(crate) use deliveries::Queued;
 use routes::{discovery_socket, local_address};
 
@@ -242,6 +244,10 @@ struct Inner {
     memory: Option<MemoryService>,
     transfers: Book,
     awake: Awake,
+    /// Quem recebe a área de transferência dos pares.
+    clipboard: std::sync::OnceLock<Arc<dyn crate::clipboard::offer::Inbox>>,
+    /// Pares com um item da área de transferência chegando agora.
+    clipboard_arriving: Mutex<HashSet<String>>,
 }
 
 #[derive(Clone)]
@@ -354,6 +360,8 @@ impl Connect {
             memory,
             transfers: Book::default(),
             awake: Awake::default(),
+            clipboard: std::sync::OnceLock::new(),
+            clipboard_arriving: Mutex::default(),
         })))
     }
 

@@ -1,10 +1,13 @@
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use std::{fs, io, path::Path};
 
-use crate::core::{backup::Source, diagnostics};
+use crate::{
+    clipboard::offer::Permission as ClipboardPermission,
+    core::{backup::Source, diagnostics},
+};
 
 const APP_ID: i32 = 0x5359434e;
-const SCHEMA_VERSION: i32 = 7;
+const SCHEMA_VERSION: i32 = 8;
 pub(super) const COPIES: Source = Source {
     name: "connect",
     file: "connect.sqlite3",
@@ -140,6 +143,12 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
         tx.pragma_update(None, "user_version", 7)
             .map_err(io::Error::other)?;
     }
+    if version < 8 {
+        tx.execute_batch(include_str!("schema_v8.sql"))
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "user_version", 8)
+            .map_err(io::Error::other)?;
+    }
     tx.commit().map_err(io::Error::other)?;
     db.pragma_update(None, "secure_delete", true)
         .map_err(io::Error::other)?;
@@ -191,6 +200,9 @@ pub(super) fn without_permissions(copy: &mut Connection) -> rusqlite::Result<()>
     }
     if version >= 7 {
         tx.execute_batch("UPDATE connect_peers SET assistant_allowed=0,assistant_granted=0;")?;
+    }
+    if version >= 8 {
+        tx.execute_batch("UPDATE connect_peers SET clipboard_send=0,clipboard_receive=0;")?;
     }
     tx.commit()
 }
@@ -273,6 +285,38 @@ pub(super) fn peers(db: &Connection) -> rusqlite::Result<Vec<Peer>> {
 
 pub(super) fn find(db: &Connection, fingerprint: &str) -> rusqlite::Result<Option<Peer>> {
     db.query_row("SELECT fingerprint,installation,name,address,last_seen,private_endpoint,previous FROM connect_peers WHERE fingerprint=?1", [fingerprint], peer).optional()
+}
+
+pub(super) fn clipboard(
+    db: &Connection,
+    fingerprint: &str,
+) -> rusqlite::Result<Option<ClipboardPermission>> {
+    db.query_row(
+        "SELECT clipboard_send,clipboard_receive FROM connect_peers WHERE fingerprint=?1",
+        [fingerprint],
+        |row| {
+            Ok(ClipboardPermission {
+                send: row.get(0)?,
+                receive: row.get(1)?,
+            })
+        },
+    )
+    .optional()
+}
+
+pub(super) fn set_clipboard(
+    db: &Connection,
+    fingerprint: &str,
+    permission: ClipboardPermission,
+) -> rusqlite::Result<()> {
+    if db.execute(
+        "UPDATE connect_peers SET clipboard_send=?2,clipboard_receive=?3 WHERE fingerprint=?1",
+        params![fingerprint, permission.send, permission.receive],
+    )? != 1
+    {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    Ok(())
 }
 
 pub(super) fn assistant_allowed(

@@ -30,6 +30,17 @@ pub(crate) enum TransferResult {
     Failed,
 }
 
+/// Resultado de um pedido feito fora da janela do SYNC, ou um item que alguém enviou para cá.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClipboardNotice {
+    Arrived,
+    Sent,
+    PartlySent,
+    Unsent,
+    /// O conteúdo não pôde sair deste computador.
+    Stopped,
+}
+
 /// Suspensão e bloqueio deste computador, segundo o sistema.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Power {
@@ -77,6 +88,7 @@ pub(crate) enum Event {
         success: bool,
     },
     AutomationsChanged,
+    Clipboard(ClipboardNotice),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -91,6 +103,7 @@ pub(crate) enum Topic {
     Games,
     Applications,
     Automations,
+    Clipboard,
 }
 
 impl Event {
@@ -105,6 +118,7 @@ impl Event {
             Self::Game { .. } => Topic::Games,
             Self::Application { .. } => Topic::Applications,
             Self::AutomationFinished { .. } | Self::AutomationsChanged => Topic::Automations,
+            Self::Clipboard(_) => Topic::Clipboard,
         }
     }
 }

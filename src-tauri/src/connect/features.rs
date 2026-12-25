@@ -24,6 +24,8 @@ pub(super) enum Feature {
     Deliveries,
     /// Aviso de que as cópias deste computador podem ir a um provedor de IA externo.
     AssistantUse,
+    /// Texto, links e imagens da área de transferência.
+    Clipboard,
 }
 
 /// O que esta versão oferece.
@@ -34,6 +36,7 @@ const LOCAL: &[Feature] = &[
     Feature::Routes,
     Feature::Deliveries,
     Feature::AssistantUse,
+    Feature::Clipboard,
 ];
 /// O que a 0.2.3 já fazia, sem anunciar.
 const BASELINE: &[Feature] = &[Feature::SharedMemory, Feature::Files, Feature::Bridge];
@@ -47,6 +50,7 @@ impl Feature {
             Self::Routes => "routes",
             Self::Deliveries => "deliveries",
             Self::AssistantUse => "assistantUse",
+            Self::Clipboard => "clipboard",
         }
     }
 }

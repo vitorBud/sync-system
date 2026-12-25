@@ -103,7 +103,7 @@ impl Connect {
         }
     }
 
-    pub(in crate::connect) fn revoke(&self, fingerprint: &str) -> io::Result<()> {
+    pub(crate) fn revoke(&self, fingerprint: &str) -> io::Result<()> {
         if !protocol::valid_fingerprint(fingerprint) {
             return Err(denied());
         }
@@ -136,6 +136,9 @@ impl Connect {
             live.disconnect(Some(fingerprint));
         }
         drop(state);
+        if let Some(inbox) = self.0.clipboard.get() {
+            inbox.unpaired(fingerprint);
+        }
         deliveries::discard(leftovers.unwrap_or_default());
         self.changed();
         Ok(())
