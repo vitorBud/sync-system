@@ -34,6 +34,13 @@
 - Uma atualização da Memória não fecha mais o contexto aberto, não move a lista que você está lendo e não troca os itens recentes sob o cursor.
 - As contagens do Git agora coincidem com o `git status`: conflitos, renomeações com edição, permissões, links, pastas apagadas e o seu arquivo global de exclusões. Repositórios com milhares de arquivos são lidos por inteiro, e uma leitura parcial diz o motivo.
 - Configuração inicial em cinco passos numa instalação nova: tipo e nome do computador, Connect, pareamento, pastas e início com o sistema. Cada passo pode ser pulado, e ela pode ser aberta de novo em Configurações ou pela central de comandos.
+- As automações ganham novos gatilhos: dias da semana, computador que responde ou para de responder, entrada ou saída de uma rede, arquivo novo numa pasta e transferência terminada. O gatilho de programa passa a funcionar também no macOS.
+- Condições nas automações, com "e" e "ou": horário, computador, rede, tomada e programa aberto.
+- Novas ações: avisar, pedir confirmação, abrir aplicativo ou projeto, enviar ou pedir arquivo, despertar pelo Bridge, resumo do dia e suspender. Cada uma tem prazo, novas tentativas e a escolha de parar ou seguir.
+- Cada regra pede autorização para as ações sensíveis, e mudar a regra pede de novo. Uma regra que dispara a si mesma é interrompida.
+- "Testar sem executar" mostra o que uma automação faria agora. O histórico guarda o resultado de cada passo por 7, 30 ou 90 dias.
+- As regras da 0.2.3 continuam valendo, e o arquivo antigo não é alterado. As que desligam o computador pedem autorização, se a confirmação estava ligada.
+- Quatro modelos prontos de automação, e regras manuais na central de comandos.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

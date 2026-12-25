@@ -94,9 +94,9 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 2. **Esperado:** aparece um aviso sem nome de arquivo ou computador. Com o SYNC em primeiro plano, não aparece.
 3. Desligue "Transferências" em Configurações e repita. **Esperado:** nenhum aviso ao terminar.
 
-### V4. Automação por programa (Windows)
-1. Crie uma regra para quando um jogo abrir e outra para quando fechar.
-2. Abra e feche o jogo. **Esperado:** cada regra roda uma vez e aparece no "Registro de ações".
+### V4. Automação por programa (Windows e macOS)
+1. Crie uma regra para quando um programa abrir e outra para quando fechar, cada uma com um aviso.
+2. Abra e feche o programa. **Esperado:** cada regra roda uma vez e aparece no histórico das Automações.
 
 ### V5. Consumo em uso prolongado (os três computadores)
 1. Depois de atualizar, abra Configurações, "Uso do computador", e exporte o relatório.
@@ -131,6 +131,25 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 2. Adicione uma pasta de outro disco sem marcar a opção. **Esperado:** recusa explicada. Marque e escolha de novo. **Esperado:** pasta com o selo "Outro disco" e busca funcionando.
 3. Compartilhe essa pasta e desligue a busca dela. **Esperado:** os resultados saem do outro computador na próxima conexão.
 4. Tente um pendrive. **Esperado:** recusa explicada.
+
+### R1. Regras antigas (computador com a 0.2.3 e automações)
+1. Anote as regras. Copie `automations.json` da pasta de configuração e atualize.
+2. **Esperado:** todas aparecem com o mesmo gatilho e as mesmas ações. As que desligam o PC pedem autorização, se "Confirmar desligamento" estava ligado.
+3. Mude uma regra. **Esperado:** `automations.json` continua igual à cópia.
+
+### R2. Chegar em casa (MacBook e PC Gamer)
+1. Em casa, use o modelo "Ligar o PC ao chegar em casa", guarde a rede com um nome e ative.
+2. Saia da rede e volte, com o PC suspenso. **Esperado:** o histórico mostra o despertar como "Solicitada", e o PC liga.
+3. Repita com a VPN ligada. **Esperado:** a regra não roda, ou roda só depois que a VPN deixar de ser a rota principal.
+
+### R3. Sugerir um download (MacBook e PC Gamer)
+1. Use o modelo de envio de download, escolha a pasta e autorize. Baixe um arquivo.
+2. **Esperado:** a pergunta mostra o nome do arquivo em qualquer tela. "Não" encerra sem enviar. "Sim" envia, e o outro computador ainda pede o aceite.
+3. Troque o computador de destino. **Esperado:** a regra fica desativada e pede nova autorização.
+
+### R4. Suspender e desligar (só com o trabalho salvo)
+1. Crie uma regra manual com "Pedir confirmação" e "Suspender este computador". Execute e responda "Não". **Esperado:** nada acontece.
+2. Execute e confirme. **Esperado:** o computador suspende. No Windows, repita com "Desligar este computador".
 
 ### S1. Entrar com o ChatGPT (macOS e Windows)
 1. Abra Assistente, "Conectar o ChatGPT" e "Continuar com ChatGPT". **Esperado:** o navegador abre no site da OpenAI e, depois do aceite, o SYNC mostra a conta conectada, com o e-mail oculto, e a lista de modelos.

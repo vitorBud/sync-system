@@ -6,7 +6,8 @@
 - `src/core/controlCenter.ts` coordena ações, capacidades e confirmações.
 - `src/platform/controlTransport.ts` liga os controles ao Tauri e fornece dados para a prévia no navegador.
 - `src/features/overview` apresenta os computadores cadastrados e encaminha as conexões ao mesmo cliente da aba Dispositivos.
-- `src-tauri/src/core` valida os comandos de energia e gerencia as rotinas locais.
+- `src-tauri/src/core` valida os comandos de energia e reúne ações, eventos, bancos e notificações.
+- `src-tauri/src/automations` guarda as regras, observa os gatilhos e executa as sequências.
 - `src-tauri/src/remote_computers.rs` carrega a lista de computadores e solicita a conexão ao RustDesk pelo ID salvo.
 
 ## Dispositivos e configuração
@@ -17,7 +18,7 @@
 
 O React projeta a lista por UUID e só combina um cadastro com presença quando há vínculo explícito à identidade criptográfica. O nome anunciado pertence à origem e fica protegido. Uma solicitação de acesso usa somente o ID RustDesk validado do cadastro. O cliente externo determina a rota, disponibilidade e autenticação da sessão. O SYNC serializa as solicitações e distingue encaminhamento de confirmação.
 
-`automations.json` guarda as rotinas. Uma rotina que esta versão não entende por inteiro fica no arquivo como estava, desativada, e aparece em "Regras de outra versão". Ela nunca é executada em parte nem apagada ao salvar. Um arquivo ilegível ou de versão mais nova não é substituído.
+`automation-rules.json` guarda as automações. Uma regra que esta versão não entende por inteiro fica no arquivo como estava, desativada, e aparece em "Regras de outra versão". Ela nunca é executada em parte nem apagada ao salvar. Um arquivo ilegível ou de versão mais nova não é substituído. O motor e a passagem das regras antigas estão em [automations.md](automations.md).
 
 ## Registro de ações
 
@@ -44,7 +45,7 @@ Para criar uma ação: acrescente a variante em `Action`, a entrada em `CATALOG`
 | Transferência e pedido | Connect | Sempre |
 | Arquivo indexado | Índice pessoal | Nome novo numa pasta autorizada. A primeira varredura não gera eventos |
 | Aplicativo | Memory | Coletor de aplicativos autorizado |
-| Jogo | `core/processes.rs` | Só os programas citados em regras ativas |
+| Programa | `core/processes.rs` | Só os programas citados em regras ativas |
 
 `core/processes.rs` é a única leitura de processos do SYNC e dorme quando nenhuma regra precisa dela.
 

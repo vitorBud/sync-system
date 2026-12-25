@@ -2,7 +2,7 @@
 
 Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia este arquivo, confira `git status` e `git log` e continue do "Ponto exato".
 
-- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
+- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
 - **Ambiente desta execução:** MacBook com Apple Silicon. O código exclusivo do Windows tem os tipos conferidos por `scripts/check-windows.sh`, sem execução dos testes.
 
 ## Etapas
@@ -13,7 +13,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | 1 | Fundação comum | Concluída em 24/12/2026; validação física pendente (V1 a V4) |
 | 2 | Anywhere, Bridge e estabilidade | Concluída no código em 24/12/2026; validação física pendente |
 | 3 | Assistente | Código pronto em 24/12/2026, fora da interface por decisão do usuário; entrada real no ChatGPT pendente (S1) |
-| 4 | Automações | Não iniciada |
+| 4 | Automações | Concluída no código em 25/12/2026; validação física pendente (R1 a R4 e V4) |
 | 5 | Área de transferência | Não iniciada |
 | 6 | Connect pela internet | Não iniciada |
 | 7 | Acesso remoto próprio | Não iniciada |
@@ -25,15 +25,18 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 3 concluída no código. A correção do Windows (`8346dab`) está só no commit local: falta enviá-la e ver o CI passar no Windows e no macOS. Próximo: etapa 4, Automações, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 4 concluída no código e só em commits locais. Falta pedir ao usuário um novo envio e ver o CI passar no Windows. Próximo: etapa 5, Área de transferência, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## CI do GitHub
 
 | Data e commit | Windows x64 | macOS ARM64 |
 | --- | --- | --- |
 | 24/12/2026, `5df8a49` | Reprovado em `cargo test --lib`: 159 aprovados, 11 reprovados e 1 ignorado | Cancelado, sem resultado |
+| 25/12/2026, `1cbfd56` | Reprovado: 169 aprovados, 1 reprovado e 1 ignorado | Aprovado |
 
-As 11 falhas envolvem a cópia feita antes de migrar um banco, da etapa 1. O Windows respondeu "acesso negado" ao concluir a gravação, porque o arquivo era reaberto só para leitura. Sem a cópia, a migração não começa. O commit `8346dab` abre o arquivo para escrita; passou no macOS (172 aprovados) e na conferência de tipos do Windows, mas ainda não foi executado no Windows. Até lá, não instale esta branch num Windows com dados reais.
+As 11 primeiras falhas vinham da cópia feita antes de migrar um banco. O `8346dab` as corrigiu, e a execução seguinte confirmou no Windows.
+
+A falha que restou é um teste de envio de pastas que tinha 12 segundos para terminar e passou do tempo no disco do servidor. O `c8e6f88` faz o teste esperar enquanto os bytes avançam. Ele passa no macOS e ainda não foi executado no Windows. Até o CI passar, não instale esta branch num Windows com dados reais.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -98,6 +101,23 @@ As 11 falhas envolvem a cópia feita antes de migrar um banco, da etapa 1. O Win
 
 **Não executado:** nenhuma chamada real à OpenAI e nenhum código exclusivo do Windows.
 
+## Etapa 4. Automações
+
+| Item | Situação |
+| --- | --- |
+| 1. Gatilhos e 2. condições | Implementados. Testados com um computador simulado; a rede e a tomada foram lidas de verdade só no macOS. Mudança real de rede: R2 |
+| 3. Ações | Implementadas pelo núcleo de ações. Suspender e desligar nunca foram executados: R4 |
+| 4. Execução | Implementada. Prazo, tentativas, limite, cancelamento, fila e ciclo cobertos por testes |
+| 5. Modo de teste, 6. histórico e 7. autorização | Implementados e testados |
+| 8. Editor visual e 10. modelos | Implementados e conferidos na prévia |
+| 9. Linguagem natural | Pronta no backend, sem tela enquanto o Assistente estiver fora da interface |
+
+**Pronto quando:** as regras antigas são convertidas ou preservadas, um ciclo é interrompido na terceira volta e nenhum passo sensível roda sem autorização. Os três têm teste próprio.
+
+**Verificações (25/12/2026, macOS ARM64):** `npm test` 85 aprovados; `npm run build` passou, com o aviso de pacote acima de 500 kB; `cargo check --locked` passou; `cargo test --locked --lib` 202 aprovados e 1 ignorado; `scripts/check-windows.sh` passou, somente tipos; `git diff --check` limpo. A compilação de depuração abriu por 15 segundos com identificador e pasta pessoal temporários e um arquivo de regras da 0.2.3: a regra de início rodou, o histórico guardou o passo e o arquivo antigo ficou idêntico. As telas foram conferidas na prévia com dados simulados, em 760 × 540 e em 1160 × 760 com movimento reduzido.
+
+**Não executado:** suspender, desligar, despertar e enviar entre computadores reais, os seletores nativos de aplicativo e arquivo, e o código exclusivo do Windows.
+
 ## Decisões
 
 | Etapa | Decisão | Motivo |
@@ -137,6 +157,12 @@ As 11 falhas envolvem a cópia feita antes de migrar um banco, da etapa 1. O Win
 | 3 | Sem Codex e sem Claude Code | São agentes com ferramentas próprias, e não foi possível provar que ficariam limitados às do SYNC. |
 | 3 | A troca para a IA de emergência é sempre um clique | Ela pesa no computador e responde pior. |
 | 3 | As dicas de conta não vão no endereço de entrada | O endereço passa pela linha de comando que abre o navegador, visível a outros programas. |
+| 4 | As regras antigas passam para o arquivo novo só na primeira mudança | Voltar à 0.2.3 sem ter mudado nada continua possível. |
+| 4 | Falta de autorização impede a regra inteira | Rodar metade de uma sequência pode ser pior do que não rodar. |
+| 4 | Uma ação que passou do prazo não é repetida | Ela pode ter sido feita, e repetir enviaria ou despertaria duas vezes. |
+| 4 | A execução pelo botão ignora gatilho e condições, e confirma as ações sensíveis | É um pedido direto. A autorização da regra vale para quando ninguém está olhando. |
+| 4 | A rede é reconhecida pelo roteador, e não pelo nome do Wi-Fi | O nome exige permissão de localização nos dois sistemas. |
+| 4 | O aviso de uma pergunta não leva o texto dela | Ele pode aparecer na tela bloqueada. |
 
 ## Dependências
 
@@ -150,3 +176,4 @@ As 11 falhas envolvem a cópia feita antes de migrar um banco, da etapa 1. O Win
 | 2 | `objc2-foundation` 0.3 (MIT) direto, já presente por `objc2-app-kit` | Pedir ao macOS que não desacelere o SYNC com o Connect ativo. |
 | 2 | Recurso `Win32_System_ProcessStatus` do `windows-sys` | Ler a memória do próprio processo no Windows. |
 | 3 | Recurso `time` do `tokio`, que já vinha com o Tauri | Cancelar e limitar a espera de uma resposta. O `reqwest`, o `ring` e o `base64` também já faziam parte do projeto. |
+| 4 | Recurso `Win32_Security` do `windows-sys` | Pedir ao Windows o privilégio necessário para suspender. |

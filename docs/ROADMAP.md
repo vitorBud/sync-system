@@ -19,7 +19,7 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 | --- | --- | --- | --- |
 | 0.2.0 | Anywhere e consolidação | Em andamento | Validação física |
 | 0.3.0 | Assistant | Planejada | 0.2.0 estável |
-| 0.4.0 | Automation | Fundação existente | Contratos do Assistant |
+| 0.4.0 | Automation | Implementada na branch, sem publicação | Contratos do Assistant |
 | 0.5.0 | Clipboard | Planejada | Connect estável |
 | 0.6.0 | Remote | Planejada | Transporte e permissões maduros |
 | 0.7.0 | Storage | Planejada | Personal Index ampliado |
@@ -108,7 +108,9 @@ Regras permanentes: sem terminal, sem acesso livre a arquivos, sem extração de
 
 ## 0.4.0 · SYNC Automation
 
-Evolui o motor existente, hoje com cinco gatilhos e quatro ações.
+Evolui o motor da 0.2.3, que tinha cinco gatilhos e quatro ações.
+
+**Estado:** implementado na `feat/sync-1.0`, com validação real pendente (R1 a R4). Funcionamento em [automations.md](automations.md). A proposta pelo Assistant está pronta no backend e volta à tela junto com ele.
 
 - Gatilhos por dispositivo, conexão, arquivo e aplicativo; condições e sequências.
 - Execução independente por regra, cancelamento, modo de teste e prevenção de loops.
