@@ -120,9 +120,9 @@ export function Settings({ onOpenDevices, onOpenSetup }: { onOpenDevices: () => 
     {native && <LoginItemSetting />}
     {native && <NotificationSettings />}
     {native && <div className="module-panel glass-surface preference-line">
-      <div><h2>SYNC Anywhere</h2>
-        <p>{status?.privateListenerReady ? 'Recebimento pela rede privada ativo.' : status?.privateListener
-          ? 'Aguardando disponibilidade do endereço privado.' : 'Configure o recebimento pela rede privada em Dispositivos.'}</p></div>
+      <div><h2>Fora de casa</h2>
+        <p>{status?.internet?.enabled ? 'Conexão pela internet ligada. ' : ''}{status?.privateListenerReady ? 'Recebimento pela rede privada ativo.' : status?.privateListener
+          ? 'Aguardando disponibilidade do endereço privado.' : 'A internet e a rede privada são configuradas em Dispositivos.'}</p></div>
       <button className="ui-button" type="button" onClick={onOpenDevices}>Abrir Dispositivos</button>
     </div>}
     {native && <ActionLog />}

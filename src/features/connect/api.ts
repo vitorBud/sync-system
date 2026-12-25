@@ -10,13 +10,38 @@ export type Peer = {
   deviceId: string;
   fingerprint: string; previousFingerprint?: string | null; name: string; lastSeenAtUtcMs: number | null;
   state: keyof typeof peerLabels;
-  route?: 'local' | 'private' | null;
+  route?: 'local' | 'private' | 'direct' | 'relay' | 'internet' | null;
   privateEndpoint?: string | null;
+  internet?: PeerInternet;
   operationsReady?: boolean;
   updateRequired?: boolean;
   syncing: boolean;
   sync: SyncDiagnostics;
 };
+/** `allowed` é a escolha deste computador. `server` é o que o outro usa, quando ele também permitiu. */
+export type PeerInternet = { allowed: boolean; state: 'off' | 'waiting' | 'otherServer' | 'ready'; server: string | null };
+export type Internet = {
+  enabled: boolean; server: string | null; id: string | null;
+  state: 'off' | 'paused' | 'connecting' | 'ready' | 'refused' | 'unreachable' | 'failed';
+};
+export const internetText: Record<Internet['state'], string> = {
+  off: 'Desligada neste computador.',
+  paused: 'Volta quando o Connect estiver ativo.',
+  connecting: 'Conectando ao servidor…',
+  ready: 'O servidor respondeu.',
+  refused: 'O servidor não aceitou este computador. Atualize a lista de quem pode usar o servidor.',
+  unreachable: 'O servidor não respondeu. Confira o endereço e se ele está ligado. O SYNC continua tentando.',
+  failed: 'Não foi possível ligar. O SYNC tenta de novo em alguns minutos. Para tentar agora, desligue e ligue.',
+};
+export function peerInternetText(peer: PeerInternet, own: Internet) {
+  if (!peer.allowed) return peer.state === 'waiting' ? 'Desligada para este computador.'
+    : 'O outro computador já permite. Ligue aqui para usar.';
+  if (!own.server) return 'Falta configurar o servidor em Este computador.';
+  if (!own.enabled) return 'Falta ligar a conexão pela internet em Este computador.';
+  return peer.state === 'ready' ? 'Pronta. Entra em uso quando a rede local e a rede privada não respondem.'
+    : peer.state === 'otherServer' ? 'O outro computador usa outro servidor. Os dois precisam usar o mesmo.'
+    : 'Falta permitir no outro computador. Depois, deixe os dois na mesma rede por alguns segundos.';
+}
 export type SyncDiagnostics = {
   state: 'paused' | 'queued' | 'syncing' | 'error' | 'synced' | 'waiting';
   lastSuccessAtUtcMs: number | null; sentRecords: number; receivedRecords: number;
@@ -44,11 +69,13 @@ export type Transfer = {
 export type Queued = { items: number; ignored: number };
 export type FileRequest = { id: string; title: string; peerName: string; expiresAtUtcMs?: number };
 export type RouteOffer = { id: string; peerName: string; expiresAtUtcMs: number };
-export type RouteTest = 'ready' | 'notConfigured' | 'noAnswer' | 'wrongComputer' | 'notAuthorized';
+export type RouteTest = 'ready' | 'readyDirect' | 'readyRelay' | 'notConfigured' | 'noAnswer' | 'wrongComputer' | 'notAuthorized';
 export const routeTestText: Record<RouteTest, string> = {
   ready: 'O outro computador respondeu pela rede privada. A rota está pronta para usar fora de casa.',
+  readyDirect: 'O outro computador respondeu direto pela internet.',
+  readyRelay: 'O outro computador respondeu pelo seu servidor.',
   notConfigured: 'Esta rota ainda não tem um endereço.',
-  noAnswer: 'O outro computador não respondeu pela rede privada. Confira se a VPN está conectada nos dois. No Windows, permita o SYNC no firewall para essa rede.',
+  noAnswer: 'O outro computador não respondeu por esta rota. Confira se ele está ligado e, na rede privada, se a VPN está conectada nos dois. No Windows, permita o SYNC no firewall para essa rede.',
   wrongComputer: 'Outro computador respondeu nesse endereço. Configure a rota de novo.',
   notAuthorized: 'O outro computador respondeu, mas a rota não está configurada lá. Faça a configuração de novo.',
 };
@@ -64,6 +91,7 @@ export type ConnectStatus = {
   privateListener?: string | null;
   privateListenerReady?: boolean;
   privateListenerIssue?: string | null;
+  internet?: Internet;
 };
 
 export type BridgeTarget = { fingerprint: string; mac: string; broadcast: string; requesters: string[] };
@@ -113,7 +141,14 @@ export const connectApi = {
   routeSuggestions: () => invoke<string[]>('connect_route_suggestions'),
   offerRoute: (fingerprint: string, endpoint: string) => invoke<boolean>('connect_offer_route', { fingerprint, endpoint }),
   answerRoute: (offerId: string, endpoint: string | null) => invoke<boolean>('connect_answer_route', { offerId, endpoint }),
-  testRoute: (fingerprint: string) => invoke<RouteTest>('connect_test_route', { fingerprint }),
+  testRoute: (fingerprint: string, internet = false) => invoke<RouteTest>('connect_test_route', { fingerprint, internet }),
+  /** Só depois do aceite na tela que mostra o que o servidor recebe. */
+  setInternetServer: (server: string) => invoke<void>('connect_set_internet_server', { server, accepted: true }),
+  forgetInternetServer: () => invoke<void>('connect_set_internet_server', { server: null, accepted: false }),
+  usePeerServer: (fingerprint: string) => invoke<void>('connect_use_peer_server', { fingerprint, accepted: true }),
+  enableInternet: (enabled: boolean) => invoke<void>('connect_enable_internet', { enabled }),
+  allowInternet: (fingerprint: string, allowed: boolean) => invoke<void>('connect_allow_internet', { fingerprint, allowed }),
+  internetAccessList: () => invoke<string>('connect_internet_access_list'),
   bridgeStatus: () => invoke<BridgeStatus>('connect_bridge_status'),
   enableBridge: (enabled: boolean) => invoke<void>('connect_enable_bridge', { enabled }),
   bridgeOptions: (keepAwake: boolean, link: string | null) => invoke<void>('connect_bridge_options', { keepAwake, link }),
@@ -158,6 +193,8 @@ export function connectError(cause: unknown) {
     : cause === 'connectPairExpired' ? 'A solicitação terminou. Inicie um novo pareamento.'
     : cause === 'connectAddressInUse' ? 'A porta local está ocupada.'
     : cause === 'connectPrivateAddress' ? 'Informe um endereço IPv4 privado ou da sua VPN, seguido da porta.'
+    : cause === 'connectInternetAddress' ? 'Informe o endereço do seu servidor, no formato https://nome. Sem usuário, caminho ou parâmetros.'
+    : cause === 'connectSharedServer' ? 'Esse é um servidor público, compartilhado com outras pessoas. O SYNC só usa um servidor seu.'
     : cause === 'connectOtherNetwork' ? 'O outro computador não foi alcançado pela rede local. Conecte os dois à mesma rede e tente de novo.'
     : cause === 'connectUpdateRequired' ? updateRequiredText
     : cause === 'connectBridgeDestination' ? 'Confira o MAC da placa de rede e o broadcast específico da rede de casa.'

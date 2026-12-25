@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SensitiveInput } from '../../design-system/privacy/SensitiveValue';
 import { connectApi, connectError, routeTestText, type ConnectStatus, type Peer } from './api';
+import { InternetPeer } from './Internet';
 import { RouteSetup } from './RouteSetup';
 
 type Operation = (operation: () => Promise<unknown>) => Promise<void>;
@@ -27,7 +28,7 @@ function EndpointForm({ saved, label, busy, onSave, perform }: {
 
 export function AnywhereLocal({ status, busy, perform }: { status: ConnectStatus; busy: boolean; perform: Operation }) {
   return <details className="connect-anywhere">
-    <summary className="module-summary">SYNC Anywhere</summary>
+    <summary className="module-summary">Rede privada (VPN)</summary>
     <p>Com uma VPN sua ligada nos dois computadores, abra o computador pareado e escolha "Usar fora de casa". O SYNC encontra o endereço e a porta.</p>
     <p role="status">{status.privateListenerReady ? 'Recebimento pela rede privada ativo.' : status.privateListener
       ? status.privateListenerIssue ?? 'Verificando o endereço e a porta da rede privada…' : 'Recebimento pela rede privada desativado.'}</p>
@@ -39,7 +40,9 @@ export function AnywhereLocal({ status, busy, perform }: { status: ConnectStatus
   </details>;
 }
 
-export function AnywherePeer({ peer, busy, perform }: { peer: Peer; busy: boolean; perform: Operation }) {
+export function AnywherePeer({ peer, status, busy, perform, refresh }: {
+  peer: Peer; status: ConnectStatus; busy: boolean; perform: Operation; refresh: () => void;
+}) {
   const [setup, setSetup] = useState(false);
   const [testing, setTesting] = useState(false);
   const [result, setResult] = useState('');
@@ -51,8 +54,10 @@ export function AnywherePeer({ peer, busy, perform }: { peer: Peer; busy: boolea
     finally { setTesting(false); }
   }
   return <details className="connect-anywhere">
-    <summary>Usar fora de casa{peer.privateEndpoint ? ' · Configurado' : ' · Sem configuração'}</summary>
-    <p>Usa uma VPN sua, ligada nos dois computadores. O SYNC não abre portas para a internet.</p>
+    <summary>Usar fora de casa{peer.privateEndpoint || peer.internet?.state === 'ready' ? ' · Configurado' : ' · Sem configuração'}</summary>
+    <InternetPeer key={peer.fingerprint} peer={peer} status={status} busy={busy} perform={perform} refresh={refresh} />
+    <strong>Pela sua VPN</strong>
+    <p>Precisa da VPN ligada nos dois computadores. O SYNC não abre portas para a internet.</p>
     <div className="device-actions">
       <button type="button" className={`ui-button${peer.privateEndpoint ? '' : ' ui-button-primary'}`} disabled={busy}
         onClick={() => setSetup(true)}>{peer.privateEndpoint ? 'Configurar de novo' : 'Configurar'}</button>

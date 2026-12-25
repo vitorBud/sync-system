@@ -9,6 +9,7 @@ import { SensitiveInput, SensitiveValue } from '../../design-system/privacy/Sens
 import { maskedText } from '../../design-system/privacy/textPatterns';
 import { native } from '../../platform/window';
 import { AnywhereLocal, AnywherePeer } from '../connect/Anywhere';
+import { InternetLocal } from '../connect/Internet';
 import { bridgeAvailable, BridgeWake } from '../connect/BridgeWake';
 import { connectApi, connectError, peerLabels, shareGapLabels, updateRequiredText, type Peer, type SyncDiagnostics } from '../connect/api';
 import { ShareDialog } from '../connect/ShareDialog';
@@ -200,7 +201,7 @@ export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy
         ...(computer?.systemName ? [['Sistema', <SensitiveValue kind="name" label="Nome do sistema" value={computer.systemName} />] as [string, ReactNode]] : []),
       ]} />
       <div className="hub-disclosures">
-        {peer && status?.active && <AnywherePeer peer={peer} busy={busy} perform={perform} />}
+        {peer && status?.active && <AnywherePeer peer={peer} status={status} busy={busy} perform={perform} refresh={refresh} />}
         <ConnectivityDetails device={device} remote={remote} attempt={attempt} wake={wake?.device} />
       </div>
       {peer && <footer className="hub-card-footer">
@@ -330,8 +331,9 @@ export function LocalDetail({ setup, localDevice, shutdown, wake, settings, cont
     </Card>
 
     {status?.active && <Card icon="route" title="Fora de casa">
-      <p className="hub-empty">Use uma rede privada para conversar com seus computadores longe de casa e um computador de casa para despertá-los.</p>
+      <p className="hub-empty">Converse com seus computadores longe de casa, pela internet ou pela sua VPN, e use um computador de casa para despertá-los.</p>
       <div className="hub-disclosures">
+        <InternetLocal status={status} busy={busy} perform={perform} refresh={refresh} />
         <AnywhereLocal status={status} busy={busy} perform={perform} />
         <Suspense fallback={<p role="status" className="motion-loading">Carregando o Bridge…</p>}>
           <BridgePanel peers={status.peers} />

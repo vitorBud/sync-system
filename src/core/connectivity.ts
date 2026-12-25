@@ -68,8 +68,13 @@ export function relinkCandidates(devices: readonly RemoteDevice[]) {
   return devices.filter(device => device.computer && !device.successor && device.peer?.state !== 'online');
 }
 
+const routeLabels = {
+  local: 'Conexão local', private: 'Rede privada', direct: 'Direta pela internet',
+  relay: 'Pelo seu servidor', internet: 'Pela internet',
+} as const;
+
 export function routeLabel(route: Peer['route']) {
-  return route === 'local' ? 'Conexão local' : route === 'private' ? 'Conexão remota' : undefined;
+  return route ? routeLabels[route] : undefined;
 }
 
 export function rustdeskStatus(device: RemoteDevice, remote: RemoteState | undefined) {
