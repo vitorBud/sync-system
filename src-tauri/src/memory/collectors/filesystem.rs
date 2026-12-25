@@ -267,7 +267,7 @@ fn external_folder(selected: &Path, home: &Path) -> MemoryResult<(PathBuf, Strin
 }
 
 /// Outro disco pode ter um sistema instalado ou perfis de outras pessoas.
-fn system_folder(relative: &Path) -> bool {
+pub(crate) fn system_folder(relative: &Path) -> bool {
     let parts = relative
         .iter()
         .map(|part| part.to_string_lossy().to_lowercase())
@@ -354,7 +354,7 @@ impl Skip {
     }
 }
 
-fn sensitive_name(name: &str) -> bool {
+pub(crate) fn sensitive_name(name: &str) -> bool {
     matches!(
         name,
         "login data"

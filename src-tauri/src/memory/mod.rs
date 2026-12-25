@@ -1,6 +1,6 @@
 mod answers;
 mod collection_store;
-mod collectors;
+pub(crate) mod collectors;
 pub(crate) mod commands;
 mod connect_export;
 mod db;

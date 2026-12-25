@@ -94,7 +94,14 @@ impl Audit {
                 let title = CATALOG
                     .iter()
                     .find(|spec| spec.id == action)
-                    .map_or(action.as_str(), |spec| spec.title)
+                    .map_or_else(
+                        || match action.as_str() {
+                            // Fora do catálogo de propósito: só a tela pode limpar.
+                            "clean_storage" => "Mandar itens para a Lixeira",
+                            other => other,
+                        },
+                        |spec| spec.title,
+                    )
                     .to_owned();
                 Ok(Entry {
                     id: row.get(0)?,

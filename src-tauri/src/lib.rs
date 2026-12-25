@@ -8,6 +8,7 @@ mod integrations;
 mod memory;
 mod remote;
 mod remote_computers;
+mod storage;
 mod window_geometry;
 #[cfg(windows)]
 mod windows_session;
@@ -44,6 +45,7 @@ pub fn run() {
             integrations::games::setup_games_store(app)?;
             memory::setup(app);
             clipboard::setup(app)?;
+            storage::setup(app)?;
             remote::setup(app)?;
             connect::setup(app);
             automations::setup(app)?;
@@ -117,6 +119,18 @@ pub fn run() {
         clipboard::commands::clipboard_pin,
         clipboard::commands::clipboard_forget,
         clipboard::commands::clipboard_clear,
+        storage::commands::storage_overview,
+        storage::commands::storage_add_folder,
+        storage::commands::storage_remove_folder,
+        storage::commands::storage_forget,
+        storage::commands::storage_start,
+        storage::commands::storage_pause,
+        storage::commands::storage_cancel,
+        storage::commands::storage_items,
+        storage::commands::storage_map,
+        storage::commands::storage_reveal,
+        storage::commands::storage_preview,
+        storage::commands::storage_clean,
         core::recovery::storage_copies,
         core::recovery::storage_restore,
         core::notifications::notification_preferences,
