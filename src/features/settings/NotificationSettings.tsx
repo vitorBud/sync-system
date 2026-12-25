@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 
-type Preferences = { requests: boolean; transfers: boolean; automations: boolean; devices: boolean };
+type Preferences = { requests: boolean; transfers: boolean; automations: boolean; devices: boolean; clipboard: boolean };
 
 const categories: { key: keyof Preferences; label: string; help: string }[] = [
   { key: 'requests', label: 'Pedidos', help: 'Pareamentos e arquivos que esperam uma decisão sua.' },
   { key: 'transfers', label: 'Transferências', help: 'Arquivos entregues, recebidos ou interrompidos.' },
+  { key: 'clipboard', label: 'Área de transferência', help: 'Itens que outro computador enviou à mão e o resultado do atalho.' },
   { key: 'automations', label: 'Automações', help: 'Automações executadas ou com falha.' },
   { key: 'devices', label: 'Computadores', help: 'Computadores que ficam disponíveis ou param de responder.' },
 ];

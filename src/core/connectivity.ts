@@ -40,6 +40,13 @@ export function projectDevices(computers: readonly RemoteComputer[], peers: read
   return devices;
 }
 
+/** Nome de exibição de cada pareamento, pela chave. Dois sem nome revisado ainda precisam ser distinguíveis. */
+export function pairedNames(computers: readonly RemoteComputer[], peers: readonly Peer[]) {
+  const paired = projectDevices(computers, peers).flatMap(({ label, peer }) => peer ? [{ label, key: peer.fingerprint }] : []);
+  return new Map(paired.map(({ label, key }) => [key, paired.filter(item => item.label === label).length > 1
+    ? `${label} (Connect ${peers.findIndex(peer => peer.fingerprint === key) + 1})` : label]));
+}
+
 export function availability(peer: Peer | undefined, attempt?: ConnectionAttempt) {
   if (attempt?.state === 'starting') return { state: 'trying', label: 'Abrindo RustDesk…' } as const;
   if (peer?.state === 'online') return { state: 'available', label: routeLabel(peer.route) ?? 'Connect respondeu' } as const;

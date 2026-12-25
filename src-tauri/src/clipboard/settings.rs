@@ -68,6 +68,11 @@ impl Choices {
         self.automatic &= self.enabled;
         Ok(self)
     }
+
+    /// Desligado, o SYNC devolve a combinação para os outros programas.
+    pub(super) fn active_shortcut(&self) -> Option<Shortcut> {
+        self.shortcut.filter(|_| self.enabled)
+    }
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq, Eq, Serialize)]
@@ -173,6 +178,13 @@ mod tests {
             ..Choices::default()
         };
         assert!(!alone.checked().unwrap().automatic);
+        let mut keys = Choices {
+            shortcut: Some(Shortcut::C),
+            ..Choices::default()
+        };
+        assert_eq!(keys.active_shortcut(), None);
+        keys.enabled = true;
+        assert_eq!(keys.active_shortcut(), Some(Shortcut::C));
         let mut settings = Settings::default();
         let app = |id: &str| Application {
             id: id.into(),

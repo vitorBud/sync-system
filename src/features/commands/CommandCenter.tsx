@@ -6,6 +6,8 @@ import { maskedText } from '../../design-system/privacy/textPatterns';
 import { native } from '../../platform/window';
 import { automationsApi, type RuleView } from '../automations/api';
 import type { AutomationEntry } from '../automations/Automations';
+import { clipboardApi, type Overview as ClipboardOverview } from '../clipboard/api';
+import type { ClipboardEntry } from '../clipboard/Clipboard';
 import { actionCount, pendingActions } from '../connect/pending';
 import { useConnect } from '../connect/useConnect';
 import type { DeviceEntry } from '../controls/Controls';
@@ -16,6 +18,7 @@ import { CommandPalette, type PaletteCommand } from './CommandPalette';
 const keywords: Partial<Record<PanelView, readonly string[]>> = {
   devices: ['computadores', 'connect', 'pareamento', 'acesso remoto'],
   memory: ['histórico', 'arquivos', 'projetos', 'busca compartilhada'],
+  clipboard: ['copiar e colar', 'clipboard', 'ctrl c'],
   games: ['jogos', 'steam', 'epic', 'xbox'],
   automations: ['rotinas', 'agendamento', 'horário'],
   guides: ['ajuda', 'tutorial'],
@@ -24,11 +27,12 @@ const keywords: Partial<Record<PanelView, readonly string[]>> = {
 
 /** Monta os comandos com o estado atual do app. Os computadores usam o nome de exibição
  * revisado, o mesmo rótulo da lista de Dispositivos. */
-export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutomations, onOpenGuide, onSearchGames, onOpenSetup }: {
+export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenGuide, onSearchGames, onOpenSetup }: {
   onClose: () => void;
   onNavigate: (view: PanelView) => void;
   onOpenDevices: (entry?: DeviceEntry) => void;
   onOpenAutomations: (entry: AutomationEntry) => void;
+  onOpenClipboard: (entry: ClipboardEntry) => void;
   onOpenGuide: (topic: GuideTopic) => void;
   onSearchGames: (query: string) => void;
   onOpenSetup: () => void;
@@ -37,9 +41,11 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
   const { remote } = useRemoteComputers();
   const pending = actionCount(pendingActions(status));
   const [rules, setRules] = useState<RuleView[]>([]);
+  const [clipboard, setClipboard] = useState<ClipboardOverview>();
   useEffect(() => {
     let active = true;
     void automationsApi.overview().then(overview => { if (active) setRules(overview.rules); }).catch(() => {});
+    void clipboardApi.overview().then(overview => { if (active) setClipboard(overview); }).catch(() => {});
     return () => { active = false; };
   }, []);
 
@@ -60,6 +66,11 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
         id: 'send:' + device.id, label: `Enviar arquivos para ${device.label}`, group: 'Ações' as const, icon: 'send' as const,
         keywords: ['transferir', 'pasta', 'mandar'], run: () => onOpenDevices({ type: 'select', id: device.id }),
       })),
+      ...(clipboard?.enabled && !clipboard.paused ? [{ id: 'clipboard:send', label: 'Enviar área de transferência', group: 'Ações' as const,
+        icon: 'clipboard' as const, keywords: ['copiar', 'colar', 'mandar texto'], run: () => onOpenClipboard({ type: 'send' }) }] : []),
+      ...(clipboard && (clipboard.enabled || clipboard.history) ? [{ id: 'clipboard:pause', group: 'Ações' as const, icon: 'clipboard' as const,
+        label: clipboard.paused ? 'Retomar área de transferência' : 'Pausar área de transferência', keywords: ['parar', 'copiar'],
+        run: () => onOpenClipboard({ type: clipboard.paused ? 'resume' : 'pause' }) }] : []),
       ...(pending ? [{ id: 'action:pending', label: 'Revisar pendências', group: 'Ações' as const, icon: 'info' as const,
         hint: pending === 1 ? '1 aguardando' : `${pending} aguardando`, keywords: ['aguardando você', 'pedidos'],
         run: () => onOpenDevices({ type: 'connect' }) }] : []),
@@ -86,7 +97,7 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
       { id: 'guide:games', label: 'Configurar a biblioteca de jogos', group: 'Tutoriais', icon: 'guides', keywords: ['jogos'],
         run: () => onOpenGuide('games') },
     ];
-  }, [remote, status, pending, rules, onNavigate, onOpenDevices, onOpenAutomations, onOpenGuide, onOpenSetup]);
+  }, [remote, status, pending, rules, clipboard, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenGuide, onOpenSetup]);
 
   const extra = useCallback((query: string): PaletteCommand[] => [
     { id: 'search:games', label: `Buscar jogos por “${query}”`, group: 'Ações', icon: 'games', run: () => onSearchGames(query) },

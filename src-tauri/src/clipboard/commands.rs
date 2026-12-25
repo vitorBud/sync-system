@@ -70,8 +70,10 @@ pub(crate) async fn clipboard_choose(
     choices: Choices,
 ) -> Result<Overview, String> {
     call(&window, move |engine, app| {
-        let before = engine.choices().and_then(|choices| choices.shortcut);
-        let after = choices.shortcut;
+        let before = engine
+            .choices()
+            .and_then(|choices| choices.active_shortcut());
+        let after = choices.active_shortcut();
         if before != after {
             if let Err(problem) = super::register(app, after) {
                 let _ = super::register(app, before);

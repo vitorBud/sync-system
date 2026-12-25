@@ -9,6 +9,7 @@ import { useMotionSettings } from './design-system/motion/MotionProvider';
 import { Controls, type DeviceEntry } from './features/controls/Controls';
 import { Games } from './features/games/Games';
 import { Automations, type AutomationEntry } from './features/automations/Automations';
+import { Clipboard, type ClipboardEntry } from './features/clipboard/Clipboard';
 import { Guides, type GuideTopic } from './features/guides/Guides';
 import { Overview } from './features/overview/Overview';
 import { Settings } from './features/settings/Settings';
@@ -38,6 +39,7 @@ export function App() {
   usePrivacyLifecycle();
   const [deviceEntry, setDeviceEntry] = useState<DeviceEntry>();
   const [automationEntry, setAutomationEntry] = useState<AutomationEntry>();
+  const [clipboardEntry, setClipboardEntry] = useState<ClipboardEntry>();
   const [guideTopic, setGuideTopic] = useState<GuideTopic>('remote');
   const [searchQuery, setSearchQuery] = useState('');
   const [gameSearch, setGameSearch] = useState<{ query: string }>();
@@ -79,6 +81,7 @@ export function App() {
   function navigate(tab: PanelView) {
     setDeviceEntry(undefined);
     setAutomationEntry(undefined);
+    setClipboardEntry(undefined);
     setSearchQuery('');
     if (view === tab) return;
     flushSync(hideSensitiveValues);
@@ -114,6 +117,11 @@ export function App() {
     setAutomationEntry(entry);
   }
 
+  function openClipboard(entry: ClipboardEntry) {
+    navigate('clipboard');
+    setClipboardEntry(entry);
+  }
+
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const query = searchQuery.trim().toLowerCase();
@@ -131,6 +139,7 @@ export function App() {
   const pages = {
     overview: <Overview onOpenDevices={openDevices} />,
     devices: <Controls onOpenGuide={openGuide} entry={deviceEntry} />,
+    clipboard: <Clipboard entry={clipboardEntry} onOpenDevices={() => navigate('devices')} />,
     memory: <Memory onNavigate={navigate} />,
     games: <Games search={gameSearch} onOpenGuide={() => openGuide('games')} />,
     automations: <Automations entry={automationEntry} />,
@@ -143,7 +152,7 @@ export function App() {
     <SpatialBackground />
     <TopBar title={viewTitle(view)} showSearch={view !== 'games' && view !== 'memory'} query={searchQuery}
       onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError} onOpenCommands={() => setPaletteOpen(true)} />
-    {paletteOpen && <CommandCenter onClose={closePalette} onNavigate={navigate} onOpenDevices={openDevices} onOpenAutomations={openAutomations}
+    {paletteOpen && <CommandCenter onClose={closePalette} onNavigate={navigate} onOpenDevices={openDevices} onOpenAutomations={openAutomations} onOpenClipboard={openClipboard}
       onOpenGuide={openGuide} onSearchGames={searchGames} onOpenSetup={openSetup} />}
     <InitialSetup open={setupOpen} onOpen={openSetup} onClose={closeSetup} />
     <main className="app-content" data-view={view} ref={content} tabIndex={-1} aria-label={viewTitle(view)}>

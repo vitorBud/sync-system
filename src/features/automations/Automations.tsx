@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
-import { projectDevices } from '../../core/connectivity';
+import { pairedNames } from '../../core/connectivity';
 import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { maskedText } from '../../design-system/privacy/textPatterns';
 import { native } from '../../platform/window';
@@ -46,14 +46,9 @@ function useSources(overview: Overview | undefined): Sources {
     return () => { active = false; };
   }, []);
   return useMemo(() => {
-    const devices = projectDevices(remote?.settings.computers ?? [], status?.peers ?? [])
-      .flatMap(device => device.peer ? [{ id: device.peer.fingerprint, label: device.label }] : []);
-    // Dois pareamentos sem nome revisado ainda precisam ser distinguíveis.
-    const repeated = (label: string) => devices.filter(device => device.label === label).length > 1;
-    const slot = (id: string) => (status?.peers.findIndex(peer => peer.fingerprint === id) ?? -1) + 1;
     return {
       ...local,
-      devices: devices.map(device => repeated(device.label) ? { ...device, label: `${device.label} (Connect ${slot(device.id)})` } : device),
+      devices: [...pairedNames(remote?.settings.computers ?? [], status?.peers ?? [])].map(([id, label]) => ({ id, label })),
       networks: overview?.networks.map(({ id, name }) => ({ id, label: name })) ?? [],
       applications: overview?.applications.map(({ id, name }) => ({ id, label: name })) ?? [],
     };

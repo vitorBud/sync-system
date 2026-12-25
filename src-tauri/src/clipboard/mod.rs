@@ -102,7 +102,10 @@ pub(crate) fn setup(app: &App) -> Result<(), Box<dyn std::error::Error>> {
         .name("sync-clipboard".into())
         .spawn(move || watcher.run())?;
 
-    if let Some(shortcut) = engine.choices().and_then(|choices| choices.shortcut) {
+    if let Some(shortcut) = engine
+        .choices()
+        .and_then(|choices| choices.active_shortcut())
+    {
         // Sem o atalho, o botão e a bandeja continuam valendo.
         let _ = register(&handle, Some(shortcut));
     }

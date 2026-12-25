@@ -1,0 +1,39 @@
+.clipboard-view .clipboard-first { padding-top: 0; border-top: 0; }
+.clipboard-view .module-panel > h2 { margin-bottom: 10px; }
+.clipboard-view .module-empty { display: grid; justify-items: start; gap: 12px; padding: 16px 0 4px; border-bottom: 0; }
+.clipboard-view .module-panel .setting-row select, .clipboard-view .clipboard-pause select { width: auto; max-width: 100%; }
+.clipboard-field select, .clipboard-history-tools input { width: 100%; }
+.clipboard-field, .clipboard-history-tools > label { display: grid; gap: 6px; min-width: 0; }
+.clipboard-field { max-width: 340px; margin-top: 12px; }
+.clipboard-view .module-panel > .ui-button { margin-top: 12px; }
+
+.clipboard-peers, .clipboard-blocked, .clipboard-items, .clipboard-activity { display: grid; margin: 10px 0 0; padding: 0; list-style: none; }
+.clipboard-peers > li, .clipboard-blocked > li, .clipboard-items > li, .clipboard-activity > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-width: 0;
+  padding: 10px 0;
+  border-top: 1px solid var(--glass-edge);
+}
+.clipboard-peers > li > div:first-child, .clipboard-items > li > div:first-child { flex: 1 1 200px; min-width: 0; }
+.clipboard-peers strong, .clipboard-peers small { display: block; overflow-wrap: anywhere; }
+.clipboard-view li small { color: var(--color-muted); }
+.clipboard-directions { display: flex; gap: 16px; }
+.clipboard-directions .check-label { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+.clipboard-blocked span { min-width: 0; overflow-wrap: anywhere; }
+
+.clipboard-history-tools { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 10px; }
+.clipboard-history-tools > label:first-child { flex: 1 1 220px; }
+.clipboard-items > li { animation: motion-feedback var(--motion-enter) var(--ease-enter) both; }
+.clipboard-items p { margin: 0; }
+/* O conteúdo pode ser longo: rola dentro do item, sem empurrar a lista. */
+.clipboard-content .sensitive-revealed { display: block; max-height: 180px; overflow: auto; overscroll-behavior: contain; white-space: pre-wrap; }
+.clipboard-content img { display: block; max-width: 100%; max-height: 170px; border-radius: var(--radius-control); }
+
+.clipboard-activity > li { justify-content: flex-start; align-items: baseline; padding: 7px 0; }
+.clipboard-activity span { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.clipboard-activity [data-tone="good"] > span { color: var(--color-success); }
+.clipboard-activity [data-tone="bad"] > span { color: var(--color-danger); }

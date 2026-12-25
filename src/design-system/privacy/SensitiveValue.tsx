@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentPropsWithoutRef, type ReactNode } from 'react';
 import { Icon } from '../../components/layout/Icon';
 import { sensitiveRevision, subscribeSensitive, watchSessionLock } from './visibility';
 import './sensitive.css';
@@ -23,7 +23,7 @@ function RevealButton({ label, revealed, busy, onClick }: {
 type Source = { value: string; load?: never } | { value?: never; load: () => Promise<string> };
 
 export function SensitiveValue({ kind, label, mask = masks[kind], className, value, load, format, onReveal, onReadError }:
-  Presentation & Source & { format?: (value: string) => string; onReveal?: (value: string) => void; onReadError?: () => void }) {
+  Presentation & Source & { format?: (value: string) => ReactNode; onReveal?: (value: string) => void; onReadError?: () => void }) {
   const revision = useSyncExternalStore(subscribeSensitive, sensitiveRevision);
   const [display, setDisplay] = useState<{ revision: number; source?: string; value?: string }>();
   const request = useRef(0);
