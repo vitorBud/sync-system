@@ -10,4 +10,6 @@ mod keys;
 mod mac;
 mod pace;
 pub(crate) mod viewer;
+#[cfg(target_os = "windows")]
+mod win;
 pub(crate) mod wire;

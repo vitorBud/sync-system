@@ -29,16 +29,13 @@ use objc2_screen_capture_kit::{
 };
 
 use super::encoder::{clock, Encoder};
-use crate::remote::desk::{Capture, Shot, Sink};
+use crate::remote::desk::{fit, Capture, Shot, Sink};
 
 const WAIT: Duration = Duration::from_secs(5);
 const TICK: Duration = Duration::from_millis(50);
 /// Depois da última mudança, alguns quadros a mais deixam a imagem parada nítida.
 const SETTLE: u8 = 4;
 const STILL: Duration = Duration::from_millis(120);
-/// Limite do codificador em todos os Macs aceitos.
-const LARGEST: (u32, u32) = (3840, 2160);
-
 struct Last {
     image: Option<CFRetained<CVImageBuffer>>,
     changed: Instant,
@@ -216,19 +213,6 @@ pub(super) struct Camera {
 // O ScreenCaptureKit não prende o `SCStream` a uma thread.
 unsafe impl Send for Camera {}
 
-/// Cabe no limite pedido sem mudar a proporção, com lados pares.
-fn fit((width, height): (u32, u32), limit: u16) -> (u32, u32) {
-    let tallest = match limit {
-        0 => LARGEST.1,
-        limit => LARGEST.1.min(limit.into()),
-    };
-    let scale = (tallest as f64 / height as f64)
-        .min(LARGEST.0 as f64 / width as f64)
-        .min(1.0);
-    let even = |side: u32| ((side as f64 * scale).round() as u32 & !1).max(2);
-    (even(width), even(height))
-}
-
 impl Camera {
     pub(super) fn start(
         filter: &SCContentFilter,
@@ -359,19 +343,5 @@ impl Drop for Camera {
         if let Ok(mut last) = self.shared.last.lock() {
             last.image = None;
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_picture_keeps_its_shape_and_never_grows() {
-        assert_eq!(fit((2560, 1600), 1080), (1728, 1080));
-        assert_eq!(fit((1366, 768), 1080), (1366, 768));
-        assert_eq!(fit((5120, 2880), 0), (3840, 2160));
-        assert_eq!(fit((5120, 1440), 0), (3840, 1080));
-        assert_eq!(fit((1080, 1920), 720), (404, 720));
     }
 }
