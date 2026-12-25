@@ -130,7 +130,10 @@ fn publish(app: &AppHandle, notice: ClipboardNotice) {
 /// tecla chega ao SYNC.
 fn register(app: &AppHandle, shortcut: Option<Shortcut>) -> Result<(), String> {
     let shortcuts = app.global_shortcut();
-    let _ = shortcuts.unregister_all();
+    // Só os atalhos daqui. O que encerra um acesso remoto precisa continuar valendo.
+    for shortcut in Shortcut::ALL {
+        let _ = shortcuts.unregister(shortcut.keys().as_str());
+    }
     let Some(shortcut) = shortcut else {
         return Ok(());
     };

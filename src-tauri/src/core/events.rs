@@ -20,6 +20,8 @@ pub(crate) enum RequestKind {
     SharedFile,
     IncomingFile,
     Route,
+    /// Um par quer ver a tela daqui.
+    RemoteAccess,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

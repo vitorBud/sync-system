@@ -28,6 +28,7 @@ pub fn run() {
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(tauri_plugin_window_state::StateFlags::POSITION)
                 .skip_initial_state("main")
+                .with_denylist(&["remote-indicator"])
                 .build(),
         )
         .setup(|app| {
@@ -43,6 +44,7 @@ pub fn run() {
             integrations::games::setup_games_store(app)?;
             memory::setup(app);
             clipboard::setup(app)?;
+            remote::setup(app)?;
             connect::setup(app);
             automations::setup(app)?;
             assistant::setup(app);
@@ -201,6 +203,17 @@ pub fn run() {
         connect::commands::connect_open_received,
         connect::commands::connect_request_file,
         connect::commands::connect_approve_file_request,
+        remote::commands::remote_overview,
+        remote::commands::remote_allow,
+        remote::commands::remote_unattended,
+        remote::commands::remote_decide,
+        remote::commands::remote_ask_system,
+        remote::commands::remote_stop,
+        remote::commands::remote_notice,
+        remote::commands::remote_move_notice,
+        remote::commands::remote_open,
+        remote::commands::remote_send,
+        remote::commands::remote_close,
         assistant::commands::assistant_status,
         assistant::commands::assistant_conversations,
         assistant::commands::assistant_read,

@@ -21,6 +21,8 @@ pub(crate) enum Shortcut {
 }
 
 impl Shortcut {
+    pub(super) const ALL: [Self; 3] = [Self::C, Self::E, Self::S];
+
     /// Combinações que os sistemas e os aplicativos comuns não usam.
     pub(super) fn keys(self) -> String {
         let with = if cfg!(target_os = "macos") {

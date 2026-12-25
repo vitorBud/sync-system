@@ -80,6 +80,9 @@ fn message(event: &Event, wanted: Preferences) -> Option<&'static str> {
                 RequestKind::Route => {
                     "Um computador pareado quer configurar o acesso de fora de casa."
                 }
+                RequestKind::RemoteAccess => {
+                    "Um computador pareado quer ver a tela deste. Responda no SYNC."
+                }
                 RequestKind::SharedFile => "Um computador pareado pediu um arquivo.",
                 RequestKind::IncomingFile => {
                     "Um computador pareado quer enviar um arquivo. Escolha onde salvar."
