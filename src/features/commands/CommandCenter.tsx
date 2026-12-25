@@ -11,6 +11,8 @@ import type { ClipboardEntry } from '../clipboard/Clipboard';
 import { actionCount, pendingActions } from '../connect/pending';
 import { useConnect } from '../connect/useConnect';
 import type { DeviceEntry } from '../controls/Controls';
+import { remoteApi } from '../remote/api';
+import { useRemote } from '../remote/useRemote';
 import { useRemoteComputers } from '../controls/useRemoteComputers';
 import type { GuideTopic } from '../guides/Guides';
 import { CommandPalette, type PaletteCommand } from './CommandPalette';
@@ -39,6 +41,7 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
 }) {
   const { status } = useConnect();
   const { remote } = useRemoteComputers();
+  const { overview: access, choose } = useRemote();
   const pending = actionCount(pendingActions(status));
   const [rules, setRules] = useState<RuleView[]>([]);
   const [clipboard, setClipboard] = useState<ClipboardOverview>();
@@ -66,6 +69,12 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
         id: 'send:' + device.id, label: `Enviar arquivos para ${device.label}`, group: 'Ações' as const, icon: 'send' as const,
         keywords: ['transferir', 'pasta', 'mandar'], run: () => onOpenDevices({ type: 'select', id: device.id }),
       })),
+      // Só abre a confirmação do pedido. Nada é enviado por aqui.
+      ...devices.flatMap(device => device.peer?.state === 'online' ? [{ id: 'screen:' + device.id, label: `Ver a tela de ${device.label}`,
+        group: 'Ações' as const, icon: 'eye' as const, keywords: ['acesso remoto', 'controlar'],
+        run: () => choose({ fingerprint: device.peer!.fingerprint, label: device.label }) }] : []),
+      ...(access?.active ? [{ id: 'screen:stop', label: 'Encerrar o acesso à sua tela', group: 'Ações' as const, icon: 'eyeOff' as const,
+        hint: 'Sessão aberta', keywords: ['parar', 'acesso remoto', 'desconectar'], run: () => void remoteApi.stop().catch(() => {}) }] : []),
       ...(clipboard?.enabled && !clipboard.paused ? [{ id: 'clipboard:send', label: 'Enviar área de transferência', group: 'Ações' as const,
         icon: 'clipboard' as const, keywords: ['copiar', 'colar', 'mandar texto'], run: () => onOpenClipboard({ type: 'send' }) }] : []),
       ...(clipboard && (clipboard.enabled || clipboard.history) ? [{ id: 'clipboard:pause', group: 'Ações' as const, icon: 'clipboard' as const,
@@ -97,7 +106,7 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
       { id: 'guide:games', label: 'Configurar a biblioteca de jogos', group: 'Tutoriais', icon: 'guides', keywords: ['jogos'],
         run: () => onOpenGuide('games') },
     ];
-  }, [remote, status, pending, rules, clipboard, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenGuide, onOpenSetup]);
+  }, [remote, status, pending, rules, clipboard, access, choose, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenGuide, onOpenSetup]);
 
   const extra = useCallback((query: string): PaletteCommand[] => [
     { id: 'search:games', label: `Buscar jogos por “${query}”`, group: 'Ações', icon: 'games', run: () => onSearchGames(query) },

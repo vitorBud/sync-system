@@ -1,7 +1,7 @@
 // Central de comandos: busca e ordenação, sem React, para teste direto no Node.
 // Só reúne ações seguras: navegar, abrir guias, buscar, ocultar dados sensíveis, pedir uma
-// automação que a própria pessoa criou para execução manual e, com o compartilhamento ligado,
-// enviar ou pausar a área de transferência.
+// automação que a própria pessoa criou para execução manual, enviar ou pausar a área de
+// transferência com o compartilhamento ligado e encerrar o acesso de alguém à tela daqui.
 // Ações com efeito externo, como despertar ou acessar, continuam nas telas próprias,
 // com a confirmação delas.
 

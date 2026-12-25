@@ -20,6 +20,7 @@ import { ConnectProvider, useConnect } from './features/connect/useConnect';
 import { DropSend } from './features/connect/DropSend';
 import { PendingActions } from './features/connect/PendingActions';
 import { actionCount, pendingActions } from './features/connect/pending';
+import { RemoteProvider } from './features/remote/useRemote';
 import { RemoteComputersProvider } from './features/controls/useRemoteComputers';
 import { CommandCenter } from './features/commands/CommandCenter';
 import { InitialSetup } from './features/setup/InitialSetup';
@@ -147,7 +148,7 @@ export function App() {
     settings: <Settings onOpenDevices={() => navigate('devices')} onOpenSetup={openSetup} />,
   };
 
-  return <ConnectProvider><RemoteComputersProvider><div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={motion.mode}
+  return <ConnectProvider><RemoteComputersProvider><RemoteProvider><div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={motion.mode}
     data-window-hidden={!motion.window.visible || undefined}>
     <SpatialBackground />
     <TopBar title={viewTitle(view)} showSearch={view !== 'games' && view !== 'memory'} query={searchQuery}
@@ -169,5 +170,5 @@ export function App() {
       <PendingActions compact={view === 'devices'} onReview={() => openDevices({ type: 'connect' })} />
       <Dock view={view} onNavigate={navigate} updateAvailable={updateAvailable} />
     </footer>
-  </div></RemoteComputersProvider></ConnectProvider>;
+  </div></RemoteProvider></RemoteComputersProvider></ConnectProvider>;
 }

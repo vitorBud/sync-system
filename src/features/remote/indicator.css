@@ -1,0 +1,15 @@
+@import '../../styles/tokens.css';
+
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; overflow: hidden; }
+body { color: var(--color-text); background: var(--color-panel); font: var(--text-body) var(--font-ui); cursor: default; user-select: none; -webkit-user-select: none; }
+#notice { display: flex; align-items: center; gap: 12px; height: 100%; padding: 0 14px; border: 2px solid var(--color-danger); }
+#notice > div { display: grid; gap: 2px; flex: 1; min-width: 0; }
+strong { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: var(--font-semibold); line-height: 1.25; }
+small { color: var(--color-muted); font-size: var(--text-small); }
+.pulse { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--color-danger); animation: pulse 1.6s ease-in-out infinite; }
+button { flex: none; min-height: 32px; padding: 0 14px; border: 0; border-radius: var(--radius-pill); color: #fff; background: #b3313a; font: inherit; font-weight: var(--font-semibold); }
+button:hover { background: #c83b45; }
+button:focus-visible { outline: 2px solid var(--color-text); outline-offset: 2px; }
+@keyframes pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }

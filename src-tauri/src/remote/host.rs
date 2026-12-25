@@ -24,7 +24,7 @@ use super::{
 };
 
 /// Prazo para aceitar um pedido.
-const ASKING: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 60 });
+const ASKING: Duration = Duration::from_secs(if cfg!(test) { 6 } else { 60 });
 /// Sem notícia de quem vê, a sessão termina e as teclas são soltas.
 const SILENCE: Duration = Duration::from_secs(6);
 const POLL: Duration = Duration::from_millis(200);

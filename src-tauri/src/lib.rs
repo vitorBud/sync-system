@@ -214,6 +214,7 @@ pub fn run() {
         remote::commands::remote_open,
         remote::commands::remote_send,
         remote::commands::remote_close,
+        remote::commands::remote_fullscreen,
         assistant::commands::assistant_status,
         assistant::commands::assistant_conversations,
         assistant::commands::assistant_read,

@@ -1,0 +1,112 @@
+.remote-screen {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: var(--color-text);
+  background: #02060a;
+}
+.remote-screen[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  animation: motion-backdrop-in var(--motion-enter) var(--ease-enter);
+}
+.remote-screen::backdrop { background: #02060a; }
+.remote-bar {
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  min-height: 48px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--glass-edge);
+  background: var(--color-panel);
+}
+.remote-screen[data-chrome="mac"] .remote-bar { padding-inline-start: 88px; }
+.remote-title { display: grid; min-width: 0; margin-inline-end: auto; }
+.remote-title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.remote-title small { display: flex; flex-wrap: wrap; gap: 2px 8px; color: var(--color-muted); }
+.remote-latency { font-variant-numeric: tabular-nums; color: var(--color-success); }
+.remote-latency[data-level="fair"] { color: var(--color-silver); }
+.remote-latency[data-level="bad"] { color: var(--color-danger); }
+.remote-tools { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.remote-tools select, .remote-choice select {
+  min-height: 34px;
+  padding: 5px 10px;
+  border: 1px solid var(--glass-edge-active);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  background: var(--surface-field);
+}
+.remote-tools select { max-width: 132px; min-height: 30px; padding: 3px 8px; font-size: 12px; }
+.remote-bar .ui-button { flex: none; min-height: 30px; padding-inline: 11px; font-size: 12px; }
+.remote-bar .ui-button[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent-surface); }
+
+.remote-screen[data-full] { grid-template-rows: minmax(0, 1fr); }
+.remote-screen[data-full] .remote-bar {
+  position: absolute;
+  inset: 0 auto auto 50%;
+  max-width: calc(100% - 32px);
+  border: 1px solid var(--glass-edge);
+  border-top: 0;
+  border-radius: 0 0 var(--radius-panel) var(--radius-panel);
+  transform: translate(-50%, calc(-100% + 9px));
+  transition: transform var(--motion-slide);
+}
+.remote-screen[data-full] .remote-bar:is(:hover, :focus-within) { transform: translate(-50%, 0); }
+
+.remote-stage { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; overflow: hidden; }
+.remote-stage canvas { width: 100%; height: 100%; min-width: 0; min-height: 0; object-fit: contain; touch-action: none; }
+.remote-stage canvas[hidden] { display: none; }
+/* O ponteiro de lá já vem na imagem. */
+.remote-stage[data-active] canvas { cursor: none; }
+.remote-typing {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  resize: none;
+  pointer-events: none;
+}
+.remote-stage:has(.remote-typing:focus-visible) canvas { outline: 1px solid var(--color-accent); outline-offset: -1px; }
+.remote-message { display: grid; justify-items: center; gap: var(--space-4); max-width: 52ch; padding: var(--space-5); text-align: center; }
+p.remote-message { display: block; }
+.remote-message p { margin: 0; }
+.remote-floating, .remote-note-float {
+  position: absolute;
+  inset: auto auto 24px 50%;
+  width: max-content;
+  max-width: min(60ch, calc(100% - 32px));
+  margin: 0;
+  padding: 10px 16px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-panel);
+  background: var(--color-panel);
+  transform: translateX(-50%);
+}
+.remote-note { color: var(--color-muted); }
+
+.remote-permission, .remote-active {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  padding: 12px;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-control);
+  background: var(--surface-recessed);
+}
+.remote-active { border-color: var(--color-accent); }
+:is(.remote-permission, .remote-active) > div { flex: 1 1 200px; min-width: 0; }
+:is(.remote-permission, .remote-active) p { margin: 4px 0 0; color: var(--color-muted); }
+.remote-history { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.remote-history li { display: grid; gap: 2px; }
+.remote-history small { color: var(--color-muted); }
+.remote-choice { display: grid; gap: 6px; margin-block: var(--space-3); }

@@ -5,6 +5,10 @@ import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { native } from '../../platform/window';
 import { automationError, automationsApi, type Question } from '../automations/api';
 import { useAutomationQuestions } from '../automations/useQuestions';
+import { remoteApi, remoteError } from '../remote/api';
+import { askedText } from '../remote/text';
+import { useRemote } from '../remote/useRemote';
+import { useRemoteComputers } from '../controls/useRemoteComputers';
 import { connectApi, connectError } from './api';
 import { transferSize } from './transferText';
 import { useConnect } from './useConnect';
@@ -52,12 +56,17 @@ export function PendingActions({ onReview, compact }: {
   const { status, refresh } = useConnect();
   const actions = pendingActions(status);
   const questions = useAutomationQuestions();
+  const { overview: access, accept } = useRemote();
+  const request = access?.request;
+  const { remote } = useRemoteComputers();
+  // O nome que a pessoa deu ao computador ajuda a decidir. O anunciado por ele fica protegido.
+  const asker = request && remote?.settings.computers.find(item => item.connectFingerprint === request.fingerprint)?.name;
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState<string>();
   const [feedback, setFeedback] = useState('');
   const seen = useRef(new Set<string>());
   const asked = useRef(new Set<string>());
-  const timed = actions.length + questions.length > 0;
+  const timed = actions.length + questions.length > 0 || !!request;
 
   useEffect(() => {
     if (!timed) return;
@@ -79,19 +88,29 @@ export function PendingActions({ onReview, compact }: {
     asked.current = new Set(questions.map(question => question.id));
   }, [questions]);
 
+  useEffect(() => { if (request) void requestAttention(); }, [request?.id]);
+
   useEffect(() => {
     if (!feedback) return;
     const timer = window.setTimeout(() => setFeedback(''), 12_000);
     return () => window.clearTimeout(timer);
   }, [feedback]);
 
-  if (!native || (!actions.length && !questions.length && !feedback)) return null;
+  if (!native || (!actions.length && !questions.length && !feedback && !request)) return null;
 
   async function answer(id: string, accept: boolean) {
     setBusy(id);
     setFeedback('');
     try { await automationsApi.answer(id, accept); }
     catch (cause) { setFeedback(automationError(cause)); }
+    finally { setBusy(undefined); }
+  }
+
+  async function decide(id: string, choice: 'refuse' | 'view' | 'accept') {
+    setBusy(id);
+    setFeedback('');
+    try { accept(await remoteApi.decide(id, choice)); }
+    catch (cause) { setFeedback(remoteError(cause)); }
     finally { setBusy(undefined); }
   }
 
@@ -180,7 +199,19 @@ export function PendingActions({ onReview, compact }: {
     }
   };
 
-  if (compact && !questions.length && !feedback) {
+  const view = request && <Card key={request.id} icon="eye" title="Pedido para ver a sua tela"
+    expiresAtUtcMs={request.expiresAtUtcMs} waitMs={60_000} now={now}
+    actions={<>
+      <button type="button" className="ui-button" disabled={busy !== undefined} onClick={() => void decide(request.id, 'refuse')}>Recusar</button>
+      {request.control && <button type="button" className="ui-button" disabled={busy !== undefined}
+        onClick={() => void decide(request.id, 'view')}>Só mostrar</button>}
+      <button type="button" className="ui-button ui-button-primary" disabled={busy !== undefined}
+        onClick={() => void decide(request.id, 'accept')}>{request.control ? 'Permitir controle' : 'Permitir'}</button>
+    </>}>
+    {asker ? <strong>{asker}</strong> : peer(request.name)} quer {askedText(request)}. Só aceite se você conhece quem está pedindo.
+  </Card>;
+
+  if (compact && !questions.length && !feedback && !request) {
     return <button type="button" className="pending-pill glass-surface glass-floating" onClick={() => {
       const section = document.getElementById('connect-pending-title');
       if (!section) { onReview(); return; }
@@ -192,14 +223,15 @@ export function PendingActions({ onReview, compact }: {
   }
 
   // Uma pergunta tem prazo curto, então vem antes e ocupa o lugar dos cartões do Connect.
-  const room = Math.max(0, 3 - questions.length);
+  const room = Math.max(0, 3 - questions.length - (request ? 1 : 0));
   const hidden = compact ? actions.length : Math.max(0, actions.length - room);
   return <section className="pending-tray glass-surface glass-floating" aria-label="Aguardando você" aria-live="polite">
+    {view && <ul>{view}</ul>}
     {questions.length > 0 && <ul>{questions.slice(0, 3).map(ask)}</ul>}
     {!compact && actions.length > 0 && <ul>{actions.slice(0, room).map(card)}</ul>}
     {hidden > 0 && <button type="button" className="pending-more" onClick={onReview}>
       {compact || !room ? `${hidden} no Connect` : `Mais ${hidden} em Dispositivos`}</button>}
     {feedback && <p className="pending-feedback" role="alert">{feedback}
-      {!actions.length && !questions.length && <button type="button" className="ui-button" onClick={() => setFeedback('')}>Fechar</button>}</p>}
+      {!actions.length && !questions.length && !request && <button type="button" className="ui-button" onClick={() => setFeedback('')}>Fechar</button>}</p>}
   </section>;
 }

@@ -65,6 +65,8 @@ pub(crate) enum SystemPermission {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Notice {
     active: Option<Active>,
+    /// Nome que a pessoa deu ao computador. O anunciado por ele não aparece aqui.
+    label: Option<String>,
     stop_letter: Option<char>,
 }
 
@@ -237,9 +239,20 @@ pub(crate) fn remote_notice(window: WebviewWindow) -> Result<Notice, String> {
     if window.label() != LABEL {
         return Err("Comando indisponível nesta janela.".into());
     }
+    let app = window.app_handle();
+    let active = window.state::<Remote>().host.active();
+    let label = active.as_ref().and_then(|active| {
+        let known = crate::remote_computers::registered(app).ok()?;
+        let label = known
+            .entries()
+            .find(|entry| entry.2 == Some(&active.fingerprint))
+            .map(|entry| entry.1.to_owned());
+        label
+    });
     Ok(Notice {
-        active: window.state::<Remote>().host.active(),
-        stop_letter: letter(window.app_handle()),
+        active,
+        label,
+        stop_letter: letter(app),
     })
 }
 
@@ -331,4 +344,12 @@ pub(crate) fn remote_close(window: WebviewWindow) -> Result<(), String> {
     main_only(&window)?;
     window.state::<Remote>().viewer.close();
     Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn remote_fullscreen(window: WebviewWindow, on: bool) -> Result<(), String> {
+    main_only(&window)?;
+    window
+        .set_fullscreen(on)
+        .map_err(|_| "O sistema não mudou para tela cheia.".into())
 }

@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon, type IconName } from '../../components/layout/Icon';
-import { deviceAvailability, routeLabel, rustdeskConfigured, rustdeskStatus, type RemoteDevice } from '../../core/connectivity';
+import { deviceAvailability, pairedNames, routeLabel, rustdeskConfigured, rustdeskStatus, type RemoteDevice } from '../../core/connectivity';
 import type { Capability, Device, Settings } from '../../core/devices';
 import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { SensitiveInput, SensitiveValue } from '../../design-system/privacy/SensitiveValue';
@@ -17,6 +17,8 @@ import { ConnectIdentity } from '../connect/ConnectIdentity';
 import { TransferList } from '../connect/TransferList';
 import { queuedText } from '../connect/transferText';
 import { useConnect } from '../connect/useConnect';
+import { RemoteLocalAccess, RemotePeerAccess } from '../remote/RemoteAccess';
+import { useRemote } from '../remote/useRemote';
 import { formatDateTime } from '../memory/time';
 import { computerSetup, setups, SetupIcon, type Setup } from '../overview/LocalSetup';
 import { ConnectivityDetails } from './ConnectivityDetails';
@@ -129,6 +131,7 @@ export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy
 }) {
   const { remote, attempts, connect, busy: remoteBusy } = useRemoteComputers();
   const { status, refresh } = useConnect();
+  const { overview: access, choose } = useRemote();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
   const [bridge, setBridge] = useState(false);
@@ -138,6 +141,8 @@ export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy
   const present = deviceAvailability(device, attempt);
   const online = peer?.state === 'online' && peer.operationsReady !== false;
   const canAccess = !!computer && !!remote?.clientInstalled && rustdeskConfigured(computer, remote.localId);
+  // Sem resposta ainda, o próprio pedido diz se o outro lado sabe mostrar a tela.
+  const canView = online && access?.peers.find(item => item.fingerprint === peer?.fingerprint)?.supported !== false;
   const canBridge = !!peer && peer.state !== 'online' && bridgeAvailable(status);
   const setup: Setup | undefined = setups.find(item => item.id === computer?.kind) ?? computerSetup(device.label);
 
@@ -165,6 +170,10 @@ export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy
         <ActionTile icon="connect" tone="primary" label={attempt?.state === 'starting' ? 'Abrindo…' : 'Acessar'}
           disabled={!canAccess || remoteBusy} hint={canAccess ? 'Abrir acesso remoto pelo RustDesk' : rustdeskStatus(device, remote)}
           onClick={() => void connect(device.id)} />
+        {peer && <ActionTile icon="eye" label="Ver a tela" disabled={!canView}
+          hint={canView ? 'Ver e controlar pelo próprio SYNC' : online ? 'O SYNC do outro computador precisa ser atualizado'
+            : 'Disponível quando este computador responder ao Connect'}
+          onClick={() => choose({ fingerprint: peer.fingerprint, label: device.label })} />}
         {([false, true] as const).map(folder => <ActionTile key={String(folder)} icon={folder ? 'folder' : 'send'}
           label={folder ? 'Enviar pasta' : 'Enviar'} disabled={!online || busy}
           hint={online ? `Enviar ${folder ? 'pastas' : 'arquivos'} para este computador` : 'Disponível quando este computador responder ao Connect'}
@@ -192,6 +201,10 @@ export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy
       : <Card icon="memory" title="Memória compartilhada">
         <p className="hub-empty">Pareie este computador no SYNC Connect para pesquisar e trocar arquivos com ele.</p>
       </Card>}
+
+    {peer && native && <Card icon="eye" title="Acesso à sua tela">
+      <RemotePeerAccess fingerprint={peer.fingerprint} label={device.label} />
+    </Card>}
 
     <Card icon="route" title="Conexão">
       <Facts rows={[
@@ -259,6 +272,7 @@ export function LocalDetail({ setup, localDevice, shutdown, wake, settings, cont
   }
 
   const localId = remote?.localId;
+  const names = pairedNames(remote?.settings.computers ?? [], status?.peers ?? []);
   const chosenName = name ?? (status?.localName || setup?.label || '');
   return <div className="hub-detail-grid" key="local">
     <section className="hub-hero glass-surface" aria-labelledby="hub-device-title">
@@ -329,6 +343,10 @@ export function LocalDetail({ setup, localDevice, shutdown, wake, settings, cont
         </div>
       </>}
     </Card>
+
+    {native && !!status?.peers.length && <Card icon="eye" title="Acesso à sua tela">
+      <RemoteLocalAccess nameOf={fingerprint => names.get(fingerprint) ?? 'Um computador removido'} />
+    </Card>}
 
     {status?.active && <Card icon="route" title="Fora de casa">
       <p className="hub-empty">Converse com seus computadores longe de casa, pela internet ou pela sua VPN, e use um computador de casa para despertá-los.</p>
