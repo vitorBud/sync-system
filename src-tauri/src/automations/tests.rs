@@ -543,11 +543,18 @@ fn several_new_files_wait_their_turn_and_stop_with_the_rule() {
     assert_eq!(bench.last().0, "failed");
     assert_eq!(bench.done().len(), 3);
 
+    // A espera é longa para a regra ainda estar em andamento quando for desligada, por mais que
+    // o disco demore para gravar.
+    let slow = bench.save(&rule(
+        Trigger::FileAdded { folder: "f".into() },
+        vec![Task::Wait { seconds: 3600 }, send(None)],
+    ));
     for name in ["d", "e"] {
-        bench.engine.trigger(sending.clone(), file(name));
+        bench.engine.trigger(slow.clone(), file(name));
     }
-    bench.engine.store.enable(&sending.id, false).unwrap();
-    bench.engine.stop(Some(&sending.id));
+    bench.until(|| bench.engine.running().len() == 1);
+    bench.engine.store.enable(&slow.id, false).unwrap();
+    bench.engine.stop(Some(&slow.id));
     bench.idle();
     assert_eq!(bench.done().len(), 3);
 }
