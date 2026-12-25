@@ -8,6 +8,7 @@
 - `src/features/overview` apresenta os computadores cadastrados e encaminha as conexões ao mesmo cliente da aba Dispositivos.
 - `src-tauri/src/core` valida os comandos de energia e reúne ações, eventos, bancos e notificações.
 - `src-tauri/src/automations` guarda as regras, observa os gatilhos e executa as sequências.
+- `src-tauri/src/clipboard` lê e escreve a área de transferência, filtra o que não pode sair e guarda o histórico opcional. Veja [clipboard.md](clipboard.md).
 - `src-tauri/src/remote_computers.rs` carrega a lista de computadores e solicita a conexão ao RustDesk pelo ID salvo.
 
 ## Dispositivos e configuração

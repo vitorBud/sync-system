@@ -20,7 +20,7 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 | 0.2.0 | Anywhere e consolidação | Em andamento | Validação física |
 | 0.3.0 | Assistant | Planejada | 0.2.0 estável |
 | 0.4.0 | Automation | Implementada na branch, sem publicação | Contratos do Assistant |
-| 0.5.0 | Clipboard | Planejada | Connect estável |
+| 0.5.0 | Clipboard | Implementada na branch, sem publicação | Connect estável |
 | 0.6.0 | Remote | Planejada | Transporte e permissões maduros |
 | 0.7.0 | Storage | Planejada | Personal Index ampliado |
 | 0.8.0 | Workspace | Planejada | Memory, Connect e Git |
@@ -121,6 +121,8 @@ Evolui o motor da 0.2.3, que tinha cinco gatilhos e quatro ações.
 **Pronto quando:** uma regra lenta ou com erro não afeta as outras, e nenhuma ação sensível roda sem autorização.
 
 ## 0.5.0 · SYNC Clipboard
+
+**Estado:** implementado na `feat/sync-1.0`, com validação real pendente (C1 a C5). Funcionamento em [clipboard.md](clipboard.md).
 
 - Texto, links e imagens entre dispositivos autorizados.
 - Limites, expiração, pausa, revogação e prevenção de loops.

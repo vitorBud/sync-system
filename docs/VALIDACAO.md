@@ -151,6 +151,31 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 1. Crie uma regra manual com "Pedir confirmação" e "Suspender este computador". Execute e responda "Não". **Esperado:** nada acontece.
 2. Execute e confirme. **Esperado:** o computador suspende. No Windows, repita com "Desligar este computador".
 
+### C1. Copiar e colar (MacBook e um Windows)
+1. Ligue o compartilhamento nos dois, marque Enviar e Receber e copie no Mac um texto com acentos. Use "Enviar agora" e cole no Windows. **Esperado:** texto idêntico, e a tela do Mac diz que o Windows recebeu.
+2. Repita no sentido contrário, com um link e com uma captura de tela. **Esperado:** os três chegam.
+3. Repita com o SYNC minimizado, pelo atalho e pela bandeja. **Esperado:** o resultado chega como notificação, sem o conteúdo.
+4. Desligue o compartilhamento e use o atalho. **Esperado:** nada acontece, e outro programa pode usar a combinação.
+
+### C2. Três computadores no automático
+1. Ligue "Enviar cada cópia sozinho" nos três, com Enviar e Receber marcados entre todos. Copie um texto em um deles. **Esperado:** ele chega aos outros dois uma vez, e a atividade para de crescer.
+2. Pause um deles, copie nele e retome. **Esperado:** o que foi copiado na pausa não sai.
+3. Desmarque Receber em um e copie em outro. **Esperado:** só o terceiro recebe.
+
+### C3. Leitura no macOS (MacBook, aplicativo instalado)
+1. Ligue o envio automático e copie algo. Anote se o macOS mostra um aviso e o texto dele.
+2. Em Ajustes do Sistema, Privacidade e Segurança, procure a opção de colar de outros aplicativos e teste cada escolha. **Esperado:** com "Perguntar" ou "Negar", a tela explica que o automático espera, e nenhum aviso aparece a cada cópia.
+
+### C4. Conteúdo que não pode sair (macOS e Windows)
+1. Com o automático ligado, copie uma senha de teste no gerenciador que você usa. **Esperado:** ela não sai, e a atividade diz o motivo, sem mostrar a senha.
+2. Bloqueie um aplicativo e copie nele. **Esperado:** não sai.
+3. Ligue o histórico e repita os dois passos. **Esperado:** nada disso é guardado.
+
+### C5. Imagens entre programas (Windows)
+1. Receba uma imagem do Mac e cole no Paint, no navegador e num editor de texto. **Esperado:** ela aparece nos que aceitam imagem.
+2. Copie uma imagem de cada um e envie ao Mac. **Esperado:** cores e transparência corretas.
+3. Abra o histórico do Windows (Win+V) depois de receber um item. **Esperado:** o item não segue para a sua conta da Microsoft em outro computador.
+
 ### S1. Entrar com o ChatGPT (macOS e Windows)
 1. Abra Assistente, "Conectar o ChatGPT" e "Continuar com ChatGPT". **Esperado:** o navegador abre no site da OpenAI e, depois do aceite, o SYNC mostra a conta conectada, com o e-mail oculto, e a lista de modelos.
 2. Autorize só "Arquivos" e pergunte "Onde está o arquivo que baixei ontem?". **Esperado:** resposta com fonte e horário.

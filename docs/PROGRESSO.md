@@ -2,7 +2,7 @@
 
 Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia este arquivo, confira `git status` e `git log` e continue do "Ponto exato".
 
-- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
+- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56` e depois até o `86cc6f9`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
 - **Ambiente desta execução:** MacBook com Apple Silicon. O código exclusivo do Windows tem os tipos conferidos por `scripts/check-windows.sh`, sem execução dos testes.
 
 ## Etapas
@@ -14,7 +14,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | 2 | Anywhere, Bridge e estabilidade | Concluída no código em 24/12/2026; validação física pendente |
 | 3 | Assistente | Código pronto em 24/12/2026, fora da interface por decisão do usuário; entrada real no ChatGPT pendente (S1) |
 | 4 | Automações | Concluída no código em 25/12/2026; validação física pendente (R1 a R4 e V4) |
-| 5 | Área de transferência | Não iniciada |
+| 5 | Área de transferência | Concluída no código em 25/12/2026; validação física pendente (C1 a C5) |
 | 6 | Connect pela internet | Não iniciada |
 | 7 | Acesso remoto próprio | Não iniciada |
 | 8 | Armazenamento | Não iniciada |
@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 4 concluída no código e só em commits locais. Falta pedir ao usuário um novo envio e ver o CI passar no Windows. Próximo: etapa 5, Área de transferência, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 5 concluída no código e só em commits locais. Falta pedir ao usuário um novo envio e ver o CI passar no Windows. Próximo: etapa 6, Connect pela internet, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## CI do GitHub
 
@@ -34,9 +34,13 @@ Etapa 4 concluída no código e só em commits locais. Falta pedir ao usuário u
 | 24/12/2026, `5df8a49` | Reprovado em `cargo test --lib`: 159 aprovados, 11 reprovados e 1 ignorado | Cancelado, sem resultado |
 | 25/12/2026, `1cbfd56` | Reprovado: 169 aprovados, 1 reprovado e 1 ignorado | Aprovado |
 
+| 25/12/2026, `86cc6f9` | Reprovado: 199 aprovados, 1 reprovado e 1 ignorado | Cancelado, sem resultado |
+
 As 11 primeiras falhas vinham da cópia feita antes de migrar um banco. O `8346dab` as corrigiu, e a execução seguinte confirmou no Windows.
 
-A falha que restou é um teste de envio de pastas que tinha 12 segundos para terminar e passou do tempo no disco do servidor. O `c8e6f88` faz o teste esperar enquanto os bytes avançam. Ele passa no macOS e ainda não foi executado no Windows. Até o CI passar, não instale esta branch num Windows com dados reais.
+A falha do `1cbfd56` era um teste de envio de pastas com tempo curto para o disco do servidor. O `c8e6f88` a corrigiu, e a execução seguinte confirmou no Windows.
+
+A falha do `86cc6f9` é um teste da fila de arquivos novos das automações, que media o tempo com folga pequena demais. O `5588da3` a corrige. Ele passa no macOS e ainda não foi executado no Windows. Até o CI passar, não instale esta branch num Windows com dados reais.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -118,6 +122,23 @@ A falha que restou é um teste de envio de pastas que tinha 12 segundos para ter
 
 **Não executado:** suspender, desligar, despertar e enviar entre computadores reais, os seletores nativos de aplicativo e arquivo, e o código exclusivo do Windows.
 
+## Etapa 5. Área de transferência
+
+| Item | Situação |
+| --- | --- |
+| 1. Texto, links e imagens | Implementados. Três computadores do Connect em loopback, com áreas de transferência simuladas. Máquinas reais: C1 |
+| 2. Manual e automático | Implementados, desligados por padrão. Botão, atalho, bandeja e central de comandos. O atalho e a bandeja não foram acionados no sistema: C1 |
+| 3. Conteúdo oculto, aplicativos e segredos | Implementados. No macOS, conferidos numa área de transferência privada; no Windows, só os tipos. Gerenciadores reais: C4 |
+| 4. Eco, limites, expiração, pausa e revogação | Implementados e testados. Uso real com três computadores: C2 |
+| 5. Histórico | Implementado e testado |
+| 6. Restrições do macOS e consumo | Avaliadas em [clipboard.md](clipboard.md). O aviso do sistema não foi observado no aplicativo instalado: C3 |
+
+**Pronto quando:** loop, revogação, conteúdo oculto e imagem no limite têm teste com três pares.
+
+**Verificações (25/12/2026, macOS ARM64):** `npm test` 88 aprovados; `npm run build` passou, com o aviso de pacote acima de 500 kB; `cargo check --locked` passou; `cargo test --locked --lib` 225 aprovados e 1 ignorado; `scripts/check-windows.sh` passou, somente tipos; `git diff --check` limpo. A compilação de depuração abriu duas vezes, por cerca de 35 e 20 segundos, com identificador e pasta pessoal temporários: o Connect ficou na versão 8 do banco, o histórico foi criado vazio, os dois passaram no `integrity_check` e os fios da área de transferência ficaram parados com tudo desligado. As telas foram conferidas na prévia com dados simulados, em 760 × 540 com movimento reduzido e em 1160 × 760. Nenhum teste leu ou alterou o conteúdo da área de transferência do usuário.
+
+**Não executado:** cópia entre computadores reais, atalho, bandeja, aviso de privacidade do macOS e todo o código exclusivo do Windows.
+
 ## Decisões
 
 | Etapa | Decisão | Motivo |
@@ -163,6 +184,12 @@ A falha que restou é um teste de envio de pastas que tinha 12 segundos para ter
 | 4 | A execução pelo botão ignora gatilho e condições, e confirma as ações sensíveis | É um pedido direto. A autorização da regra vale para quando ninguém está olhando. |
 | 4 | A rede é reconhecida pelo roteador, e não pelo nome do Wi-Fi | O nome exige permissão de localização nos dois sistemas. |
 | 4 | O aviso de uma pergunta não leva o texto dela | Ele pode aparecer na tela bloqueada. |
+| 5 | O que chega nunca é reenviado sozinho | Evita o loop entre três computadores sem depender de relógio ou de contagem de saltos. |
+| 5 | Os segredos ficam retidos também no envio manual | Quem usa o atalho nem sempre lembra o que copiou. O motivo aparece na tela. |
+| 5 | O que foi copiado antes de ligar, na pausa ou com a tela bloqueada não sai depois | A pessoa não esperava que aquilo fosse enviado. |
+| 5 | Com "Perguntar" no macOS, o automático não lê | Cada cópia abriria um aviso do sistema. |
+| 5 | O histórico não tem criptografia própria, e a tela diz isso | A chave ficaria na mesma conta do sistema. O prazo curto e a exclusão protegem mais. |
+| 5 | As imagens perdem os metadados e o perfil de cor | Autor e local não podem ir junto sem a pessoa perceber. |
 
 ## Dependências
 
@@ -177,3 +204,6 @@ A falha que restou é um teste de envio de pastas que tinha 12 segundos para ter
 | 2 | Recurso `Win32_System_ProcessStatus` do `windows-sys` | Ler a memória do próprio processo no Windows. |
 | 3 | Recurso `time` do `tokio`, que já vinha com o Tauri | Cancelar e limitar a espera de uma resposta. O `reqwest`, o `ring` e o `base64` também já faziam parte do projeto. |
 | 4 | Recurso `Win32_Security` do `windows-sys` | Pedir ao Windows o privilégio necessário para suspender. |
+| 5 | `tauri-plugin-global-shortcut` 2.4.1 (Apache-2.0 ou MIT), que traz o `global-hotkey` | Atalho em qualquer aplicativo, pelo plugin oficial. Registra uma combinação e não lê as teclas. Usado só no Rust. |
+| 5 | `png` 0.18 (MIT ou Apache-2.0), que já vinha com o Tauri | Conferir e regravar imagens sem metadados. |
+| 5 | Mais recursos de `objc2-app-kit`, `objc2-foundation` e `windows-sys` | Ler e escrever a área de transferência pelas APIs de cada sistema. |
