@@ -3,6 +3,8 @@ import { Icon, type IconName } from '../../components/layout/Icon';
 import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { native } from '../../platform/window';
+import { automationError, automationsApi, type Question } from '../automations/api';
+import { useAutomationQuestions } from '../automations/useQuestions';
 import { connectApi, connectError } from './api';
 import { transferSize } from './transferText';
 import { useConnect } from './useConnect';
@@ -18,14 +20,14 @@ async function requestAttention() {
   } catch { /* A atenção da janela é um reforço; o aviso continua na interface. */ }
 }
 
-function Card({ icon, title, children, actions, expiresAtUtcMs, now, tone }: {
+function Card({ icon, title, children, actions, expiresAtUtcMs, waitMs = TRANSFER_WAIT_MS, now, tone }: {
   icon: IconName; title: string; children: ReactNode; actions: ReactNode;
-  expiresAtUtcMs: number | null; now: number; tone?: 'waiting';
+  expiresAtUtcMs: number | null; waitMs?: number; now: number; tone?: 'waiting';
 }) {
   const seconds = secondsLeft(expiresAtUtcMs, now);
   const urgent = seconds !== null && seconds <= 15;
   const style = seconds === null ? undefined
-    : { '--pending-remaining': Math.min(1, (seconds * 1000) / TRANSFER_WAIT_MS) } as CSSProperties;
+    : { '--pending-remaining': Math.min(1, (seconds * 1000) / waitMs) } as CSSProperties;
   return <li className="pending-card" data-tone={tone} data-urgent={urgent || undefined} style={style}>
     <span className="pending-icon" aria-hidden="true"><Icon name={icon} /></span>
     <div className="pending-body">
@@ -49,11 +51,13 @@ export function PendingActions({ onReview, compact }: {
 }) {
   const { status, refresh } = useConnect();
   const actions = pendingActions(status);
+  const questions = useAutomationQuestions();
   const [now, setNow] = useState(() => Date.now());
   const [busy, setBusy] = useState<string>();
   const [feedback, setFeedback] = useState('');
   const seen = useRef(new Set<string>());
-  const timed = actions.length > 0;
+  const asked = useRef(new Set<string>());
+  const timed = actions.length + questions.length > 0;
 
   useEffect(() => {
     if (!timed) return;
@@ -71,12 +75,35 @@ export function PendingActions({ onReview, compact }: {
   }, [keys]);
 
   useEffect(() => {
+    if (questions.some(question => !asked.current.has(question.id))) void requestAttention();
+    asked.current = new Set(questions.map(question => question.id));
+  }, [questions]);
+
+  useEffect(() => {
     if (!feedback) return;
     const timer = window.setTimeout(() => setFeedback(''), 12_000);
     return () => window.clearTimeout(timer);
   }, [feedback]);
 
-  if (!native || (!actions.length && !feedback)) return null;
+  if (!native || (!actions.length && !questions.length && !feedback)) return null;
+
+  async function answer(id: string, accept: boolean) {
+    setBusy(id);
+    setFeedback('');
+    try { await automationsApi.answer(id, accept); }
+    catch (cause) { setFeedback(automationError(cause)); }
+    finally { setBusy(undefined); }
+  }
+
+  const ask = (question: Question) => <Card key={question.id} icon="automations" title="Uma automação pergunta"
+    expiresAtUtcMs={question.expiresAtUtcMs} waitMs={question.seconds * 1000} now={now}
+    actions={<>
+      <button type="button" className="ui-button" disabled={busy !== undefined} onClick={() => void answer(question.id, false)}>Não</button>
+      <button type="button" className="ui-button ui-button-primary" disabled={busy !== undefined} onClick={() => void answer(question.id, true)}>Sim, continuar</button>
+    </>}>
+    <b><PrivateText value={question.name} /></b>. <PrivateText value={question.text} />
+    {question.file && <> Arquivo: <b><PrivateText value={question.file} /></b></>}
+  </Card>;
 
   async function perform(id: string, operation: () => Promise<boolean | void>, failure?: string) {
     setBusy(id);
@@ -153,8 +180,7 @@ export function PendingActions({ onReview, compact }: {
     }
   };
 
-  if (compact) {
-    if (!actions.length) return null;
+  if (compact && !questions.length && !feedback) {
     return <button type="button" className="pending-pill glass-surface glass-floating" onClick={() => {
       const section = document.getElementById('connect-pending-title');
       if (!section) { onReview(); return; }
@@ -165,11 +191,15 @@ export function PendingActions({ onReview, compact }: {
     </button>;
   }
 
+  // Uma pergunta tem prazo curto, então vem antes e ocupa o lugar dos cartões do Connect.
+  const room = Math.max(0, 3 - questions.length);
+  const hidden = compact ? actions.length : Math.max(0, actions.length - room);
   return <section className="pending-tray glass-surface glass-floating" aria-label="Aguardando você" aria-live="polite">
-    {actions.length > 0 && <ul>{actions.slice(0, 3).map(card)}</ul>}
-    {actions.length > 3 && <button type="button" className="pending-more" onClick={onReview}>
-      Mais {actions.length - 3} em Dispositivos</button>}
+    {questions.length > 0 && <ul>{questions.slice(0, 3).map(ask)}</ul>}
+    {!compact && actions.length > 0 && <ul>{actions.slice(0, room).map(card)}</ul>}
+    {hidden > 0 && <button type="button" className="pending-more" onClick={onReview}>
+      {compact || !room ? `${hidden} no Connect` : `Mais ${hidden} em Dispositivos`}</button>}
     {feedback && <p className="pending-feedback" role="alert">{feedback}
-      {!actions.length && <button type="button" className="ui-button" onClick={() => setFeedback('')}>Fechar</button>}</p>}
+      {!actions.length && !questions.length && <button type="button" className="ui-button" onClick={() => setFeedback('')}>Fechar</button>}</p>}
   </section>;
 }

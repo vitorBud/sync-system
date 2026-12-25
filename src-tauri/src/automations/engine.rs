@@ -150,6 +150,9 @@ struct Prompt {
     run: String,
     name: String,
     text: String,
+    /// Nome do arquivo que disparou a regra, para a pessoa saber do que se trata.
+    file: Option<String>,
+    seconds: u16,
     expires: i64,
     answer: Option<bool>,
 }
@@ -194,6 +197,9 @@ pub(crate) struct Question {
     pub(super) id: String,
     name: String,
     text: String,
+    pub(super) file: Option<String>,
+    /// Prazo inteiro, para a barra de tempo.
+    seconds: u16,
     expires_at_utc_ms: i64,
 }
 
@@ -606,7 +612,7 @@ impl Engine {
                 return (state, message, 1);
             }
             Task::Confirm { text, seconds } => {
-                let (state, message) = self.ask(rule, text, *seconds, run, cancel);
+                let (state, message) = self.ask(rule, text, *seconds, added, run, cancel);
                 return (state, message.into(), 1);
             }
             _ => {}
@@ -712,6 +718,7 @@ impl Engine {
         rule: &Rule,
         text: &str,
         seconds: u16,
+        added: Option<&FileRef>,
         run: &str,
         cancel: &Cancel,
     ) -> (StepState, &'static str) {
@@ -723,6 +730,10 @@ impl Engine {
                 run: run.into(),
                 name: rule.name.clone(),
                 text: text.into(),
+                file: added
+                    .and_then(|file| file.path.rsplit(['/', '\\']).next())
+                    .map(str::to_owned),
+                seconds,
                 expires: self.host.now_ms() + patience.as_millis() as i64,
                 answer: None,
             },
@@ -805,6 +816,8 @@ impl Engine {
                 id: id.clone(),
                 name: prompt.name.clone(),
                 text: prompt.text.clone(),
+                file: prompt.file.clone(),
+                seconds: prompt.seconds,
                 expires_at_utc_ms: prompt.expires,
             })
             .collect();

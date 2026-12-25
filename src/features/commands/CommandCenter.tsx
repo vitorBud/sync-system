@@ -1,8 +1,11 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { navigation, type PanelView } from '../../components/layout/navigation';
 import { deviceAvailability, projectDevices } from '../../core/connectivity';
 import { hideSensitiveValues } from '../../design-system/privacy/visibility';
+import { maskedText } from '../../design-system/privacy/textPatterns';
 import { native } from '../../platform/window';
+import { automationsApi, type RuleView } from '../automations/api';
+import type { AutomationEntry } from '../automations/Automations';
 import { actionCount, pendingActions } from '../connect/pending';
 import { useConnect } from '../connect/useConnect';
 import type { DeviceEntry } from '../controls/Controls';
@@ -21,10 +24,11 @@ const keywords: Partial<Record<PanelView, readonly string[]>> = {
 
 /** Monta os comandos com o estado atual do app. Os computadores usam o nome de exibição
  * revisado, o mesmo rótulo da lista de Dispositivos. */
-export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenGuide, onSearchGames, onOpenSetup }: {
+export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutomations, onOpenGuide, onSearchGames, onOpenSetup }: {
   onClose: () => void;
   onNavigate: (view: PanelView) => void;
   onOpenDevices: (entry?: DeviceEntry) => void;
+  onOpenAutomations: (entry: AutomationEntry) => void;
   onOpenGuide: (topic: GuideTopic) => void;
   onSearchGames: (query: string) => void;
   onOpenSetup: () => void;
@@ -32,6 +36,12 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenGuide,
   const { status } = useConnect();
   const { remote } = useRemoteComputers();
   const pending = actionCount(pendingActions(status));
+  const [rules, setRules] = useState<RuleView[]>([]);
+  useEffect(() => {
+    let active = true;
+    void automationsApi.overview().then(overview => { if (active) setRules(overview.rules); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const commands = useMemo<PaletteCommand[]>(() => {
     const devices = projectDevices(remote?.settings.computers ?? [], status?.peers ?? []);
@@ -57,6 +67,14 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenGuide,
         run: () => onOpenDevices({ type: 'add' }) },
       ...(native ? [{ id: 'action:setup', label: 'Configuração inicial', group: 'Ações' as const, icon: 'settings' as const,
         keywords: ['primeiros passos', 'começar', 'assistente de configuração'], run: onOpenSetup }] : []),
+      ...(native ? [{ id: 'action:automation', label: 'Nova automação', group: 'Ações' as const, icon: 'automations' as const,
+        keywords: ['regra', 'rotina', 'gatilho'], run: () => onOpenAutomations({ type: 'create' }) }] : []),
+      // Só as que a pessoa criou para pedir. As sensíveis abrem a confirmação na tela de Automações.
+      ...rules.filter(rule => rule.trigger.type === 'manual').map(rule => ({
+        id: 'automation:' + rule.id, label: 'Executar ' + maskedText(rule.name), group: 'Ações' as const, icon: 'automations' as const,
+        hint: rule.sensitive.length ? 'Pede confirmação' : undefined, keywords: ['automação', 'rotina'],
+        run: () => onOpenAutomations({ type: 'run', id: rule.id }),
+      })),
       { id: 'action:hide', label: 'Ocultar dados sensíveis', group: 'Ações', icon: 'eyeOff', keywords: ['privacidade', 'esconder'],
         run: hideSensitiveValues },
       { id: 'action:updates', label: 'Verificar atualizações', group: 'Ações', icon: 'updates', keywords: ['nova versão'],
@@ -68,7 +86,7 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenGuide,
       { id: 'guide:games', label: 'Configurar a biblioteca de jogos', group: 'Tutoriais', icon: 'guides', keywords: ['jogos'],
         run: () => onOpenGuide('games') },
     ];
-  }, [remote, status, pending, onNavigate, onOpenDevices, onOpenGuide, onOpenSetup]);
+  }, [remote, status, pending, rules, onNavigate, onOpenDevices, onOpenAutomations, onOpenGuide, onOpenSetup]);
 
   const extra = useCallback((query: string): PaletteCommand[] => [
     { id: 'search:games', label: `Buscar jogos por “${query}”`, group: 'Ações', icon: 'games', run: () => onSearchGames(query) },

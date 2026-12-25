@@ -522,6 +522,21 @@ fn several_new_files_wait_their_turn_and_stop_with_the_rule() {
         .iter()
         .all(|(id, allowed)| id == "send_file" && *allowed)));
 
+    // A pergunta diz de qual arquivo se trata, só pelo nome.
+    let asking = rule(
+        Trigger::FileAdded { folder: "f".into() },
+        vec![Task::Confirm {
+            text: "Enviar?".into(),
+            seconds: 600,
+        }],
+    );
+    bench.engine.trigger(asking, file("sub/novo.zip"));
+    bench.until(|| !bench.engine.questions().is_empty());
+    let question = bench.engine.questions().remove(0);
+    assert_eq!(question.file.as_deref(), Some("novo.zip"));
+    bench.engine.answer(&question.id, false).unwrap();
+    bench.idle();
+
     // A pedido não há arquivo, e isso é dito em vez de adivinhado.
     bench.engine.run_now(&sending.id, true).unwrap();
     bench.idle();

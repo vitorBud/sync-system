@@ -1,5 +1,6 @@
 // Central de comandos: busca e ordenação, sem React, para teste direto no Node.
-// Só reúne ações seguras: navegar, abrir guias, buscar e ocultar dados sensíveis.
+// Só reúne ações seguras: navegar, abrir guias, buscar, ocultar dados sensíveis e pedir uma
+// automação que a própria pessoa criou para execução manual.
 // Ações com efeito externo, como despertar ou acessar, continuam nas telas próprias,
 // com a confirmação delas.
 
