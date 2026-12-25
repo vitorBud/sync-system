@@ -134,8 +134,14 @@ fn probe_soon(agent: &Connect, key: &str) {
 }
 
 #[track_caller]
-pub(crate) fn wait_for<T>(mut condition: impl FnMut() -> Option<T>) -> T {
-    let end = Instant::now() + Duration::from_secs(12);
+pub(crate) fn wait_for<T>(condition: impl FnMut() -> Option<T>) -> T {
+    wait_up_to(12, condition)
+}
+
+/// Para quando os prazos do próprio Connect, somados, passam da espera comum.
+#[track_caller]
+fn wait_up_to<T>(seconds: u64, mut condition: impl FnMut() -> Option<T>) -> T {
+    let end = Instant::now() + Duration::from_secs(seconds);
     loop {
         if let Some(value) = condition() {
             return value;
@@ -405,11 +411,13 @@ fn both_platform_roles_find_initial_and_new_nested_files_through_the_shared_inde
         std::fs::write(file, b"indexed after pairing").unwrap();
         assert!(connect_test_file_change(memory, file).unwrap());
     }
-    for (destination, fingerprint) in [(&mac, &win_key), (&win, &mac_key)] {
-        let mut state = destination.state().unwrap();
-        state.reach.get_mut(fingerprint).unwrap().next = Instant::now();
-    }
+    // Um pedido feito durante uma consulta em andamento se perde quando ela termina.
+    let pull = || {
+        probe_soon(&mac, &win_key);
+        probe_soon(&win, &mac_key);
+    };
     wait_for(|| {
+        pull();
         (contains(&mac, "novo-windows.txt", Some(&win_key)) && contains(&win, "novo-mac.txt", None))
             .then_some(())
     });
@@ -427,25 +435,23 @@ fn both_platform_roles_find_initial_and_new_nested_files_through_the_shared_inde
     mac.sync_now(&win_key).unwrap();
     wait_for(|| contains(&mac, "novo-windows.txt", Some(&win_key)).then_some(()));
 
-    let pull = || {
-        let mut state = mac.state().unwrap();
-        state.reach.get_mut(&win_key).unwrap().next = Instant::now();
-    };
     let renamed = win_folder.join("renomeado-windows.txt");
     std::fs::rename(&win_new, &renamed).unwrap();
     for file in [&win_new, &renamed] {
         connect_test_file_change(&win_memory, file).unwrap();
     }
-    pull();
     wait_for(|| {
+        pull();
         (contains(&mac, "renomeado-windows.txt", Some(&win_key))
             && !contains(&mac, "novo-windows.txt", Some(&win_key)))
         .then_some(())
     });
     std::fs::remove_file(&renamed).unwrap();
     connect_test_file_change(&win_memory, &renamed).unwrap();
-    pull();
-    wait_for(|| (!contains(&mac, "renomeado-windows.txt", Some(&win_key))).then_some(()));
+    wait_for(|| {
+        pull();
+        (!contains(&mac, "renomeado-windows.txt", Some(&win_key))).then_some(())
+    });
     assert!(contains(&mac, "teste-windows.txt", Some(&win_key)));
 
     // A storage failure in the origin must not look like a revocation to the peer.

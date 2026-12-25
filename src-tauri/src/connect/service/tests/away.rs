@@ -228,7 +228,8 @@ fn a_route_that_is_down_or_not_accepted_gives_way_to_the_internet() {
         (path.kind() == Kind::Private).then_some(())
     });
     b.set_private_listener(None).unwrap();
-    wait_for(|| {
+    // Uma rota caída leva até 2 s, e a internet, até 14 s com a confirmação da identidade.
+    wait_up_to(30, || {
         probe_soon(a, &pair.b_key);
         let state = a.state().unwrap();
         let (path, _) = state.reach.get(&pair.b_key)?.confirmed?;
