@@ -53,7 +53,7 @@ Resolve D5, D12 e D15 e mede D18. **D5 e D12 implementados na 0.2.3, D15 e a med
 
 ### Checkpoint 3 · Anywhere simples e validado
 
-Resolve D4, D9 e D10.
+Resolve D4, D9 e D10. A conexão pela internet sem VPN está implementada na branch, sem publicação ([detalhes](internet.md)).
 
 - Sugestão do endereço privado e da porta, com cópia protegida.
 - Teste de rota com uma resposta clara.

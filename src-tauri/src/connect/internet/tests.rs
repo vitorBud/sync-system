@@ -222,6 +222,9 @@ fn a_server_can_refuse_this_computer_and_a_dead_server_is_not_ready() {
     let (a, b) = (side(&relay, 1, &[2]), side(&relay, 2, &[1]));
     ready(&b);
     until(|| a.net.server() == Server::Refused);
+    // Depois de entrar na lista, ele volta sem ninguém mexer aqui.
+    relay.only(&[id_of(1), id_of(2)]);
+    ready(&a);
     relay.stop();
     until(|| b.net.server() != Server::Ready);
 }

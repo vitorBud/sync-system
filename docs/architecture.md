@@ -72,6 +72,8 @@ O esquema v5 acrescenta revisão por entidade, estado local do repositório e ag
 
 O Connect resolve candidatos de conexão em `connect/route.rs` e negocia o TLS em `connect/transport.rs`. O serviço mantém a autorização e a lógica do Memory, das transferências e do Bridge sobre a mesma conexão autenticada. A migração v3 do Connect guarda endereços privados separados e adiciona regras do Bridge com chaves estrangeiras ligadas aos pares. O esquema v5 do Memory permanece independente. [Arquitetura e configuração](anywhere.md#arquitetura-e-segurança)
 
+`connect/internet.rs` acrescenta a rota pela internet como um transporte de bytes, com runtime próprio e ligado só quando a pessoa escolhe. `Channel` corre o mesmo TLS sobre TCP ou sobre um túnel, e `Candidate` ordena local, privada e internet. A migração v9 guarda a chave geral, o servidor e, por par, a permissão e o identificador informado. [Escolha, segurança e servidor](internet.md)
+
 ## Validação
 
 - `npm test` verifica capacidades, confirmação, concorrência e tratamento de erros.

@@ -1,0 +1,22 @@
+# Imagem oficial do projeto iroh, na versão 1.7.0, presa pelo conteúdo e não só pelo nome.
+services:
+  relay:
+    image: n0computer/iroh-relay:v1.7.0@sha256:078355bb51c14833cdf023563767df6e76d72d08f19c47e983c27608b4f229c0
+    command: ["--config-path", "/config.toml"]
+    restart: unless-stopped
+    ports:
+      - "443:443/tcp"
+      - "7842:7842/udp"
+    volumes:
+      - ./config.toml:/config.toml:ro
+      - certs:/certs
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    logging:
+      options: { max-size: "5m", max-file: "2" }
+
+volumes:
+  certs:

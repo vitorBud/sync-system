@@ -44,6 +44,9 @@
 - Área de transferência entre computadores pareados: textos, links e imagens, pelo botão, por um atalho, pela bandeja ou a cada cópia. Tudo começa desligado, e enviar e receber são permissões separadas em cada computador.
 - Conteúdo marcado como oculto, gerenciadores de senha, aplicativos que você bloquear e textos que parecem senha, chave ou token não são enviados.
 - Histórico opcional da área de transferência, só neste computador, com busca, itens fixados e prazo de 1 hora, 1 dia ou 7 dias. O conteúdo aparece oculto.
+- Conexão pela internet, sem VPN, entre computadores já pareados. Começa desligada, usa um servidor de passagem seu e pede aceite numa tela que mostra o que ele recebe. O servidor só vê tráfego cifrado, e servidores públicos são recusados.
+- O Connect passa sozinho para a próxima rota quando uma cai ou não é aceita: local, rede privada, direta pela internet e pelo seu servidor. A tela mostra qual está em uso.
+- Modelo e instruções para um servidor de passagem próprio, na pasta `relay`.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

@@ -1,0 +1,31 @@
+# Servidor de passagem do SYNC, com o iroh-relay 1.7. Leia docs/internet.md antes de usar.
+# Troque o nome, o e-mail e a lista antes de iniciar.
+
+enable_relay = true
+
+# Descobre o endereço externo dos computadores, para que falem direto. Usa a porta 7842 UDP.
+enable_quic_addr_discovery = true
+
+# O padrão abriria as medições na porta 9090, para qualquer um.
+enable_metrics = false
+
+# Só responde a um teste de rede que o SYNC não usa. Fica dentro do próprio servidor.
+http_bind_addr = "127.0.0.1:8080"
+
+# Só estes computadores passam. Cole aqui a linha que o SYNC copia em "Quem pode usar o servidor".
+# Sem esta linha, o iroh-relay aceita qualquer pessoa.
+access.allowlist = ["TROQUE_PELA_LINHA_DO_SYNC"]
+
+# Um limite por computador evita que um deles esgote a franquia do servidor.
+[limits.client.rx]
+bytes_per_second = 10485760
+max_burst_bytes = 20971520
+
+[tls]
+hostname = "sync.exemplo.com.br"
+contact = "voce@exemplo.com.br"
+https_bind_addr = "0.0.0.0:443"
+quic_bind_addr = "0.0.0.0:7842"
+# Pede e renova o certificado sozinho, pela porta 443.
+cert_mode = "LetsEncrypt"
+cert_dir = "/certs"

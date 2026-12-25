@@ -46,7 +46,7 @@ Para ligar o gamer desligado, o comando precisa partir de outro equipamento ativ
 
 ### SYNC Anywhere em desenvolvimento
 
-Em **Dispositivos → SYNC Connect**, configure uma rota IPv4 privada para computadores já pareados. A busca do Memory e as transferências autorizadas usam essa rota quando a LAN estiver indisponível. Um computador ligado na rede doméstica pode operar como SYNC Bridge para enviar o despertar ao PC Gamer. [Configuração no PC, MacBook e teste pelo hotspot](docs/anywhere.md) · [Changelog](CHANGELOG.md)
+Em **Dispositivos → SYNC Connect**, configure uma rota IPv4 privada para computadores já pareados. A busca do Memory e as transferências autorizadas usam essa rota quando a LAN estiver indisponível. Um computador ligado na rede doméstica pode operar como SYNC Bridge para enviar o despertar ao PC Gamer. Sem VPN, os computadores pareados também podem se falar pela internet, com um servidor de passagem seu, e isso começa desligado ([como funciona e o que o servidor vê](docs/internet.md)). [Configuração no PC, MacBook e teste pelo hotspot](docs/anywhere.md) · [Changelog](CHANGELOG.md)
 
 Em **Dispositivos → Computadores cadastrados**, o diagnóstico mostra a última comunicação confirmada, as condições para abrir o RustDesk e a situação do Wake-on-LAN. A abertura do RustDesk pode ser solicitada fora da rede doméstica. Para despertar o PC remotamente, um equipamento ou roteador autorizado precisa enviar o pacote dentro da rede doméstica. [Conectividade fora da rede](docs/connect.md#conectividade-fora-da-rede)
 

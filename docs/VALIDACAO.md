@@ -176,6 +176,24 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 2. Copie uma imagem de cada um e envie ao Mac. **Esperado:** cores e transparência corretas.
 3. Abra o histórico do Windows (Win+V) depois de receber um item. **Esperado:** o item não segue para a sua conta da Microsoft em outro computador.
 
+### N1. Internet sem VPN (MacBook e PC Gamer, com um servidor seu)
+1. Prepare o servidor e ligue nos dois como em [internet.md](internet.md#ligar), em casa. Confirme que o cartão continua em "Conexão local".
+2. Leve o Mac para o hotspot do celular, sem VPN. **Esperado:** em até um minuto, o cartão mostra "Direta pela internet" ou "Pelo seu servidor".
+3. Envie um arquivo de cada lado. **Esperado:** chegam iguais, com o aceite de sempre.
+4. Volte para casa. **Esperado:** "Conexão local" de novo, sem mexer em nada.
+
+### N2. Quedas e revogação (os mesmos)
+1. No hotspot, pare o servidor. **Esperado:** se a rota era direta, a conversa aberta continua. Uma ligação nova espera o servidor voltar.
+2. Ligue o servidor. No PC, desligue "Pela internet" para o Mac. **Esperado:** o Mac perde a comunicação na hora e o pareamento continua.
+3. Ligue de novo, confirme a volta e remova o pareamento no PC. **Esperado:** o Mac não conecta por nenhuma rota.
+
+### N3. Servidor fechado para os outros
+1. Tire o identificador do Mac da lista e reinicie o servidor. **Esperado:** o Mac diz que o servidor não aceitou este computador.
+2. Devolva a linha e reinicie. **Esperado:** volta sozinho em alguns minutos.
+
+### N4. Bateria (MacBook)
+1. Use o Mac por uma tarde na bateria com a internet desligada e outra com ela ligada. Compare "Uso do computador" e o consumo no Monitor de Atividade.
+
 ### S1. Entrar com o ChatGPT (macOS e Windows)
 1. Abra Assistente, "Conectar o ChatGPT" e "Continuar com ChatGPT". **Esperado:** o navegador abre no site da OpenAI e, depois do aceite, o SYNC mostra a conta conectada, com o e-mail oculto, e a lista de modelos.
 2. Autorize só "Arquivos" e pergunte "Onde está o arquivo que baixei ontem?". **Esperado:** resposta com fonte e horário.
