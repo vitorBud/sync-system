@@ -1,0 +1,89 @@
+# Acesso remoto próprio
+
+Ver, controlar e ouvir um computador já pareado, sem outro programa. Tudo começa desligado. O RustDesk continua disponível em Dispositivos, com o botão **Acessar**.
+
+## Usar
+
+1. No computador que será visto, abra **Dispositivos**, escolha o outro computador e ligue **Ver esta tela** em "Acesso à sua tela". **Controlar** e **Ouvir** são permissões separadas.
+2. No Mac, permita o que a tela pedir (veja [Permissões do sistema](#permissões-do-sistema)).
+3. No outro computador, escolha o cadastro e use **Ver a tela**. O pedido só sai depois de "Pedir acesso".
+4. Quem está no primeiro computador escolhe Recusar, Só mostrar ou Permitir controle. Sem resposta em 60 segundos, o pedido termina.
+
+Durante a sessão, um aviso com o botão **Encerrar** fica à frente das janelas do computador controlado. O atalho também encerra: `Ctrl + Shift + Alt + X` no Windows e `⌃ ⌥ ⌘ X` no Mac. Se outro programa já usa a letra X, o SYNC tenta Q e depois K, e o aviso mostra qual vale.
+
+Quem controla sai da imagem com `Ctrl + Alt + Shift + Esc`, que leva o foco para a barra da sessão.
+
+## Segurança
+
+| Situação | O que acontece |
+| --- | --- |
+| Identidade | A sessão usa o Connect: só pares com a chave confirmada, por qualquer rota já autorizada, com TLS 1.3 de ponta a ponta |
+| Permissões | Ver, controlar e ouvir são conferidos no computador controlado, no pedido e durante a sessão |
+| Aviso ou atalho indisponível | A sessão não começa |
+| Registro indisponível | A sessão não começa |
+| Fechar o aviso | Encerra a sessão |
+| Tela bloqueada | Ninguém entra, e quem estava sai |
+| Permissão retirada ou pareamento removido | A sessão aberta termina. Retirar só o controle deixa a imagem |
+| Sessão com controle aberta | O SYNC recusa ampliar permissões de acesso remoto, porque um clique nessa hora pode ser de quem está controlando |
+| Fim por qualquer motivo | Teclas e botões pressionados são soltos |
+| Falha interna | Aparece como falha, e nunca como revogação |
+
+O computador controlado aceita uma sessão por vez, só gestos de uma lista fechada de teclas e até um limite por segundo. Energia, volume e mídia ficam de fora. Não há terminal, comando nem registro do que foi digitado. Nenhuma imagem ou som é gravado.
+
+**Entrar sem ninguém aceitar** é uma opção de cada computador, ligada só no computador que será visto, com confirmação e prazo de 1 hora, 8 horas, 7 dias, 30 dias ou até você desligar. O aviso, o atalho e o bloqueio da tela continuam valendo.
+
+O computador controlado guarda as últimas 200 sessões: quem, quando, por quanto tempo, com que permissões e como terminou. O conteúdo da tela não entra no registro.
+
+## Permissões do sistema
+
+| Sistema | O que é preciso | Limite |
+| --- | --- | --- |
+| macOS, ser visto | macOS 13 ou mais novo e Gravação de Tela. Reabra o SYNC depois de permitir | Sem ela, quem pede recebe o motivo |
+| macOS, ser controlado | Acessibilidade | Sem ela, a sessão só mostra a tela |
+| macOS, ver outro computador | macOS 13.3 ou mais novo, por causa do decodificador do WKWebView | A tela avisa e não envia o pedido |
+| Windows, ser visto e controlado | Nada além do SYNC | Janelas abertas como administrador e a tela de login não recebem mouse nem teclado |
+
+## Decisão técnica
+
+A captura e a codificação são do próprio sistema, e a imagem usa a conexão que o Connect já tem.
+
+| Parte | macOS | Windows |
+| --- | --- | --- |
+| Tela | ScreenCaptureKit | Windows Graphics Capture |
+| H.264 | VideoToolbox, no modo de baixa latência | Media Foundation: placa de vídeo primeiro, codificador do Windows como alternativa |
+| Som | ScreenCaptureKit | WASAPI |
+| Mouse e teclado | Eventos do Core Graphics | `SendInput` |
+
+Os quadros chegam ao WebView por um `Channel` do Tauri em binário, sem JSON, e são decodificados pelo WebCodecs em um canvas. O som vai como PCM de 48 kHz.
+
+Uma sessão usa duas conexões, uma para gestos e avisos e outra para a imagem, para que um quadro grande não atrase um clique. Se a rede não acompanha, quadros são descartados antes de codificar, em vez de formar fila. A qualidade automática segue a ida e volta medida durante a sessão, que é o número na barra.
+
+| Alternativa | Por que não |
+| --- | --- |
+| WebRTC | Traria outra identidade, outra negociação e outro atravessador de rede ao lado dos que o Connect já tem |
+| Codificador H.264 embutido | Gasta mais processador, e distribuí-lo envolve licença de patentes. O do sistema já vem licenciado |
+| JPEG ou PNG por quadro | Muito mais dados para a mesma imagem |
+| Código do RustDesk | A licença AGPL restringe o reuso. Nada dele foi copiado |
+
+## Medições
+
+MacBook M1, compilação de depuração, uma janela de teste do próprio protótipo, WKWebView no mesmo computador, 10 segundos por linha. A coluna de processador não inclui o processo do WebView. Não há rede nestes números.
+
+| Configuração | Quadros por segundo | Processador (de um núcleo) | Mb/s | Captura até codificar, mediana e p95 | Captura até desenhar, mediana e p95 |
+| --- | --- | --- | --- | --- | --- |
+| 1080p, baixa latência | 57,6 | 14,7% | 11,91 | 7,5 e 7,8 ms | 10,4 e 11,2 ms |
+| 1080p, sem baixa latência | 57,1 | 14,9% | 11,94 | 7,6 e 8,7 ms | 80,7 e 85,8 ms |
+| 720p, baixa latência | 57,4 | 12,9% | 11,85 | 4,2 e 5,3 ms | 6,0 e 7,2 ms |
+
+O modo de baixa latência decidiu a escolha: sem ele, o decodificador segura quadros e o atraso cresce oito vezes. O código que foi para o aplicativo repetiu o resultado da primeira linha: 57,7 quadros por segundo, 14,7% e 10,9 e 11,7 ms até desenhar.
+
+## Limites conhecidos
+
+- **Windows é experimental.** Os tipos são conferidos no Mac, e os testes do CI usam telas simuladas. Nunca rodou num PC com tela. A interface diz isso no computador que será visto. A permissão começa desligada, como nas demais.
+- **Som não verificado.** A medição não produziu som, porque o macOS exclui o som do próprio aplicativo.
+- Um aplicativo ou jogo em tela cheia pode cobrir o aviso. O atalho continua valendo.
+- Conteúdo protegido, como filmes, pode aparecer preto.
+- O SYNC não desperta nem desbloqueia o computador para abrir uma sessão.
+- `⌘` e `Ctrl` são trocados entre Mac e Windows, para copiar e colar funcionarem como de costume. "Teclas de jogo" envia cada tecla pela posição.
+
+O que falta conferir em computadores reais está em [VALIDACAO.md](VALIDACAO.md), roteiros E1 a E5.

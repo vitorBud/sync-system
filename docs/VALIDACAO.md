@@ -194,6 +194,35 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 ### N4. Bateria (MacBook)
 1. Use o Mac por uma tarde na bateria com a internet desligada e outra com ela ligada. Compare "Uso do computador" e o consumo no Monitor de Atividade.
 
+### E1. Permissões e pedido (MacBook e um Windows)
+1. No Mac, em Dispositivos, ligue "Ver esta tela" para o Windows. **Esperado:** a tela explica a Gravação de Tela e abre o pedido do macOS só depois do clique.
+2. No Windows, use "Ver a tela" e peça o controle. **Esperado:** o Mac mostra o pedido com o nome que você deu ao Windows. "Recusar" chega ao Windows como recusa.
+3. Repita com "Só mostrar" e depois com o controle permitido. **Esperado:** na primeira vez, mouse e teclado não agem no Mac.
+4. Retire a Acessibilidade e peça de novo. **Esperado:** a imagem aparece e a tela explica por que o controle não funciona.
+
+### E2. Encerrar na hora (os mesmos)
+1. Com o controle ativo, use o botão do aviso, depois o atalho e depois feche o aviso, uma sessão para cada. **Esperado:** a imagem para na hora, e o Windows diz que foi encerrada no outro computador.
+2. Abra um aplicativo em tela cheia no Mac. **Esperado:** anote se o aviso continua visível. O atalho encerra mesmo assim.
+3. Segure Shift no Windows e bloqueie a tela do Mac. **Esperado:** a sessão termina e o Shift não fica preso.
+4. Retire "Controlar" e depois "Ver esta tela" com a sessão aberta. **Esperado:** primeiro só o controle para, depois a imagem.
+
+### E3. Imagem, teclado e som (os mesmos)
+1. Digite um texto com acentos, use copiar e colar, a rolagem e um clique duplo. **Esperado:** iguais ao teclado local. Repita com o teclado de cada sistema.
+2. Troque de tela, de resolução e de quadros por segundo, e use a tela cheia. **Esperado:** a imagem volta em cerca de um segundo.
+3. Permita "Ouvir" e toque uma música. **Esperado:** som sem cortes. Anote o atraso em relação à imagem.
+4. Deixe um vídeo por 10 minutos. Anote a latência da barra e o "Uso do computador" nos dois.
+
+### E4. Mostrar a tela de um Windows (PC Gamer e Avell, experimental)
+1. Repita E1 a E3 com o Windows sendo visto. Anote a placa de vídeo de cada um.
+2. Abra um programa como administrador. **Esperado:** a imagem continua, e o mouse e o teclado não agem nele.
+3. Com duas telas de escalas diferentes, confira se o ponteiro acerta o lugar em cada uma.
+
+### E5. Sem aceite, queda e internet (os três)
+1. Ligue "Entrar sem ninguém aceitar" por 1 hora. **Esperado:** a sessão abre sem pergunta, com o aviso. Depois do prazo, volta a perguntar, e uma sessão aberta por essa opção termina.
+2. Durante uma sessão, desligue o Wi-Fi por 15 segundos. **Esperado:** "Tentando voltar" e a imagem retorna. Com um minuto, a sessão termina.
+3. Repita pelo hotspot, com o seu servidor de passagem. **Esperado:** a barra mostra a rota em uso.
+4. Confira "Sessões neste computador". **Esperado:** cada sessão com horário, duração e fim corretos.
+
 ### S1. Entrar com o ChatGPT (macOS e Windows)
 1. Abra Assistente, "Conectar o ChatGPT" e "Continuar com ChatGPT". **Esperado:** o navegador abre no site da OpenAI e, depois do aceite, o SYNC mostra a conta conectada, com o e-mail oculto, e a lista de modelos.
 2. Autorize só "Arquivos" e pergunte "Onde está o arquivo que baixei ontem?". **Esperado:** resposta com fonte e horário.

@@ -2,7 +2,7 @@
 
 Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia este arquivo, confira `git status` e `git log` e continue do "Ponto exato".
 
-- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56` depois até o `86cc6f9` e o `a6c5051`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
+- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051` e o `25b5d82`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
 - **Ambiente desta execução:** MacBook com Apple Silicon. O código exclusivo do Windows tem os tipos conferidos por `scripts/check-windows.sh`, sem execução dos testes.
 
 ## Etapas
@@ -16,7 +16,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | 4 | Automações | Concluída no código em 25/12/2026; validação física pendente (R1 a R4 e V4) |
 | 5 | Área de transferência | Concluída no código em 25/12/2026; validação física pendente (C1 a C5) |
 | 6 | Connect pela internet | Concluída no código em 25/12/2026; redes reais e servidor publicado pendentes (N1 a N4) |
-| 7 | Acesso remoto próprio | Não iniciada |
+| 7 | Acesso remoto próprio | Concluída no código em 25/12/2026; Windows experimental; computadores reais pendentes (E1 a E5) |
 | 8 | Armazenamento | Não iniciada |
 | 9 | Workspace | Não iniciada |
 | 10 | Jogos | Não iniciada |
@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 6 concluída no código e só em commits locais. Falta pedir ao usuário um novo envio e ver o CI passar no Windows. Próximo: etapa 7, acesso remoto próprio, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 7 concluída no código e só em commits locais. Falta pedir ao usuário um novo envio e ver o CI passar no Windows. Próximo: etapa 8, armazenamento, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## CI do GitHub
 
@@ -35,6 +35,7 @@ Etapa 6 concluída no código e só em commits locais. Falta pedir ao usuário u
 | 25/12/2026, `1cbfd56` | Reprovado: 169 aprovados, 1 reprovado e 1 ignorado | Aprovado |
 | 25/12/2026, `86cc6f9` | Reprovado: 199 aprovados, 1 reprovado e 1 ignorado | Cancelado, sem resultado |
 | 25/12/2026, `a6c5051` | Aprovado | Aprovado |
+| 25/12/2026, `25b5d82` | Reprovado: 228 aprovados, 2 reprovados e 1 ignorado | Aprovado |
 
 As 11 primeiras falhas vinham da cópia feita antes de migrar um banco. O `8346dab` as corrigiu, e a execução seguinte confirmou no Windows.
 
@@ -42,7 +43,12 @@ A falha do `1cbfd56` era um teste de envio de pastas com tempo curto para o disc
 
 A falha do `86cc6f9` é um teste da fila de arquivos novos das automações, que media o tempo com folga pequena demais. O `5588da3` a corrigiu, e a execução seguinte confirmou no Windows.
 
-A etapa 6 ainda não passou pelo CI. Até lá, não instale esta parte num Windows com dados reais.
+As duas falhas do `25b5d82` foram esperas esgotadas de 12 segundos, com o servidor muito ocupado:
+
+- A busca entre os dois papéis pedia uma consulta uma única vez. Se outra estava em andamento, o pedido se perdia, e a próxima só viria em 13 segundos. O teste agora repete o pedido.
+- A volta para a internet depois de a rota privada cair podia somar mais do que a espera, só com os prazos do próprio Connect. O teste agora espera até 30 segundos. Esta causa é a mais provável, mas não foi reproduzida.
+
+As etapas 6 e 7 ainda não passaram pelo CI do Windows. Até lá, não instale esta parte num Windows com dados reais.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -158,6 +164,23 @@ A etapa 6 ainda não passou pelo CI. Até lá, não instale esta parte num Windo
 
 **Não executado:** duas redes diferentes, roteadores reais, servidor publicado, consumo de bateria, tamanho do instalador, criação da chave no Keychain e no DPAPI pelo aplicativo e todo o código exclusivo do Windows.
 
+## Etapa 7. Acesso remoto próprio
+
+| Item | Situação |
+| --- | --- |
+| Protótipo e decisão | Medidos no macOS e registrados em [remote.md](remote.md) |
+| 1. Ver | Implementado. macOS medido com uma janela de teste. No Windows, só os tipos: E4 |
+| 2. Controlar | Implementado. Os eventos são montados e conferidos em teste, e nunca foram enviados ao sistema: E1 e E3 |
+| 3. Qualidade | Implementada: codificador do sistema, resolução, quadros por segundo, adaptação e latência. Rede real: E3 |
+| 4. Completo | Implementado: telas, tela cheia, área de transferência, arquivos, volta depois de queda e internet. O som nunca foi ouvido: E3 |
+| 5. Não assistido | Implementado, com confirmação, prazo, revogação e registro: E5 |
+
+**Pronto quando:** ver e controlar funcionam entre duas instâncias, com tela e gestos simulados. Recusa, revogação e encerramento local têm teste próprio, e as permissões nativas são explicadas na tela.
+
+**Verificações (25/12/2026, macOS ARM64):** `npm test` 98 aprovados; `npm run build` passou (pacote principal com 664,94 kB, com o aviso acima de 500 kB); `cargo check --locked` passou; `cargo test --locked --lib` 252 aprovados e 1 ignorado; `scripts/check-windows.sh` passou, somente tipos; `git diff --check` limpo. A rodada anterior da suíte abortou no teste do codificador do Mac. Era um defeito: com o computador ocupado, o codificador descarta um quadro, e a sessão terminava por isso. Agora o quadro é refeito. A compilação de depuração abriu por 32 segundos com identificador e pasta pessoal temporários: o Connect passou da versão 9 para a 10 do banco, com cópia antes e `integrity_check` limpo. Nela, um trecho temporário, já retirado, abriu a janela de aviso duas vezes: ela ficou à frente sem tomar o foco, o botão e o fechamento encerraram, e o atalho foi registrado, sem ser pressionado. As telas foram conferidas no Chrome com dados e vídeo simulados, em 760 × 540 com movimento reduzido e em 1160 × 760.
+
+**Não executado:** a tela, o som, o mouse e o teclado reais em uma sessão, os pedidos de permissão do macOS, a decodificação no WebView2, uma sessão entre dois computadores e todo o código exclusivo do Windows.
+
 ## Decisões
 
 | Etapa | Decisão | Motivo |
@@ -216,6 +239,11 @@ A etapa 6 ainda não passou pelo CI. Até lá, não instale esta parte num Windo
 | 6 | O identificador só é trocado pela rede local ou privada | Quem chega pela internet não pode mudar a própria rota. |
 | 6 | Retirar a permissão não avisa o outro lado pela internet | O avisado seria alguém que acabou de perder o acesso. Ele fica sabendo pela rede local ou privada. |
 | 6 | Sem abertura de porta no roteador, publicação em DNS nem DNS público de reserva | Nada fica exposto e nenhum terceiro recebe dados sem a pessoa saber. |
+| 7 | Codificador do sistema e WebCodecs, sobre a conexão do Connect | Atraso de cerca de 11 ms até desenhar, sem codificador próprio nem segunda identidade. Comparação em [remote.md](remote.md). |
+| 7 | Sem aviso, atalho ou registro, a sessão não começa | Quem está no computador precisa sempre ver, encerrar e saber depois. |
+| 7 | Permissões de acesso remoto não aumentam durante uma sessão com controle | O clique poderia ser de quem está controlando. |
+| 7 | Ver a tela do Windows fica marcado como experimental | Nenhum teste usou um PC com tela. A permissão começa desligada. |
+| 7 | Letras seguem como texto, e atalhos, pela posição | Acentos e layouts diferentes funcionam. "Teclas de jogo" envia tudo pela posição. |
 
 ## Dependências
 
@@ -236,3 +264,5 @@ A etapa 6 ainda não passou pelo CI. Até lá, não instale esta parte num Windo
 | 6 | `iroh` 1.7 (MIT ou Apache-2.0), só com `tls-ring` | Atravessar roteadores e usar um servidor de passagem próprio. Sem os recursos padrão, que incluem abertura de porta e métricas. O `Cargo.lock` ganha 171 pacotes, contando os dos testes, sem licença incompatível. `url`, `form_urlencoded`, `rustls-webpki` e `webpki-roots` mudaram de versão junto. |
 | 6 | Recursos `macros`, `rt-multi-thread` e `sync` do `tokio` | O transporte tem um runtime próprio, com um fio, que só existe enquanto a rota está ligada. |
 | 6 | `iroh-relay` 1.7, só nos testes | Um servidor de passagem de verdade no endereço local. Não vai no aplicativo. |
+| 7 | `objc2-screen-capture-kit`, `objc2-video-toolbox`, `objc2-core-media`, `objc2-core-video`, `objc2-core-graphics`, `objc2-core-foundation`, `objc2-core-audio-types`, `block2` e `dispatch2` (MIT, Zlib ou Apache-2.0), só no macOS | Captura, codificação e gestos pelas APIs da Apple. As duas primeiras bibliotecas do sistema são ligadas de forma opcional, para o SYNC abrir em versões antigas. |
+| 7 | `windows` 0.62 (MIT ou Apache-2.0), só no Windows | Captura, Media Foundation e som usam COM, que o `windows-sys` não cobre com segurança. |

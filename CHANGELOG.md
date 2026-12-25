@@ -47,6 +47,10 @@
 - Conexão pela internet, sem VPN, entre computadores já pareados. Começa desligada, usa um servidor de passagem seu e pede aceite numa tela que mostra o que ele recebe. O servidor só vê tráfego cifrado, e servidores públicos são recusados.
 - O Connect passa sozinho para a próxima rota quando uma cai ou não é aceita: local, rede privada, direta pela internet e pelo seu servidor. A tela mostra qual está em uso.
 - Modelo e instruções para um servidor de passagem próprio, na pasta `relay`.
+- Acesso remoto do próprio SYNC entre computadores pareados: ver, controlar e ouvir, com permissões separadas que começam desligadas. Cada pedido espera um aceite no outro computador, que mostra um aviso durante toda a sessão e encerra na hora, pelo botão ou por um atalho. O RustDesk continua disponível.
+- Na sessão: escolha da tela, da resolução e dos quadros por segundo, indicador de latência, tela cheia, envio da área de transferência e de arquivos, e volta automática depois de uma queda curta.
+- "Entrar sem ninguém aceitar" é uma opção de cada computador, com confirmação e prazo. As sessões ficam registradas no computador que mostrou a tela.
+- Mostrar a tela de um Windows ainda é experimental. No Mac, é preciso o macOS 13 e permitir Gravação de Tela e, para o controle, Acessibilidade.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

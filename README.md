@@ -80,6 +80,8 @@ Abra **Tutoriais** para ver **Conectar meus computadores** e **Adicionar meus jo
 
 ### Acesso remoto
 
-Em **Dispositivos → Acesso remoto**, instale o [RustDesk](https://rustdesk.com/docs/en/client/) em cada computador que quiser acessar ou usar para conectar. Em cada instalação do Sync, clique em **Adicionar computador** e cadastre um nome de exibição e o ID do RustDesk do outro aparelho. O botão de olho permite consultar o ID local. **Conectar** encaminha a solicitação ao RustDesk, onde você vê o estado e confirma a autenticação configurada no destino.
+**Pelo próprio SYNC (em desenvolvimento).** Com os computadores pareados, ligue "Ver esta tela" no que será visto e use **Ver a tela** no outro. Cada pedido espera um aceite, e o computador visto pode encerrar na hora. Mostrar a tela de um Windows ainda é experimental. Veja [docs/remote.md](docs/remote.md).
+
+**Pelo RustDesk.** Em **Dispositivos → Acesso remoto**, instale o [RustDesk](https://rustdesk.com/docs/en/client/) em cada computador que quiser acessar ou usar para conectar. Em cada instalação do Sync, clique em **Adicionar computador** e cadastre um nome de exibição e o ID do RustDesk do outro aparelho. O botão de olho permite consultar o ID local. **Conectar** encaminha a solicitação ao RustDesk, onde você vê o estado e confirma a autenticação configurada no destino.
 
 No MacBook M1, coloque o RustDesk em Aplicativos e autorize Gravação da Tela e Acessibilidade para receber conexões. O [guia do macOS](https://rustdesk.com/docs/en/client/mac/) descreve as permissões.

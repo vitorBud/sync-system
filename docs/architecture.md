@@ -74,6 +74,8 @@ O Connect resolve candidatos de conexão em `connect/route.rs` e negocia o TLS e
 
 `connect/internet.rs` acrescenta a rota pela internet como um transporte de bytes, com runtime próprio e ligado só quando a pessoa escolhe. `Channel` corre o mesmo TLS sobre TCP ou sobre um túnel, e `Candidate` ordena local, privada e internet. A migração v9 guarda a chave geral, o servidor e, por par, a permissão e o identificador informado. [Escolha, segurança e servidor](internet.md)
 
+`remote` guarda o acesso remoto próprio. `host.rs` é o computador controlado: permissão, aceite, aviso, registro e fim. `viewer.rs` é quem vê. `desk.rs` separa os dois do sistema, com uma versão simulada nos testes, e `mac` e `win` trazem captura, codificação e gestos. `connect/service/remote.rs` liga tudo à conexão autenticada. A migração v10 guarda as permissões por par e as sessões. O aviso é uma janela própria, `indicator.html`, com acesso só aos comandos dela. [Decisão, segurança e medições](remote.md)
+
 ## Validação
 
 - `npm test` verifica capacidades, confirmação, concorrência e tratamento de erros.

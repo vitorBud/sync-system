@@ -21,7 +21,7 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 | 0.3.0 | Assistant | Planejada | 0.2.0 estável |
 | 0.4.0 | Automation | Implementada na branch, sem publicação | Contratos do Assistant |
 | 0.5.0 | Clipboard | Implementada na branch, sem publicação | Connect estável |
-| 0.6.0 | Remote | Planejada | Transporte e permissões maduros |
+| 0.6.0 | Remote | Implementada na branch, sem publicação; Windows experimental | Transporte e permissões maduros |
 | 0.7.0 | Storage | Planejada | Personal Index ampliado |
 | 0.8.0 | Workspace | Planejada | Memory, Connect e Git |
 | Contínua | Gaming | Parcial | APIs oficiais de cada plataforma |
@@ -132,7 +132,7 @@ Evolui o motor da 0.2.3, que tinha cinco gatilhos e quatro ações.
 
 ## 0.6.0 · SYNC Remote
 
-Acesso remoto próprio, em fases. O RustDesk continua disponível até a solução ser estável.
+Acesso remoto próprio, em fases. O RustDesk continua disponível até a solução ser estável. As cinco fases estão na `feat/sync-1.0` ([detalhes](remote.md)); falta a validação entre computadores reais, e o Windows segue experimental.
 
 1. Captura autorizada e visualização na rede local.
 2. Mouse, teclado e controle da sessão.
