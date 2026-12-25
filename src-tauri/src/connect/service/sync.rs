@@ -251,6 +251,8 @@ impl Connect {
     ) {
         let mut wait_for_export = false;
         let mut selected = None;
+        // Uma rota que conecta, mas que o par não aceita, dá lugar à próxima.
+        let mut first = 0;
         let started = Instant::now();
         let mut received = false;
         let result = (|| {
@@ -263,13 +265,14 @@ impl Connect {
                 } else {
                     let mut connected = None;
                     let mut problem = io::Error::from(io::ErrorKind::NotConnected);
-                    for &path in paths {
+                    for (index, &path) in paths.iter().enumerate().skip(first) {
                         if cancelled.load(Ordering::Acquire) {
                             return Ok(());
                         }
                         match Self::dial(live, &peer, path) {
                             Ok(channel) => {
                                 connected = Some((path, channel));
+                                first = index;
                                 break;
                             }
                             Err(error) if problem.kind() != io::ErrorKind::PermissionDenied => {
@@ -309,6 +312,11 @@ impl Connect {
                     Reply::Presence { from } => (from, None),
                     Reply::Shared { from, page } => (from, Some(page)),
                     Reply::Rejected => return Err(io::ErrorKind::ConnectionRefused.into()),
+                    Reply::RouteUnavailable if first + 1 < paths.len() => {
+                        first += 1;
+                        selected = None;
+                        continue;
+                    }
                     Reply::RouteUnavailable => return Err(io::ErrorKind::NetworkUnreachable.into()),
                     _ => return Err(io::ErrorKind::InvalidData.into()),
                 };
@@ -324,7 +332,7 @@ impl Connect {
                     &mut state,
                     &peer.fingerprint,
                     &from,
-                    *path.address.ip(),
+                    path.lan(),
                     channel.scope,
                     Some(path),
                 )?;
@@ -382,6 +390,7 @@ impl Connect {
         if let (Ok(()), Some(path)) = (&result, selected) {
             self.refresh_features(live, &peer, path, &cancelled);
             self.tell_assistant_use(live, &peer, path, &cancelled);
+            self.tell_internet(live, &peer, path, &cancelled);
         }
         if let Ok(mut state) = self.state() {
             if Self::current(&state, live) {
@@ -420,6 +429,7 @@ impl Connect {
                     // O par pode voltar em outra versão, ou depois de um novo pareamento.
                     state.features.remove(&peer.fingerprint);
                     state.assistant_told.remove(&peer.fingerprint);
+                    state.internet_told.remove(&peer.fingerprint);
                     let pairing_until = state
                         .reach
                         .get(&peer.fingerprint)
@@ -431,7 +441,10 @@ impl Connect {
                     if store::find(&state.db, &peer.fingerprint)
                         .ok()
                         .flatten()
-                        .is_some_and(|current| current.private_endpoint == peer.private_endpoint)
+                        .is_some_and(|current| {
+                            current.private_endpoint == peer.private_endpoint
+                                && current.internet == peer.internet
+                        })
                     {
                         let description = if trust_revoked {
                             "O dispositivo de origem revogou o acesso."
@@ -449,12 +462,12 @@ impl Connect {
                                 io::ErrorKind::NetworkUnreachable
                                     if problem.raw_os_error().is_none() =>
                                 {
-                                    "A outra instalação ainda precisa autorizar esta rota privada."
+                                    "O outro computador ainda precisa autorizar esta rota."
                                 }
                                 io::ErrorKind::HostUnreachable
                                     if problem.raw_os_error().is_none() =>
                                 {
-                                    "O dispositivo está em outra rede. Configure a rota privada para usá-lo de fora."
+                                    "O dispositivo está em outra rede. Ligue a conexão pela internet ou configure a rota privada para usá-lo de fora."
                                 }
                                 _ => "Não foi possível concluir a conexão com o dispositivo.",
                             }

@@ -5,19 +5,22 @@ use std::{
 
 use serde::Serialize;
 
-use super::protocol;
+use super::{internet::Id, protocol};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) enum Kind {
     Local,
     Private,
+    /// Direta ou pelo servidor de passagem. O transporte escolhe e pode trocar durante o uso.
+    Internet,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) struct Candidate {
-    pub(super) address: SocketAddrV4,
-    pub(super) kind: Kind,
+pub(super) enum Candidate {
+    Local(SocketAddrV4),
+    Private(SocketAddrV4),
+    Internet(Id),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +28,8 @@ pub(super) enum Scope {
     Local,
     PrivateOutbound(SocketAddrV4),
     PrivateInbound(SocketAddrV4),
+    /// O identificador precisa ser o que este par informou, além da chave do pareamento.
+    Internet(Id),
 }
 
 impl Scope {
@@ -32,15 +37,29 @@ impl Scope {
         match self {
             Self::Local => Kind::Local,
             Self::PrivateOutbound(_) | Self::PrivateInbound(_) => Kind::Private,
+            Self::Internet(_) => Kind::Internet,
         }
     }
 }
 
 impl Candidate {
     pub(super) fn scope(self) -> Scope {
-        match self.kind {
-            Kind::Local => Scope::Local,
-            Kind::Private => Scope::PrivateOutbound(self.address),
+        match self {
+            Self::Local(_) => Scope::Local,
+            Self::Private(address) => Scope::PrivateOutbound(address),
+            Self::Internet(id) => Scope::Internet(id),
+        }
+    }
+
+    pub(super) fn kind(self) -> Kind {
+        self.scope().kind()
+    }
+
+    /// Só a rede local ensina o endereço de um par.
+    pub(super) fn lan(self) -> Option<Ipv4Addr> {
+        match self {
+            Self::Local(address) => Some(*address.ip()),
+            _ => None,
         }
     }
 }
@@ -63,21 +82,17 @@ pub(super) fn candidates(
     discovered: Option<SocketAddrV4>,
     stored: &str,
     private: Option<&str>,
+    internet: Option<Id>,
     loopback: bool,
 ) -> Vec<Candidate> {
     let private = private.and_then(|value| private_endpoint(value, loopback).ok());
     let local =
         paired_address(discovered, stored, loopback).filter(|address| Some(*address) != private);
     local
-        .map(|address| Candidate {
-            address,
-            kind: Kind::Local,
-        })
+        .map(Candidate::Local)
         .into_iter()
-        .chain(private.map(|address| Candidate {
-            address,
-            kind: Kind::Private,
-        }))
+        .chain(private.map(Candidate::Private))
+        .chain(internet.map(Candidate::Internet))
         .collect()
 }
 
@@ -129,16 +144,17 @@ mod tests {
     }
 
     #[test]
-    fn explicitly_configured_private_routes_follow_the_lan_candidate() {
+    fn chosen_routes_follow_the_lan_in_order() {
         let private = "100.91.20.10:44763";
-        let paths = candidates(None, "192.168.1.25:45123", Some(private), false);
+        let id = Id::of(&[7; 32]);
+        let paths = candidates(None, "192.168.1.25:45123", Some(private), Some(id), false);
         assert_eq!(
-            paths.iter().map(|p| p.kind).collect::<Vec<_>>(),
-            [Kind::Local, Kind::Private]
+            paths.iter().map(|path| path.kind()).collect::<Vec<_>>(),
+            [Kind::Local, Kind::Private, Kind::Internet]
         );
-        assert_eq!(candidates(None, private, None, false).len(), 0);
+        assert_eq!(candidates(None, private, None, None, false).len(), 0);
         assert_eq!(
-            candidates(None, "10.0.0.5:7", Some("10.0.0.5:7"), false).len(),
+            candidates(None, "10.0.0.5:7", Some("10.0.0.5:7"), None, false).len(),
             1
         );
         for endpoint in [

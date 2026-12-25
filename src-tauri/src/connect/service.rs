@@ -2,7 +2,7 @@ use std::{
     collections::{HashMap, HashSet},
     fs::File,
     io,
-    net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream, UdpSocket},
+    net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, UdpSocket},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -34,7 +34,7 @@ use super::{
     protocol::{self, Announcement, Frame, Hello, Operation, Reply, Request},
     route::{self, Candidate, Kind, Scope},
     store::{self, Peer},
-    transport::{Channel, Tls},
+    transport::{Channel, Closer, Tls},
 };
 
 mod anywhere;
@@ -42,6 +42,7 @@ mod assistant;
 mod capabilities;
 mod clipboard;
 mod deliveries;
+mod internet;
 mod pairing;
 mod relay;
 mod routes;
@@ -117,8 +118,10 @@ struct PeerView {
     name: String,
     last_seen_at_utc_ms: Option<i64>,
     state: &'static str,
-    route: Option<Kind>,
+    /// `local`, `private`, `direct`, `relay` ou `internet`.
+    route: Option<&'static str>,
     private_endpoint: Option<String>,
+    internet: internet::PeerInternetView,
     operations_ready: bool,
     /// Verdadeiro só quando o par respondeu e lhe falta alguma função desta versão.
     update_required: bool,
@@ -193,6 +196,7 @@ pub(crate) struct Status {
     transfer_history: Vec<TransferView>,
     file_requests: Vec<FileRequestView>,
     route_offers: Vec<RouteOfferView>,
+    internet: internet::InternetView,
     identity: &'static str,
 }
 
@@ -230,6 +234,12 @@ struct State {
     features: HashMap<String, Known>,
     /// Última escolha sobre o Assistente que cada par confirmou ter recebido.
     assistant_told: HashMap<String, bool>,
+    internet: internet::Choice,
+    /// Identificador deste computador, conhecido depois que o transporte liga.
+    internet_id: Option<crate::connect::internet::Id>,
+    /// O transporte não ligou. A próxima tentativa espera, para não insistir com o cofre do sistema.
+    internet_retry: Option<Instant>,
+    internet_told: HashMap<String, internet::Told>,
     paces: HashMap<String, deliveries::Pace>,
     /// A chave deste computador não abre. Só uma pessoa decide criar outra.
     identity_lost: bool,
@@ -248,6 +258,9 @@ struct Inner {
     clipboard: std::sync::OnceLock<Arc<dyn crate::clipboard::offer::Inbox>>,
     /// Pares com um item da área de transferência chegando agora.
     clipboard_arriving: Mutex<HashSet<String>>,
+    /// Chave e servidor de passagem usados num teste, sem o cofre do sistema.
+    #[cfg(test)]
+    lab: std::sync::OnceLock<([u8; 32], crate::connect::internet::tests::Lab)>,
 }
 
 #[derive(Clone)]
@@ -261,7 +274,10 @@ struct Live {
     loopback: bool,
     stop: AtomicBool,
     workers: AtomicUsize,
-    sockets: Mutex<HashMap<String, (String, Scope, TcpStream)>>,
+    sockets: Mutex<HashMap<String, (String, Scope, Closer)>>,
+    internet: Mutex<Option<internet::Running>>,
+    /// Uma escolha mudou e a thread do serviço ainda não a aplicou.
+    refresh: AtomicBool,
     _responsive: Responsive,
 }
 struct SocketGuard(Arc<Live>, String);
@@ -297,10 +313,18 @@ impl Live {
             (
                 channel.fingerprint.clone(),
                 channel.scope,
-                channel.shutdown_handle()?,
+                channel.closer()?,
             ),
         );
         Ok(SocketGuard(self.clone(), id))
+    }
+    /// Desliga o transporte pela internet, se houver um.
+    fn leave_internet(&self) {
+        if let Ok(mut running) = self.internet.lock() {
+            if let Some(running) = running.take() {
+                running.stop();
+            }
+        }
     }
     fn disconnect(&self, fingerprint: Option<&str>) {
         self.disconnect_where(fingerprint, |_| true);
@@ -309,7 +333,7 @@ impl Live {
         if let Ok(sockets) = self.sockets.lock() {
             for (peer, scope, socket) in sockets.values() {
                 if fingerprint.is_none_or(|key| peer == key) && matches(*scope) {
-                    let _ = socket.shutdown(Shutdown::Both);
+                    socket.close();
                 }
             }
         }
@@ -327,6 +351,7 @@ impl Connect {
         let private_listener = store::private_listener(&db)
             .map_err(io::Error::other)?
             .and_then(|value| value.parse().ok());
+        let (enabled, server) = store::internet(&db).map_err(io::Error::other)?;
         Ok(Self(Arc::new(Inner {
             directory,
             changed,
@@ -353,6 +378,10 @@ impl Connect {
                 route_offers: HashMap::new(),
                 features: HashMap::new(),
                 assistant_told: HashMap::new(),
+                internet: internet::Choice { enabled, server },
+                internet_id: None,
+                internet_retry: None,
+                internet_told: HashMap::new(),
                 paces: HashMap::new(),
                 identity_lost: false,
                 announced: HashMap::new(),
@@ -362,6 +391,8 @@ impl Connect {
             awake: Awake::default(),
             clipboard: std::sync::OnceLock::new(),
             clipboard_arriving: Mutex::default(),
+            #[cfg(test)]
+            lab: std::sync::OnceLock::new(),
         })))
     }
 
@@ -520,6 +551,8 @@ impl Connect {
             stop: AtomicBool::new(false),
             workers: AtomicUsize::new(0),
             sockets: Mutex::new(HashMap::new()),
+            internet: Mutex::default(),
+            refresh: AtomicBool::new(true),
             _responsive: Responsive::start(),
         });
         store::set_enabled(&state.db, true, name).map_err(io::Error::other)?;
@@ -583,6 +616,7 @@ impl Connect {
         if let Some(live) = state.running.take() {
             live.stop.store(true, Ordering::Release);
             live.disconnect(None);
+            live.leave_internet();
         }
         self.0.transfers.cancel(None, None);
         self.refresh_awake(&state);
@@ -594,6 +628,8 @@ impl Connect {
         state.file_requests.clear();
         state.route_offers.clear();
         state.features.clear();
+        state.internet_told.clear();
+        state.internet_retry = None;
         state.paces.clear();
         // Desligar o Connect não diz nada sobre os outros computadores.
         state.announced.clear();
@@ -685,8 +721,10 @@ impl Connect {
                     state: status,
                     route: reach
                         .and_then(|reach| reach.route)
-                        .filter(|_| status == "online"),
+                        .filter(|_| status == "online")
+                        .map(|kind| Self::route_name(&state, peer, kind)),
                     private_endpoint: peer.private_endpoint.clone(),
+                    internet: Self::peer_internet_view(&state, peer),
                     operations_ready: status == "online"
                         && reach
                             .and_then(|value| value.confirmed)
@@ -769,6 +807,7 @@ impl Connect {
                 .values()
                 .map(|offer| offer.view.clone())
                 .collect(),
+            internet: Self::internet_view(&state),
             identity: if state.identity_lost {
                 "lost"
             } else if store::memory_recreated(&state.db).map_err(io::Error::other)? {

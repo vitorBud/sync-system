@@ -30,6 +30,9 @@ pub(crate) enum RouteTest {
     NoAnswer,
     /// Outro computador respondeu nesse endereço.
     WrongComputer,
+    /// O par respondeu pela internet, direto ou pelo servidor de passagem.
+    ReadyDirect,
+    ReadyRelay,
     /// O par respondeu, mas ainda não aceita esta rota.
     NotAuthorized,
 }
@@ -81,7 +84,7 @@ impl Connect {
             Self::require(&state, fingerprint, Feature::Routes)?;
             Self::transfer_target(&state, fingerprint)?
         };
-        if path.kind != Kind::Local {
+        if path.kind() != Kind::Local {
             return Err(io::ErrorKind::HostUnreachable.into());
         }
         let endpoint = route::private_endpoint(endpoint, live.loopback)?;
@@ -245,30 +248,36 @@ impl Connect {
             .is_some_and(|answer| answer.try_send(own).is_ok()))
     }
 
-    pub(in crate::connect) fn test_route(&self, fingerprint: &str) -> io::Result<RouteTest> {
+    /// Fala com o par só pela rota pedida, mesmo que outra esteja em uso.
+    pub(in crate::connect) fn test_route(
+        &self,
+        fingerprint: &str,
+        internet: bool,
+    ) -> io::Result<RouteTest> {
         if !protocol::valid_fingerprint(fingerprint) {
             return Err(denied());
         }
-        let (live, peer) = {
+        let (live, peer, id) = {
             let state = self.state()?;
             let live = state.running.clone().ok_or_else(denied)?;
             let peer = store::find(&state.db, fingerprint)
                 .map_err(io::Error::other)?
                 .ok_or_else(denied)?;
-            (live, peer)
+            let id = Self::internet_peer(&state, &peer);
+            (live, peer, id)
         };
-        let Some(address) = peer
+        let address = peer
             .private_endpoint
             .as_deref()
-            .and_then(|value| route::private_endpoint(value, live.loopback).ok())
-        else {
+            .and_then(|value| route::private_endpoint(value, live.loopback).ok());
+        let Some(path) = (if internet {
+            id.map(Candidate::Internet)
+        } else {
+            address.map(Candidate::Private)
+        }) else {
             return Ok(RouteTest::NotConfigured);
         };
         let _permit = live.claim().ok_or_else(error)?;
-        let path = Candidate {
-            address,
-            kind: Kind::Private,
-        };
         let mut channel = match Self::dial(&live, &peer, path) {
             Ok(channel) => channel,
             Err(problem) if problem.kind() == io::ErrorKind::PermissionDenied => {
@@ -293,7 +302,11 @@ impl Connect {
         Ok(match answer {
             Ok(reply) if reply.matches(&id) => match reply.body {
                 Reply::Presence { from } if from.installation == peer.installation => {
-                    RouteTest::Ready
+                    match Self::route_name(&*self.state()?, &peer, path.kind()) {
+                        "direct" => RouteTest::ReadyDirect,
+                        "relay" => RouteTest::ReadyRelay,
+                        _ => RouteTest::Ready,
+                    }
                 }
                 Reply::RouteUnavailable | Reply::Rejected => RouteTest::NotAuthorized,
                 _ => RouteTest::WrongComputer,

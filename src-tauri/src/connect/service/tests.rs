@@ -1,5 +1,7 @@
 use super::*;
 
+mod away;
+
 #[cfg(windows)]
 fn peer(directory: &PathBuf, id: &str, name: &str) -> Connect {
     fixture_peer(directory, id, name, None)
@@ -216,7 +218,7 @@ fn paired_memory_and_files_use_the_private_listener_then_prefer_lan_again() {
                 .reach
                 .get(key)
                 .and_then(|reach| reach.confirmed)
-                .filter(|(path, _)| path.kind == kind)
+                .filter(|(path, _)| path.kind() == kind)
                 .map(|_| ())
         });
     };
@@ -870,6 +872,7 @@ fn temporary_rejection_during_pairing_preserves_the_grant() {
         last_seen: None,
         private_endpoint: None,
         previous: None,
+        internet: Default::default(),
     };
     let mut grant = Grant::default();
     grant.categories.insert(shared::Category::Applications);
@@ -892,10 +895,7 @@ fn temporary_rejection_during_pairing_preserves_the_grant() {
             },
         );
     }
-    let paths = [Candidate {
-        address: remote.address,
-        kind: Kind::Local,
-    }];
+    let paths = [Candidate::Local(remote.address)];
     a.probe(
         &local,
         peer.clone(),
@@ -1163,7 +1163,10 @@ fn a_private_route_is_exchanged_only_after_both_sides_agree() {
             && Connect::transfer_target(&state, &b_key).is_ok())
         .then_some(())
     });
-    assert_eq!(a.test_route(&b_key).unwrap(), RouteTest::NotConfigured);
+    assert_eq!(
+        a.test_route(&b_key, false).unwrap(),
+        RouteTest::NotConfigured
+    );
     let endpoint = || {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         listener.local_addr().unwrap().to_string()
@@ -1198,14 +1201,17 @@ fn a_private_route_is_exchanged_only_after_both_sides_agree() {
     );
     assert_eq!(configured(&b, &a_key), (Some(other), Some(own)));
     assert!(b.status().unwrap().route_offers.is_empty());
-    wait_for(|| (a.test_route(&b_key).unwrap() == RouteTest::Ready).then_some(()));
-    wait_for(|| (b.test_route(&a_key).unwrap() == RouteTest::Ready).then_some(()));
+    wait_for(|| (a.test_route(&b_key, false).unwrap() == RouteTest::Ready).then_some(()));
+    wait_for(|| (b.test_route(&a_key, false).unwrap() == RouteTest::Ready).then_some(()));
 
     // Remover a rota de um lado basta para que ele deixe de aceitá-la.
     b.set_private_endpoint(&a_key, None).unwrap();
-    assert_eq!(a.test_route(&b_key).unwrap(), RouteTest::NotAuthorized);
+    assert_eq!(
+        a.test_route(&b_key, false).unwrap(),
+        RouteTest::NotAuthorized
+    );
     a.set_private_endpoint(&b_key, Some(endpoint())).unwrap();
-    assert_eq!(a.test_route(&b_key).unwrap(), RouteTest::NoAnswer);
+    assert_eq!(a.test_route(&b_key, false).unwrap(), RouteTest::NoAnswer);
     a.stop(false).unwrap();
     b.stop(false).unwrap();
 }

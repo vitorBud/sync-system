@@ -2,7 +2,6 @@ use std::{
     collections::BTreeMap,
     fs::{self, File, Metadata},
     io::{self, Read, Write},
-    net::{Shutdown, TcpStream},
     path::{Component, Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -16,7 +15,10 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::Serialize;
 use uuid::Uuid;
 
-use super::{protocol, transport::Channel};
+use super::{
+    protocol,
+    transport::{Channel, Closer},
+};
 use crate::core::events::TransferResult;
 
 mod destination;
@@ -91,7 +93,7 @@ struct Job {
     by_user: bool,
     decision: Option<mpsc::SyncSender<Option<PathBuf>>>,
     cancelled: Arc<AtomicBool>,
-    socket: Option<TcpStream>,
+    socket: Option<Closer>,
     /// Início e quanto já havia chegado antes, para a velocidade não contar a retomada.
     started: Option<(Instant, u64)>,
     notified: Instant,
@@ -184,7 +186,7 @@ impl Book {
     pub(super) fn disconnect(&self, id: &str) {
         if let Ok(jobs) = self.0.lock() {
             if let Some(socket) = jobs.get(id).and_then(|job| job.socket.as_ref()) {
-                let _ = socket.shutdown(Shutdown::Both);
+                socket.close();
             }
         }
     }
@@ -201,7 +203,7 @@ impl Book {
         if job.cancelled.load(Ordering::Acquire) {
             return Err(io::ErrorKind::Interrupted.into());
         }
-        job.socket = Some(channel.shutdown_handle()?);
+        job.socket = Some(channel.closer()?);
         Ok(job.cancelled.clone())
     }
 
@@ -261,7 +263,7 @@ impl Book {
                     let _ = decision.try_send(None);
                 }
                 if let Some(socket) = &job.socket {
-                    let _ = socket.shutdown(Shutdown::Both);
+                    socket.close();
                 }
             }
         }

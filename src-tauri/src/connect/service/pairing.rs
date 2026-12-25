@@ -123,6 +123,7 @@ impl Connect {
         state.export_errors.remove(fingerprint);
         state.features.remove(fingerprint);
         state.assistant_told.remove(fingerprint);
+        state.internet_told.remove(fingerprint);
         state
             .route_offers
             .retain(|_, offer| offer.fingerprint != fingerprint);
@@ -135,6 +136,7 @@ impl Connect {
         if let Some(live) = &state.running {
             live.disconnect(Some(fingerprint));
         }
+        Self::apply_internet(&state);
         drop(state);
         if let Some(inbox) = self.0.clipboard.get() {
             inbox.unpaired(fingerprint);
@@ -263,9 +265,12 @@ impl Connect {
                     last_seen: Some(now_ms()),
                     private_endpoint: None,
                     previous: None,
+                    internet: store::Internet::default(),
                 },
             )
             .map_err(io::Error::other)?;
+            // O cadastro antigo pode ter saído, e com ele a permissão pela internet.
+            Self::apply_internet(&state);
             state.shared_revision = state.shared_revision.wrapping_add(1);
             state.reach.insert(
                 channel.fingerprint.clone(),

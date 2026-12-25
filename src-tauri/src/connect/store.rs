@@ -7,7 +7,7 @@ use crate::{
 };
 
 const APP_ID: i32 = 0x5359434e;
-const SCHEMA_VERSION: i32 = 8;
+const SCHEMA_VERSION: i32 = 9;
 pub(super) const COPIES: Source = Source {
     name: "connect",
     file: "connect.sqlite3",
@@ -26,6 +26,15 @@ pub(super) struct Peer {
     pub(super) private_endpoint: Option<String>,
     /// Chave que o mesmo computador usava antes do último pareamento.
     pub(super) previous: Option<String>,
+    pub(super) internet: Internet,
+}
+
+/// A rota pela internet com um par: a escolha daqui e o que ele informou de lá.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Internet {
+    pub(super) allowed: bool,
+    pub(super) id: Option<String>,
+    pub(super) server: Option<String>,
 }
 
 pub(super) fn open(directory: &Path) -> io::Result<Connection> {
@@ -149,6 +158,12 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
         tx.pragma_update(None, "user_version", 8)
             .map_err(io::Error::other)?;
     }
+    if version < 9 {
+        tx.execute_batch(include_str!("schema_v9.sql"))
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "user_version", 9)
+            .map_err(io::Error::other)?;
+    }
     tx.commit().map_err(io::Error::other)?;
     db.pragma_update(None, "secure_delete", true)
         .map_err(io::Error::other)?;
@@ -203,6 +218,12 @@ pub(super) fn without_permissions(copy: &mut Connection) -> rusqlite::Result<()>
     }
     if version >= 8 {
         tx.execute_batch("UPDATE connect_peers SET clipboard_send=0,clipboard_receive=0;")?;
+    }
+    if version >= 9 {
+        tx.execute_batch(
+            "UPDATE connect_settings SET internet_enabled=0;
+             UPDATE connect_peers SET internet_allowed=0;",
+        )?;
     }
     tx.commit()
 }
@@ -274,17 +295,78 @@ fn peer(row: &rusqlite::Row<'_>) -> rusqlite::Result<Peer> {
         last_seen: row.get(4)?,
         private_endpoint: row.get(5)?,
         previous: row.get(6)?,
+        internet: Internet {
+            allowed: row.get(7)?,
+            id: row.get(8)?,
+            server: row.get(9)?,
+        },
     })
 }
 
+const PEER: &str = "SELECT fingerprint,installation,name,address,last_seen,private_endpoint,previous,internet_allowed,internet_id,internet_server FROM connect_peers";
+
 pub(super) fn peers(db: &Connection) -> rusqlite::Result<Vec<Peer>> {
-    let mut stmt = db.prepare_cached("SELECT fingerprint,installation,name,address,last_seen,private_endpoint,previous FROM connect_peers ORDER BY name,fingerprint LIMIT 32")?;
+    let mut stmt = db.prepare_cached(&format!("{PEER} ORDER BY name,fingerprint LIMIT 32"))?;
     let rows = stmt.query_map([], peer)?;
     rows.collect()
 }
 
 pub(super) fn find(db: &Connection, fingerprint: &str) -> rusqlite::Result<Option<Peer>> {
-    db.query_row("SELECT fingerprint,installation,name,address,last_seen,private_endpoint,previous FROM connect_peers WHERE fingerprint=?1", [fingerprint], peer).optional()
+    db.query_row(&format!("{PEER} WHERE fingerprint=?1"), [fingerprint], peer)
+        .optional()
+}
+
+/// A chave geral da rota pela internet e o servidor de passagem.
+pub(super) fn internet(db: &Connection) -> rusqlite::Result<(bool, Option<String>)> {
+    db.query_row(
+        "SELECT internet_enabled,internet_server FROM connect_settings WHERE singleton=1",
+        [],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )
+}
+
+pub(super) fn set_internet(
+    db: &Connection,
+    enabled: bool,
+    server: Option<&str>,
+) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE connect_settings SET internet_enabled=?1,internet_server=?2 WHERE singleton=1",
+        params![enabled, server],
+    )
+    .map(|_| ())
+}
+
+pub(super) fn allow_internet(
+    db: &Connection,
+    fingerprint: &str,
+    allowed: bool,
+) -> rusqlite::Result<()> {
+    if db.execute(
+        "UPDATE connect_peers SET internet_allowed=?2 WHERE fingerprint=?1",
+        params![fingerprint, allowed],
+    )? != 1
+    {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    Ok(())
+}
+
+/// Guarda o que o par informou. `None` quando ele não aceita mais a internet com este computador.
+pub(super) fn note_internet(
+    db: &Connection,
+    fingerprint: &str,
+    address: Option<(&str, &str)>,
+) -> rusqlite::Result<()> {
+    db.execute(
+        "UPDATE connect_peers SET internet_id=?2,internet_server=?3 WHERE fingerprint=?1",
+        params![
+            fingerprint,
+            address.map(|(id, _)| id),
+            address.map(|(_, server)| server)
+        ],
+    )
+    .map(|_| ())
 }
 
 pub(super) fn clipboard(
@@ -556,6 +638,9 @@ mod tests {
         shared::save_grant(&mut db, &peer, &grant).unwrap();
         let (_, epoch) = shared::read_grant(&db, &peer).unwrap();
         bridge::set_enabled(&db, true).unwrap();
+        set_internet(&db, true, Some("https://casa.example")).unwrap();
+        allow_internet(&db, &peer, true).unwrap();
+        note_internet(&db, &peer, Some(("id", "https://casa.example"))).unwrap();
         COPIES
             .before_migration(&db, directory.path(), SCHEMA_VERSION)
             .unwrap();
@@ -577,6 +662,11 @@ mod tests {
             .query_row("SELECT enabled FROM connect_bridge", [], |row| row.get(0))
             .unwrap();
         assert!(!enabled);
+        assert!(!internet(&db).unwrap().0);
+        assert!(peers(&db)
+            .unwrap()
+            .iter()
+            .all(|peer| !peer.internet.allowed));
         // O outro computador pode ter avançado depois da cópia: o ponto dele continua aceito.
         let ahead = shared::Cursor {
             epoch: epoch + 40,

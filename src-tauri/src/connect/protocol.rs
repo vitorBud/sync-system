@@ -154,6 +154,11 @@ pub(super) enum Operation {
     Clipboard {
         offer: Offer,
     },
+    /// Identificador e servidor de quem envia, para conexões pela internet, ou nada quando ele
+    /// não aceita mais. Nunca chega pela própria internet. Só com `Feature::Internet`.
+    Internet {
+        address: Option<(String, String)>,
+    },
 }
 
 #[derive(Deserialize, Serialize)]

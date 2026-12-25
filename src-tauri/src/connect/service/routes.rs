@@ -80,6 +80,7 @@ impl Connect {
     pub(super) fn scope_allowed(state: &State, peer: &Peer, scope: Scope) -> bool {
         match scope {
             Scope::Local => true,
+            Scope::Internet(id) => Self::internet_peer(state, peer) == Some(id),
             Scope::PrivateOutbound(address) => {
                 peer.private_endpoint
                     .as_deref()
@@ -114,12 +115,16 @@ impl Connect {
     }
 
     pub(super) fn dial(live: &Live, peer: &Peer, path: Candidate) -> io::Result<Channel> {
-        if path.kind == Kind::Local {
-            Self::require_lan(live, *path.address.ip())?;
-        }
-        let mut channel = live
-            .tls
-            .dial(path.address.into(), Some(&peer.fingerprint))?;
+        let mut channel = match path {
+            Candidate::Local(address) => {
+                Self::require_lan(live, *address.ip())?;
+                live.tls.dial(address.into(), Some(&peer.fingerprint))?
+            }
+            Candidate::Private(address) => {
+                live.tls.dial(address.into(), Some(&peer.fingerprint))?
+            }
+            Candidate::Internet(id) => Self::dial_internet(live, peer, id)?,
+        };
         channel.scope = path.scope();
         Ok(channel)
     }

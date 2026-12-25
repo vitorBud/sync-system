@@ -27,13 +27,18 @@ tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 
 tempfile = "3"
-tokio = { version = "1", default-features = false, features = ["time"] }
+tokio = { version = "1", default-features = false, features = ["macros", "rt-multi-thread", "sync", "time"] }
+# Sem o `portmapper` (abriria porta no roteador), sem métricas e sem o caminho privado da Apple.
+iroh = { version = "1.7", default-features = false, features = ["tls-ring"] }
 png = "0.18"
 quick-xml = { version = "0.38", features = ["serialize"] }
 tauri-plugin-updater = "2"
 rusqlite = { version = "0.37", features = ["backup", "bundled", "functions"] }
 uuid = { version = "1", features = ["v4"] }
 zeroize = "1"
+
+[dev-dependencies]
+iroh-relay = { version = "1.7", default-features = false, features = ["server", "test-utils"] }
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 notify = "8.2"

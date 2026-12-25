@@ -3,6 +3,7 @@ pub(crate) mod commands;
 mod delivery;
 pub(crate) mod dropped;
 mod features;
+mod internet;
 mod keys;
 mod protocol;
 mod route;

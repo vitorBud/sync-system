@@ -36,7 +36,7 @@ impl Connect {
         state: &mut State,
         fingerprint: &str,
         remote: &Hello,
-        ip: Ipv4Addr,
+        ip: Option<Ipv4Addr>,
         scope: Scope,
         outbound: Option<Candidate>,
     ) -> io::Result<()> {
@@ -44,10 +44,9 @@ impl Connect {
         let mut peer = store::find(&state.db, fingerprint)
             .map_err(io::Error::other)?
             .ok_or_else(denied)?;
-        let address = if scope == Scope::Local {
-            SocketAddrV4::new(ip, remote.port).to_string()
-        } else {
-            peer.address.clone()
+        let address = match ip {
+            Some(ip) if scope == Scope::Local => SocketAddrV4::new(ip, remote.port).to_string(),
+            _ => peer.address.clone(),
         };
         if peer
             .last_seen
@@ -89,7 +88,7 @@ impl Connect {
                 trust_revoked: false,
                 syncing_until,
                 pairing_until: None,
-                route: Some(confirmed.map_or(scope.kind(), |(path, _)| path.kind)),
+                route: Some(confirmed.map_or(scope.kind(), |(path, _)| path.kind())),
                 confirmed,
             },
         );
@@ -99,12 +98,10 @@ impl Connect {
     pub(super) fn incoming(
         &self,
         live: &Arc<Live>,
-        socket: TcpStream,
-        ip: Ipv4Addr,
-        scope: Scope,
+        mut channel: Channel,
+        ip: Option<Ipv4Addr>,
     ) -> io::Result<()> {
-        let mut channel = live.tls.accept(socket)?;
-        channel.scope = scope;
+        let scope = channel.scope;
         let _watch = live.watch(&channel)?;
         let request: Frame<Request> = channel.receive(None)?;
         if !request.valid() || !request.body.from.valid() {
@@ -131,6 +128,8 @@ impl Connect {
         }
         match body.operation {
             Operation::Pair => {
+                // Só a rede local chega até aqui.
+                let ip = ip.ok_or_else(denied)?;
                 self.permit_pair(live, ip)?;
                 self.confirm_pair(live, &mut channel, &id, body.from, ip, true)
             }
@@ -216,6 +215,9 @@ impl Connect {
             }
             Operation::Clipboard { offer } => {
                 self.receive_clipboard(live, &mut channel, id, &body.from, &offer)
+            }
+            Operation::Internet { address } => {
+                self.receive_internet(live, &mut channel, id, &body.from, address)
             }
             Operation::Features { names } => {
                 if !channel.features || !names.valid() {
@@ -322,6 +324,7 @@ impl Connect {
                 }
                 if resumed || current != interfaces {
                     self.network_changed(&live);
+                    Self::internet_network_changed(&live);
                     announce_due = Instant::now();
                     probe_due = Instant::now();
                     udp = None;
@@ -333,8 +336,12 @@ impl Connect {
                     self.changed();
                 }
                 self.refresh_private_listener(&live, &mut private, current.as_deref());
+                live.refresh.store(true, Ordering::Release);
                 interfaces = current;
                 network_due = Instant::now() + Duration::from_secs(3);
+            }
+            if live.refresh.swap(false, Ordering::AcqRel) {
+                self.refresh_internet(&live);
             }
             if let Some(socket) = &udp {
                 if Instant::now() >= announce_due {
@@ -355,6 +362,7 @@ impl Connect {
             }
             thread::park_timeout(Duration::from_millis(200));
         }
+        live.leave_internet();
     }
 
     pub(super) fn accept_connections(
@@ -384,7 +392,10 @@ impl Connect {
                 .name("sync-connect-rpc".into())
                 .spawn(move || {
                     let _permit = permit;
-                    let _ = agent.incoming(&live, socket, remote, scope);
+                    let _ = live.tls.accept(socket).and_then(|mut channel| {
+                        channel.scope = scope;
+                        agent.incoming(&live, channel, Some(remote))
+                    });
                 });
         }
     }
@@ -473,6 +484,7 @@ impl Connect {
                 address,
                 &peer.address,
                 peer.private_endpoint.as_deref(),
+                Self::internet_peer(&state, &peer),
                 live.loopback,
             );
             if paths.is_empty() {
@@ -480,7 +492,7 @@ impl Connect {
                     .receive_errors
                     .insert(
                         peer.fingerprint.clone(),
-                        "Nenhum endereço local foi encontrado e a rota privada está sem configuração.",
+                        "Nenhum endereço local foi encontrado e nenhuma rota de fora está configurada.",
                     )
                     .is_none();
                 state.replay.remove(&peer.fingerprint);

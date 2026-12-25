@@ -682,6 +682,7 @@ mod tests {
                 last_seen: None,
                 private_endpoint: None,
                 previous: None,
+                internet: Default::default(),
             },
         )
         .unwrap();

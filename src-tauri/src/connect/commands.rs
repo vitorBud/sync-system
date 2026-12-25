@@ -37,6 +37,8 @@ pub(crate) enum ConnectError {
     ConnectTooLarge,
     ConnectQueueFull,
     ConnectIdentityLost,
+    ConnectInternetAddress,
+    ConnectSharedServer,
 }
 
 fn private_address(cause: ConnectError) -> ConnectError {
@@ -66,6 +68,9 @@ impl From<std::io::Error> for ConnectError {
     fn from(error: std::io::Error) -> Self {
         if super::keys::is_lost(&error) {
             return ConnectError::ConnectIdentityLost;
+        }
+        if super::internet::is_shared_server(&error) {
+            return ConnectError::ConnectSharedServer;
         }
         match error.kind() {
             std::io::ErrorKind::PermissionDenied => ConnectError::ConnectDenied,
@@ -161,11 +166,84 @@ pub(crate) async fn connect_test_route(
     window: WebviewWindow,
     state: State<'_, Managed>,
     fingerprint: String,
+    internet: bool,
 ) -> Result<RouteTest> {
     call(window, state, move |connect| {
-        connect.test_route(&fingerprint)
+        connect.test_route(&fingerprint, internet)
     })
     .await
+}
+
+fn server_address(cause: ConnectError) -> ConnectError {
+    if cause == ConnectError::ConnectInvalidFile {
+        ConnectError::ConnectInternetAddress
+    } else {
+        cause
+    }
+}
+
+/// Guarda o servidor de passagem e liga a rota pela internet. `accepted` confirma que a pessoa
+/// leu, na tela, o que esse servidor recebe.
+#[tauri::command]
+pub(crate) async fn connect_set_internet_server(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    server: Option<String>,
+    accepted: bool,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.set_internet_server(server.as_deref(), accepted)
+    })
+    .await
+    .map_err(server_address)
+}
+
+#[tauri::command]
+pub(crate) async fn connect_use_peer_server(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    fingerprint: String,
+    accepted: bool,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.use_peer_server(&fingerprint, accepted)
+    })
+    .await
+    .map_err(server_address)
+}
+
+#[tauri::command]
+pub(crate) async fn connect_enable_internet(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    enabled: bool,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.enable_internet(enabled)
+    })
+    .await
+}
+
+#[tauri::command]
+pub(crate) async fn connect_allow_internet(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+    fingerprint: String,
+    allowed: bool,
+) -> Result<()> {
+    call(window, state, move |connect| {
+        connect.allow_internet(&fingerprint, allowed)
+    })
+    .await
+}
+
+/// A linha de configuração que limita o servidor a estes computadores.
+#[tauri::command]
+pub(crate) async fn connect_internet_access_list(
+    window: WebviewWindow,
+    state: State<'_, Managed>,
+) -> Result<String> {
+    call(window, state, |connect| connect.internet_access_list()).await
 }
 
 #[tauri::command]

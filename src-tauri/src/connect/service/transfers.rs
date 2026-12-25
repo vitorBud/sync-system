@@ -347,7 +347,7 @@ impl Connect {
 
     /// Espera a escolha de uma pasta enquanto a conexão continua de pé.
     pub(super) fn await_destination(
-        channel: &Channel,
+        channel: &mut Channel,
         answer: &mpsc::Receiver<Option<PathBuf>>,
     ) -> io::Result<PathBuf> {
         let deadline = Instant::now() + transfer::WAIT;

@@ -30,7 +30,10 @@ use rustls::{
 };
 use serde::{de::DeserializeOwned, Serialize};
 
-use super::route::Scope;
+use super::{
+    internet::{self, Tunnel},
+    route::Scope,
+};
 
 /// Conversa da 0.2.3, sem troca de capacidades.
 const ALPN: &[u8] = b"sync-connect/1";
@@ -249,6 +252,15 @@ impl Tls {
 
     pub(super) fn dial(&self, address: SocketAddr, expected: Option<&str>) -> io::Result<Channel> {
         let stream = TcpStream::connect_timeout(&address, Duration::from_secs(2))?;
+        self.greet(Stream::tcp(stream)?, expected)
+    }
+
+    /// A mesma conversa da rede local, por dentro de um túnel. A chave é sempre fixada.
+    pub(super) fn dial_over(&self, tunnel: Tunnel, expected: &str) -> io::Result<Channel> {
+        self.greet(Stream::Tunnel(tunnel), Some(expected))
+    }
+
+    fn greet(&self, stream: Stream, expected: Option<&str>) -> io::Result<Channel> {
         let name = ServerName::try_from("sync-connect.local").map_err(|_| invalid())?;
         let config = if let Some(expected) = expected {
             let mut pinned = (*self.client).clone();
@@ -278,13 +290,106 @@ impl Tls {
     }
 
     pub(super) fn accept(&self, stream: TcpStream) -> io::Result<Channel> {
+        self.answer(Stream::tcp(stream)?)
+    }
+
+    pub(super) fn accept_over(&self, tunnel: Tunnel) -> io::Result<Channel> {
+        let scope = Scope::Internet(tunnel.id());
+        let mut channel = self.answer(Stream::Tunnel(tunnel))?;
+        channel.scope = scope;
+        Ok(channel)
+    }
+
+    fn answer(&self, stream: Stream) -> io::Result<Channel> {
         let conn = ServerConnection::new(self.server.clone()).map_err(|_| invalid())?;
         Channel::open(Connection::Server(conn), stream)
     }
 }
 
+/// O que carrega os bytes já cifrados pelo TLS do Connect.
+enum Stream {
+    Tcp(TcpStream),
+    Tunnel(Tunnel),
+}
+
+fn waited(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
+    )
+}
+
+impl Stream {
+    fn tcp(stream: TcpStream) -> io::Result<Self> {
+        stream.set_nonblocking(false)?;
+        stream.set_nodelay(true)?;
+        Ok(Self::Tcp(stream))
+    }
+
+    fn read(&mut self, data: &mut [u8], wait: Duration) -> io::Result<usize> {
+        match self {
+            Self::Tcp(tcp) => {
+                tcp.set_read_timeout(Some(wait))?;
+                tcp.read(data)
+            }
+            Self::Tunnel(tunnel) => tunnel.read(data, wait),
+        }
+    }
+
+    fn write(&mut self, data: &[u8], wait: Duration) -> io::Result<usize> {
+        match self {
+            Self::Tcp(tcp) => {
+                tcp.set_write_timeout(Some(wait))?;
+                tcp.write(data)
+            }
+            Self::Tunnel(tunnel) => tunnel.write(data, wait),
+        }
+    }
+
+    /// Há bytes para ler? Um fim de conversa é um erro.
+    fn ready(&mut self, wait: Duration) -> io::Result<bool> {
+        match self {
+            Self::Tcp(tcp) => {
+                tcp.set_read_timeout(Some(wait))?;
+                match tcp.peek(&mut [0]) {
+                    Ok(0) => Err(io::ErrorKind::UnexpectedEof.into()),
+                    Ok(_) => Ok(true),
+                    Err(error) if waited(&error) => Ok(false),
+                    Err(error) => Err(error),
+                }
+            }
+            Self::Tunnel(tunnel) => tunnel.ready(wait),
+        }
+    }
+}
+
+impl Drop for Stream {
+    fn drop(&mut self) {
+        if let Self::Tcp(tcp) = self {
+            let _ = tcp.shutdown(Shutdown::Both);
+        }
+    }
+}
+
+/// Encerra uma conversa a partir de outra thread.
+pub(super) enum Closer {
+    Tcp(TcpStream),
+    Tunnel(internet::Closer),
+}
+
+impl Closer {
+    pub(super) fn close(&self) {
+        match self {
+            Self::Tcp(tcp) => {
+                let _ = tcp.shutdown(Shutdown::Both);
+            }
+            Self::Tunnel(tunnel) => tunnel.close(),
+        }
+    }
+}
+
 struct Socket {
-    tcp: TcpStream,
+    stream: Stream,
     deadline: Instant,
     cancelled: Option<Arc<AtomicBool>>,
 }
@@ -308,18 +413,14 @@ impl Socket {
     }
 
     fn retry(&self, error: &io::Error) -> bool {
-        self.cancelled.is_some()
-            && matches!(
-                error.kind(),
-                io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
-            )
+        self.cancelled.is_some() && waited(error)
     }
 }
 impl Read for Socket {
     fn read(&mut self, data: &mut [u8]) -> io::Result<usize> {
         loop {
-            self.tcp.set_read_timeout(Some(self.io_timeout()?))?;
-            match self.tcp.read(data) {
+            let wait = self.io_timeout()?;
+            match self.stream.read(data, wait) {
                 Err(error) if self.retry(&error) => continue,
                 result => return result,
             }
@@ -329,8 +430,8 @@ impl Read for Socket {
 impl Write for Socket {
     fn write(&mut self, data: &[u8]) -> io::Result<usize> {
         loop {
-            self.tcp.set_write_timeout(Some(self.io_timeout()?))?;
-            match self.tcp.write(data) {
+            let wait = self.io_timeout()?;
+            match self.stream.write(data, wait) {
                 Err(error) if self.retry(&error) => continue,
                 result => return result,
             }
@@ -352,16 +453,19 @@ pub(super) struct Channel {
     pub(super) patience: Duration,
 }
 impl Channel {
-    fn open(mut conn: Connection, tcp: TcpStream) -> io::Result<Self> {
-        tcp.set_nonblocking(false)?;
-        tcp.set_nodelay(true)?;
+    fn open(mut conn: Connection, stream: Stream) -> io::Result<Self> {
         let mut socket = Socket {
-            tcp,
+            stream,
             deadline: Instant::now() + HANDSHAKE,
             cancelled: None,
         };
         while conn.is_handshaking() {
-            conn.complete_io(&mut socket)?;
+            if let Err(error) = conn.complete_io(&mut socket) {
+                if let (Stream::Tunnel(tunnel), true) = (&socket.stream, waited(&error)) {
+                    tunnel.abandon();
+                }
+                return Err(error);
+            }
         }
         let features = match conn.alpn_protocol() {
             Some(ALPN) => false,
@@ -394,8 +498,11 @@ impl Channel {
         Ok(format!("{:08}", u64::from_be_bytes(bytes) % 100_000_000))
     }
 
-    pub(super) fn shutdown_handle(&self) -> io::Result<TcpStream> {
-        self.socket.tcp.try_clone()
+    pub(super) fn closer(&self) -> io::Result<Closer> {
+        Ok(match &self.socket.stream {
+            Stream::Tcp(tcp) => Closer::Tcp(tcp.try_clone()?),
+            Stream::Tunnel(tunnel) => Closer::Tunnel(tunnel.closer()),
+        })
     }
 
     pub(super) fn cancel_with(&mut self, flag: Arc<AtomicBool>) {
@@ -409,39 +516,14 @@ impl Channel {
             Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
             Err(error) => return Err(error),
         }
-        self.socket.tcp.set_read_timeout(Some(wait))?;
-        match self.socket.tcp.peek(&mut [0]) {
-            Ok(0) => Err(io::ErrorKind::UnexpectedEof.into()),
-            Ok(_) => Ok(true),
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
-                ) =>
-            {
-                Ok(false)
-            }
-            Err(error) => Err(error),
-        }
+        self.socket.stream.ready(wait)
     }
 
-    pub(super) fn check_waiting_sender(&self) -> io::Result<()> {
-        self.socket
-            .tcp
-            .set_read_timeout(Some(Duration::from_millis(200)))?;
-        match self.socket.tcp.peek(&mut [0]) {
-            Ok(0) => Err(io::ErrorKind::UnexpectedEof.into()),
-            Ok(_) => Err(invalid()),
-            Err(error)
-                if matches!(
-                    error.kind(),
-                    io::ErrorKind::TimedOut | io::ErrorKind::WouldBlock
-                ) =>
-            {
-                Ok(())
-            }
-            Err(error) => Err(error),
+    pub(super) fn check_waiting_sender(&mut self) -> io::Result<()> {
+        if self.socket.stream.ready(Duration::from_millis(200))? {
+            return Err(invalid());
         }
+        Ok(())
     }
 
     pub(super) fn send<T: Serialize>(&mut self, value: &T) -> io::Result<()> {
@@ -503,11 +585,5 @@ impl Channel {
             }
         }
         Ok(())
-    }
-}
-
-impl Drop for Channel {
-    fn drop(&mut self) {
-        let _ = self.socket.tcp.shutdown(Shutdown::Both);
     }
 }

@@ -64,6 +64,35 @@ pub(super) fn load(
     stored(directory, installation)?.ok_or_else(|| io::Error::other("identity did not persist"))
 }
 
+/// Chave do transporte pela internet. Não é a do pareamento e não dá acesso a nada: se ela se
+/// perder, outra é criada, e os pares recebem o identificador novo na próxima conexão local.
+#[cfg_attr(test, allow(dead_code))]
+pub(super) fn internet(directory: &Path, installation: &str) -> io::Result<[u8; 32]> {
+    let binding = format!("SYNC internet transport v1:{installation}");
+    let slot = Slot {
+        directory,
+        file: "connect-internet.dpapi",
+        binding: &binding,
+        service: "com.sync.desktop.connect.internet.v1",
+        account: installation,
+    };
+    let stored = slot.load()?;
+    if let Some(Stored::Value(value)) = &stored {
+        if let Ok(key) = value.as_slice().try_into() {
+            return Ok(key);
+        }
+    }
+    let mut key = Zeroizing::new([0; 32]);
+    ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), key.as_mut_slice())
+        .map_err(|_| io::Error::other("secure random unavailable"))?;
+    if stored.is_some() {
+        slot.replace(key.as_slice())?;
+    } else {
+        slot.create(key.as_slice())?;
+    }
+    Ok(*key)
+}
+
 /// Retira uma chave que não abre mais, para outra poder ser criada. No macOS a chave só é dada
 /// como perdida quando não está mais no Keychain, então não há o que retirar.
 pub(super) fn discard(directory: &Path) -> io::Result<()> {

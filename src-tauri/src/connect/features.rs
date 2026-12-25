@@ -26,6 +26,8 @@ pub(super) enum Feature {
     AssistantUse,
     /// Texto, links e imagens da área de transferência.
     Clipboard,
+    /// Troca do identificador usado pela internet.
+    Internet,
 }
 
 /// O que esta versão oferece.
@@ -37,6 +39,7 @@ const LOCAL: &[Feature] = &[
     Feature::Deliveries,
     Feature::AssistantUse,
     Feature::Clipboard,
+    Feature::Internet,
 ];
 /// O que a 0.2.3 já fazia, sem anunciar.
 const BASELINE: &[Feature] = &[Feature::SharedMemory, Feature::Files, Feature::Bridge];
@@ -51,6 +54,7 @@ impl Feature {
             Self::Deliveries => "deliveries",
             Self::AssistantUse => "assistantUse",
             Self::Clipboard => "clipboard",
+            Self::Internet => "internet",
         }
     }
 }
