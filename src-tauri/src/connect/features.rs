@@ -28,6 +28,8 @@ pub(super) enum Feature {
     Clipboard,
     /// Troca do identificador usado pela internet.
     Internet,
+    /// Ver e controlar a tela pelo próprio SYNC.
+    Remote,
 }
 
 /// O que esta versão oferece.
@@ -40,6 +42,7 @@ const LOCAL: &[Feature] = &[
     Feature::AssistantUse,
     Feature::Clipboard,
     Feature::Internet,
+    Feature::Remote,
 ];
 /// O que a 0.2.3 já fazia, sem anunciar.
 const BASELINE: &[Feature] = &[Feature::SharedMemory, Feature::Files, Feature::Bridge];
@@ -55,6 +58,7 @@ impl Feature {
             Self::AssistantUse => "assistantUse",
             Self::Clipboard => "clipboard",
             Self::Internet => "internet",
+            Self::Remote => "remote",
         }
     }
 }

@@ -6,6 +6,7 @@ mod core;
 mod desktop;
 mod integrations;
 mod memory;
+mod remote;
 mod remote_computers;
 mod window_geometry;
 #[cfg(windows)]

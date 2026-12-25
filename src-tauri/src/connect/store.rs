@@ -4,10 +4,11 @@ use std::{fs, io, path::Path};
 use crate::{
     clipboard::offer::Permission as ClipboardPermission,
     core::{backup::Source, diagnostics},
+    remote::wire::{End, Guest, Permission, Standing},
 };
 
 const APP_ID: i32 = 0x5359434e;
-const SCHEMA_VERSION: i32 = 9;
+const SCHEMA_VERSION: i32 = 10;
 pub(super) const COPIES: Source = Source {
     name: "connect",
     file: "connect.sqlite3",
@@ -15,6 +16,8 @@ pub(super) const COPIES: Source = Source {
     supported: SCHEMA_VERSION,
 };
 const LIMIT: usize = 32;
+/// Sessões de acesso remoto guardadas no registro.
+const SESSIONS: i64 = 200;
 
 #[derive(Clone, Debug)]
 pub(super) struct Peer {
@@ -164,6 +167,12 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
         tx.pragma_update(None, "user_version", 9)
             .map_err(io::Error::other)?;
     }
+    if version < 10 {
+        tx.execute_batch(include_str!("schema_v10.sql"))
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "user_version", 10)
+            .map_err(io::Error::other)?;
+    }
     tx.commit().map_err(io::Error::other)?;
     db.pragma_update(None, "secure_delete", true)
         .map_err(io::Error::other)?;
@@ -223,6 +232,12 @@ pub(super) fn without_permissions(copy: &mut Connection) -> rusqlite::Result<()>
         tx.execute_batch(
             "UPDATE connect_settings SET internet_enabled=0;
              UPDATE connect_peers SET internet_allowed=0;",
+        )?;
+    }
+    if version >= 10 {
+        tx.execute_batch(
+            "UPDATE connect_peers SET remote_view=0,remote_control=0,remote_audio=0,
+             remote_unattended_since=NULL,remote_unattended_until=NULL;",
         )?;
     }
     tx.commit()
@@ -399,6 +414,166 @@ pub(super) fn set_clipboard(
         return Err(rusqlite::Error::QueryReturnedNoRows);
     }
     Ok(())
+}
+
+/// O que um par pode fazer com a tela daqui, agora. O prazo sem aceite é conferido aqui.
+pub(super) fn remote_standing(
+    db: &Connection,
+    fingerprint: &str,
+    now: i64,
+) -> rusqlite::Result<Option<Standing>> {
+    db.query_row(
+        "SELECT remote_view,remote_control,remote_audio,remote_unattended_since,remote_unattended_until
+         FROM connect_peers WHERE fingerprint=?1",
+        [fingerprint],
+        |row| {
+            let (since, until): (Option<i64>, Option<i64>) = (row.get(3)?, row.get(4)?);
+            let view = row.get(0)?;
+            Ok(Standing {
+                permission: Permission {
+                    view,
+                    control: row.get(1)?,
+                    audio: row.get(2)?,
+                },
+                // Um relógio atrasado não estende o prazo.
+                unattended: view
+                    && since.is_some_and(|since| since <= now)
+                    && until.is_none_or(|until| now < until),
+            })
+        },
+    )
+    .optional()
+}
+
+pub(super) fn remote_until(db: &Connection, fingerprint: &str) -> rusqlite::Result<Option<i64>> {
+    db.query_row(
+        "SELECT remote_unattended_until FROM connect_peers WHERE fingerprint=?1",
+        [fingerprint],
+        |row| row.get(0),
+    )
+}
+
+/// Sem ver, não há controle, som nem entrada sem aceite.
+pub(super) fn set_remote(
+    db: &Connection,
+    fingerprint: &str,
+    permission: Permission,
+) -> rusqlite::Result<()> {
+    let view = permission.view;
+    if db.execute(
+        "UPDATE connect_peers SET remote_view=?2,remote_control=?3,remote_audio=?4,
+         remote_unattended_since=CASE WHEN ?2 THEN remote_unattended_since END,
+         remote_unattended_until=CASE WHEN ?2 THEN remote_unattended_until END
+         WHERE fingerprint=?1",
+        params![
+            fingerprint,
+            view,
+            view && permission.control,
+            view && permission.audio
+        ],
+    )? != 1
+    {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    Ok(())
+}
+
+/// `None` volta a exigir o aceite. Ligar só vale para quem já pode ver.
+pub(super) fn set_unattended(
+    db: &Connection,
+    fingerprint: &str,
+    choice: Option<(i64, Option<i64>)>,
+) -> rusqlite::Result<()> {
+    let (since, until) = choice.map_or((None, None), |(since, until)| (Some(since), until));
+    if db.execute(
+        "UPDATE connect_peers SET remote_unattended_since=?2,remote_unattended_until=?3
+         WHERE fingerprint=?1 AND (?2 IS NULL OR remote_view=1)",
+        params![fingerprint, since, until],
+    )? != 1
+    {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    Ok(())
+}
+
+#[derive(Clone, Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RemoteRecord {
+    id: String,
+    fingerprint: String,
+    pub(super) name: String,
+    pub(super) control: bool,
+    audio: bool,
+    pub(super) unattended: bool,
+    started_at_utc_ms: i64,
+    ended_at_utc_ms: Option<i64>,
+    pub(super) ending: Option<String>,
+}
+
+pub(super) fn remote_started(
+    db: &Connection,
+    session: &str,
+    guest: &Guest,
+    used: Permission,
+    unattended: bool,
+    now: i64,
+) -> rusqlite::Result<()> {
+    db.execute(
+        "INSERT INTO remote_sessions(id,fingerprint,name,control,audio,unattended,started_at)
+         VALUES (?1,?2,?3,?4,?5,?6,?7)",
+        params![
+            session,
+            guest.fingerprint,
+            guest.name,
+            used.control,
+            used.audio,
+            unattended,
+            now
+        ],
+    )?;
+    db.execute(
+        "DELETE FROM remote_sessions WHERE id NOT IN
+         (SELECT id FROM remote_sessions ORDER BY started_at DESC,rowid DESC LIMIT ?1)",
+        [SESSIONS],
+    )
+    .map(|_| ())
+}
+
+pub(super) fn remote_ended(
+    db: &Connection,
+    session: &str,
+    end: End,
+    now: i64,
+) -> rusqlite::Result<()> {
+    let ending = serde_json::to_value(end)
+        .ok()
+        .and_then(|value| value.as_str().map(str::to_owned));
+    db.execute(
+        "UPDATE remote_sessions SET ended_at=?2,ending=?3 WHERE id=?1",
+        params![session, now, ending],
+    )
+    .map(|_| ())
+}
+
+pub(super) fn remote_sessions(db: &Connection) -> rusqlite::Result<Vec<RemoteRecord>> {
+    db.prepare(
+        "SELECT id,fingerprint,name,control,audio,unattended,started_at,ended_at,ending
+         FROM remote_sessions ORDER BY started_at DESC,rowid DESC",
+    )?
+    .query_map([], |row| {
+        Ok(RemoteRecord {
+            id: row.get(0)?,
+            fingerprint: row.get(1)?,
+            name: row.get(2)?,
+            control: row.get(3)?,
+            audio: row.get(4)?,
+            unattended: row.get(5)?,
+            started_at_utc_ms: row.get(6)?,
+            ended_at_utc_ms: row.get(7)?,
+            ending: row.get(8)?,
+        })
+    })?
+    .collect()
 }
 
 pub(super) fn assistant_allowed(
@@ -641,6 +816,14 @@ mod tests {
         set_internet(&db, true, Some("https://casa.example")).unwrap();
         allow_internet(&db, &peer, true).unwrap();
         note_internet(&db, &peer, Some(("id", "https://casa.example"))).unwrap();
+        let everything = Permission {
+            view: true,
+            control: true,
+            audio: true,
+        };
+        set_remote(&db, &peer, everything).unwrap();
+        set_unattended(&db, &peer, Some((1, None))).unwrap();
+        assert!(remote_standing(&db, &peer, 2).unwrap().unwrap().unattended);
         COPIES
             .before_migration(&db, directory.path(), SCHEMA_VERSION)
             .unwrap();
@@ -663,6 +846,10 @@ mod tests {
             .unwrap();
         assert!(!enabled);
         assert!(!internet(&db).unwrap().0);
+        assert_eq!(
+            remote_standing(&db, &peer, 2).unwrap(),
+            Some(Standing::default())
+        );
         assert!(peers(&db)
             .unwrap()
             .iter()

@@ -45,6 +45,7 @@ mod deliveries;
 mod internet;
 mod pairing;
 mod relay;
+mod remote;
 mod routes;
 mod session;
 mod sync;
@@ -54,6 +55,7 @@ pub(in crate::connect) use anywhere::RouteTest;
 use anywhere::{RouteOffer, RouteOfferView};
 pub(crate) use clipboard::ClipboardPeer;
 pub(crate) use deliveries::Queued;
+pub(crate) use remote::RemotePeer;
 use routes::{discovery_socket, local_address};
 
 const PAIR_WAIT: Duration = Duration::from_secs(75);
@@ -258,6 +260,8 @@ struct Inner {
     clipboard: std::sync::OnceLock<Arc<dyn crate::clipboard::offer::Inbox>>,
     /// Pares com um item da área de transferência chegando agora.
     clipboard_arriving: Mutex<HashSet<String>>,
+    /// Quem decide sobre a tela daqui.
+    remote: std::sync::OnceLock<crate::remote::host::Host>,
     /// Chave e servidor de passagem usados num teste, sem o cofre do sistema.
     #[cfg(test)]
     lab: std::sync::OnceLock<([u8; 32], crate::connect::internet::tests::Lab)>,
@@ -391,6 +395,7 @@ impl Connect {
             awake: Awake::default(),
             clipboard: std::sync::OnceLock::new(),
             clipboard_arriving: Mutex::default(),
+            remote: std::sync::OnceLock::new(),
             #[cfg(test)]
             lab: std::sync::OnceLock::new(),
         })))
@@ -608,6 +613,9 @@ impl Connect {
     }
 
     pub(super) fn stop(&self, persist: bool) -> io::Result<()> {
+        if let Some(host) = self.0.remote.get() {
+            host.stop(crate::remote::wire::End::Closed);
+        }
         let mut state = self.state()?;
         if persist {
             let (_, name) = store::preferences(&state.db).map_err(io::Error::other)?;

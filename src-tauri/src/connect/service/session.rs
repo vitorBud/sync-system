@@ -216,6 +216,12 @@ impl Connect {
             Operation::Clipboard { offer } => {
                 self.receive_clipboard(live, &mut channel, id, &body.from, &offer)
             }
+            Operation::Remote { ask } => {
+                self.receive_remote(live, &mut channel, id, &body.from, Ok(ask))
+            }
+            Operation::RemoteStream { session } => {
+                self.receive_remote(live, &mut channel, id, &body.from, Err(session))
+            }
             Operation::Internet { address } => {
                 self.receive_internet(live, &mut channel, id, &body.from, address)
             }

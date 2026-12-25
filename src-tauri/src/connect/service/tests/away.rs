@@ -379,3 +379,49 @@ fn a_server_needs_consent_and_must_be_the_same_on_both_sides() {
     });
     assert!(b.is_paired(&pair.a_key));
 }
+
+#[test]
+fn the_screen_is_seen_over_the_internet_and_ends_when_that_route_is_withdrawn() {
+    use crate::remote::{fake::Lab, viewer::Viewer, wire};
+    let pair = Pair::new(true);
+    let (a, b) = (&pair.a, &pair.b);
+    let lab = Lab::new();
+    let host = lab.host(b.remote_journal());
+    b.serve_remote_with(host.clone());
+    pair.agree();
+    let view = wire::Permission {
+        view: true,
+        ..Default::default()
+    };
+    b.allow_remote(&pair.a_key, view).unwrap();
+    b.set_unattended(&pair.a_key, Some(None)).unwrap();
+    pair.leave_home();
+    uses(a, &pair.b_key, Kind::Internet);
+
+    let frames = Arc::new(AtomicUsize::new(0));
+    let seen = frames.clone();
+    let viewer = Viewer::default();
+    let ask = wire::Ask {
+        control: false,
+        audio: false,
+        resume: None,
+    };
+    let answer = viewer
+        .open(
+            Arc::new(a.clone()),
+            &pair.b_key,
+            ask,
+            Arc::new(move |packet| {
+                seen.fetch_add((packet[0] == wire::VIDEO) as usize, Ordering::SeqCst);
+                true
+            }),
+        )
+        .unwrap();
+    assert!(matches!(answer, wire::Answer::Started { .. }));
+    wait_for(|| (frames.load(Ordering::SeqCst) > 20).then_some(()));
+
+    b.allow_internet(&pair.a_key, false).unwrap();
+    wait_for(|| (lab.quiet() && host.active().is_none()).then_some(()));
+    viewer.close();
+    wait_for(|| (!viewer.busy()).then_some(()));
+}

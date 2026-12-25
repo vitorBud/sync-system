@@ -3,7 +3,10 @@ use super::{
     features::Names,
     shared::{Cursor, Page},
 };
-use crate::clipboard::offer::{Answer, Offer};
+use crate::{
+    clipboard::offer::{Answer, Offer},
+    remote::wire,
+};
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
 use uuid::Uuid;
@@ -159,6 +162,15 @@ pub(super) enum Operation {
     Internet {
         address: Option<(String, String)>,
     },
+    /// Pede para ver a tela. Depois de `wire::Answer::Started`, esta conexão leva os gestos.
+    /// Só com `Feature::Remote`.
+    Remote {
+        ask: wire::Ask,
+    },
+    /// A segunda conexão da mesma sessão, por onde a imagem chega.
+    RemoteStream {
+        session: String,
+    },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -205,5 +217,8 @@ pub(super) enum Reply {
     },
     Clipboard {
         answer: Answer,
+    },
+    Remote {
+        answer: wire::Answer,
     },
 }
