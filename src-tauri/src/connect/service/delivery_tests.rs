@@ -146,14 +146,24 @@ impl Fixture {
         self.a.transfer_retry(offer).unwrap();
     }
 
+    /// Espera o fim enquanto a entrega avança. Muitos arquivos pequenos demoram num disco lento, e
+    /// cada um é gravado de verdade antes do próximo. Parada por 12 segundos é falha.
     fn finished(&self, connect: &Connect, name: &str) -> TransferView {
-        wait_for(|| {
-            let status = connect.status().unwrap();
-            status
-                .transfer_history
-                .into_iter()
-                .find(|view| view.name == name)
-        })
+        let mut arrived = 0;
+        loop {
+            let (done, bytes) = wait_for(|| {
+                let status = connect.status().unwrap();
+                let done = (status.transfer_history.into_iter()).find(|view| view.name == name);
+                let bytes = (status.transfers.iter())
+                    .find(|view| view.name == name)
+                    .map_or(0, |view| view.bytes);
+                (done.is_some() || bytes > arrived).then_some((done, bytes))
+            });
+            if let Some(done) = done {
+                return done;
+            }
+            arrived = bytes;
+        }
     }
 
     fn names(&self) -> Vec<String> {
