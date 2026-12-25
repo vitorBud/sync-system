@@ -1,4 +1,5 @@
 mod assistant;
+mod automations;
 mod connect;
 mod core;
 mod desktop;
@@ -38,10 +39,9 @@ pub fn run() {
             core::notifications::setup(app)?;
             remote_computers::setup(app)?;
             integrations::games::setup_games_store(app)?;
-            core::automation::setup_automation_store(app)?;
-            core::automation::start_automation_loop(app.handle().clone());
             memory::setup(app);
             connect::setup(app);
+            automations::setup(app)?;
             assistant::setup(app);
             desktop::setup(app)
         });
@@ -77,12 +77,24 @@ pub fn run() {
         integrations::games::remove_custom_game,
         integrations::games::pick_game_file,
         integrations::games::pick_game_folder,
-        core::automation::automation_config,
-        core::automation::save_automation_config,
-        core::automation::preserved_automation_rules,
-        core::automation::discard_preserved_rule,
-        core::automation::automation_logs,
-        core::automation::run_automation_rule,
+        automations::commands::automations_overview,
+        automations::commands::automations_live,
+        automations::commands::automation_save,
+        automations::commands::automation_enable,
+        automations::commands::automation_authorize,
+        automations::commands::automation_remove,
+        automations::commands::automation_discard,
+        automations::commands::automation_preferences,
+        automations::commands::automation_preview,
+        automations::commands::automation_run,
+        automations::commands::automation_cancel,
+        automations::commands::automation_answer,
+        automations::commands::automation_history,
+        automations::commands::clear_automation_history,
+        automations::commands::automation_add_network,
+        automations::commands::automation_remove_network,
+        automations::commands::automation_pick_application,
+        automations::commands::automation_pick_file,
         core::recovery::storage_copies,
         core::recovery::storage_restore,
         core::notifications::notification_preferences,

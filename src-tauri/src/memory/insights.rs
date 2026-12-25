@@ -92,6 +92,40 @@ pub(crate) struct Summary {
     pending_projects: Vec<Pending>,
 }
 
+impl Summary {
+    pub(super) fn sentence(&self) -> String {
+        let count = |value: u64, one: &str, many: &str| match value {
+            0 => None,
+            1 => Some(format!("1 {one}")),
+            _ => Some(format!("{value} {many}")),
+        };
+        let minutes = self.duration_ms.max(0) / 60_000;
+        let time = match (minutes / 60, minutes % 60) {
+            (0, 0) => None,
+            (0, minutes) => Some(format!("{minutes} min de uso")),
+            (hours, 0) => Some(format!("{hours} h de uso")),
+            (hours, minutes) => Some(format!("{hours} h {minutes} min de uso")),
+        };
+        let parts: Vec<_> = [
+            time,
+            count(self.files, "arquivo alterado", "arquivos alterados"),
+            count(self.commits, "commit", "commits"),
+            count(
+                self.pending_projects.len() as u64,
+                "projeto com alterações pendentes",
+                "projetos com alterações pendentes",
+            ),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        if parts.is_empty() {
+            return "Hoje a Memória não registrou atividade.".into();
+        }
+        format!("Hoje: {}.", parts.join(", "))
+    }
+}
+
 /// Projeto com trabalho local ainda não registrado ou não enviado, na última leitura do Git.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -465,4 +499,38 @@ pub(super) fn recovery(
         latest,
         resume,
     })
+}
+
+#[cfg(test)]
+mod sentence_tests {
+    use super::*;
+
+    #[test]
+    fn the_summary_of_the_day_only_has_totals() {
+        let mut summary = Summary {
+            records: 9,
+            sessions: 2,
+            files: 1,
+            commits: 3,
+            duration_ms: 125 * 60_000,
+            apps: vec![Rank {
+                project_id: None,
+                name: "Segredo".into(),
+                count: 1,
+                duration_ms: 1,
+            }],
+            projects: vec![],
+            attention_sources: 0,
+            pending_projects: vec![],
+        };
+        assert_eq!(
+            summary.sentence(),
+            "Hoje: 2 h 5 min de uso, 1 arquivo alterado, 3 commits."
+        );
+        (summary.files, summary.commits, summary.duration_ms) = (0, 0, 0);
+        assert_eq!(
+            summary.sentence(),
+            "Hoje a Memória não registrou atividade."
+        );
+    }
 }

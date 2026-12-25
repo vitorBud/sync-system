@@ -1,5 +1,4 @@
 pub(crate) mod actions;
-pub mod automation;
 pub(crate) mod backup;
 pub(crate) mod database;
 pub(crate) mod diagnostics;

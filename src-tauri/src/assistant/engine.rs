@@ -255,7 +255,7 @@ impl Engine<'_> {
                 };
                 match self.core.run(self.effects, action, authority, self.cancel) {
                     Ok(outcome) => {
-                        let (done, message) = tools::report(action, &outcome);
+                        let (done, message) = outcome.verdict(action);
                         result.error = !done;
                         result.content = say(if done { "requested" } else { "failed" }, &message);
                         (Decision::Approved, Some(message))

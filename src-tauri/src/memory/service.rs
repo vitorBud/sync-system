@@ -198,6 +198,26 @@ impl MemoryService {
         self.with_connection(|connection| insights::history(connection, query, &filter))
     }
 
+    pub(crate) fn enabled(&self) -> bool {
+        self.preferences()
+            .is_ok_and(|preferences| preferences.enabled)
+    }
+
+    /// Totais de hoje em uma frase, sem nomes: ela pode aparecer na tela bloqueada.
+    pub(crate) fn today(&self, minutes: i64) -> MemoryResult<String> {
+        if !self.enabled() {
+            return Err(MemoryError::MemoryDisabled);
+        }
+        let now = db::utc_now_ms()?;
+        let query = HistoryQuery {
+            from_utc_ms: now - minutes * 60_000,
+            to_utc_ms: now + 1,
+            limit: 1,
+            after: None,
+        };
+        Ok(self.summary(query, insights::Filter::default())?.sentence())
+    }
+
     pub(crate) fn summary(
         &self,
         query: HistoryQuery,

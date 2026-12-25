@@ -67,6 +67,37 @@ impl Outcome {
     }
 }
 
+impl Outcome {
+    /// O que dizer depois da ação. `false` quando o efeito pedido não aconteceu.
+    pub(crate) fn verdict(&self, action: &Action) -> (bool, String) {
+        match action {
+            Action::RequestWake { .. } => {
+                let received = self.data["received"] == true;
+                let text = match self.data["outcome"].as_str() {
+                    Some("sent") => {
+                        return (
+                            true,
+                            "O outro computador enviou o Wake-on-LAN. Ainda não há confirmação de que o destino ligou.".into(),
+                        )
+                    }
+                    Some("denied") => "O outro computador recusou: ele não autoriza este pedido.",
+                    Some("noLocalLink") => "O outro computador não está na rede do destino. Nada foi enviado.",
+                    Some("ambiguousLink") => "O outro computador tem mais de uma rede possível. Escolha a rede nas configurações do Bridge dele.",
+                    Some("duplicate") => "Este pedido já tinha sido recebido. Nada novo foi enviado.",
+                    Some("rateLimited") => "Houve pedidos demais em pouco tempo. Espere um pouco e tente de novo.",
+                    Some("clockSkew") => "Os relógios dos dois computadores estão muito diferentes. Acerte a hora e tente de novo.",
+                    Some("failed") => "O outro computador não conseguiu enviar o Wake-on-LAN.",
+                    _ if received => "O outro computador recebeu o pedido, mas não confirmou o envio.",
+                    _ => "Não há confirmação de que o outro computador recebeu o pedido.",
+                };
+                (false, text.into())
+            }
+            Action::RequestFile { .. } => (self.data == true, self.message.clone()),
+            _ => (true, self.message.clone()),
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Reason {
     NeedsConfirmation,
@@ -103,6 +134,29 @@ impl Failure {
 }
 
 impl Failure {
+    /// Texto claro para um código do Connect ou da Memória.
+    pub(crate) fn explain(&self) -> String {
+        let text = match self.code.as_ref().and_then(Value::as_str) {
+            Some("connectDenied") => "O outro computador recusou o pedido, ou a permissão não vale mais. Confira o pareamento e o compartilhamento em Dispositivos.",
+            Some("connectUnavailable") => "O outro computador não respondeu pelo SYNC. Confira se o SYNC está aberto nele e se os dois estão na mesma rede.",
+            Some("connectUpdateRequired") => "O outro computador usa uma versão do SYNC sem esta função. Atualize o SYNC nele.",
+            Some("connectOtherNetwork") => "O outro computador está em outra rede, e esta função só vale na rede local.",
+            Some("connectQueueFull") => "Há pedidos demais em espera. Tente de novo em instantes.",
+            Some("connectFileMissing") => "O arquivo não está mais disponível na origem.",
+            Some("connectInvalidFile") => "O arquivo não pode ser enviado. Atalhos e pastas protegidas ficam de fora.",
+            Some("connectTooLarge") => "O arquivo passa do limite de envio.",
+            Some("storageUnavailable") => "O armazenamento local do SYNC está indisponível.",
+            Some("memoryDisabled") => "A Memória está desativada. Ative a Memória para usar esta ação.",
+            Some("indexSourceUnavailable") => "O arquivo saiu da pasta autorizada, ou a pasta não está mais disponível.",
+            Some("folderUnavailable") => "A pasta autorizada não pode ser lida agora.",
+            Some("folderPermissionRequired") => "O sistema não deixou o SYNC ler a pasta. Confira a permissão dela.",
+            Some("invalidProject") => "O projeto não está mais autorizado.",
+            Some("projectActionUnavailable") => "O projeto não pôde ser aberto. Confira a pasta e o editor em Memória.",
+            _ => return self.message.clone(),
+        };
+        text.to_owned()
+    }
+
     /// Mantém o código e troca o texto por um mais claro.
     pub(crate) fn saying(self, message: &str) -> Self {
         Self {

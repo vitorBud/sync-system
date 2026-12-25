@@ -10,12 +10,9 @@ use super::{
     Action,
 };
 use crate::{
+    automations::Automations,
     connect,
-    core::{
-        automation::AutomationStore,
-        events::{Event, Events},
-        settings::SettingsStore,
-    },
+    core::{notifications, settings::SettingsStore},
     integrations::{games, power},
     memory::{self, service::MemoryService},
     remote_computers,
@@ -137,11 +134,54 @@ impl Effects for Desktop {
                 trigger,
                 steps,
             } => {
-                app.state::<AutomationStore>()
-                    .propose(name, trigger, steps)?;
-                app.state::<Events>().publish(Event::AutomationsChanged);
+                app.state::<Automations>().propose(name, trigger, steps)?;
                 Ok(Outcome::completed(
                     "Automação guardada, desligada. Revise e ative em Automações.",
+                    Value::Null,
+                ))
+            }
+            Action::OpenApplication { application } => {
+                app.state::<Automations>()
+                    .open_application(app, application)?;
+                Ok(Outcome::requested(
+                    "O sistema recebeu o pedido para abrir o aplicativo.",
+                    Value::Null,
+                ))
+            }
+            Action::Notify { text } => {
+                notifications::show(app, text)?;
+                Ok(Outcome::requested(
+                    "Aviso entregue ao sistema.",
+                    Value::Null,
+                ))
+            }
+            Action::DailySummary {} => {
+                let summary = app
+                    .state::<MemoryService>()
+                    .today(
+                        crate::automations::minutes_today()
+                            .ok_or("A hora local não pôde ser lida.")?,
+                    )
+                    .map_err(|code| Failure::coded(&code))?;
+                notifications::show(app, &summary)?;
+                Ok(Outcome::requested(summary, Value::Null))
+            }
+            Action::SendFile { device, file } => {
+                let path = app
+                    .state::<MemoryService>()
+                    .authorized_file(&file.folder, &file.path)
+                    .map_err(|code| Failure::coded(&code))?;
+                connect::with(app, |connect| connect.send_file(device, path))
+                    .map_err(|code| Failure::coded(&code))?;
+                Ok(Outcome::requested(
+                    "Arquivo na fila de envio. O outro computador precisa aceitar.",
+                    Value::Null,
+                ))
+            }
+            Action::SuspendThisComputer {} => {
+                power::suspend_local()?;
+                Ok(Outcome::requested(
+                    "Suspensão solicitada ao sistema.",
                     Value::Null,
                 ))
             }

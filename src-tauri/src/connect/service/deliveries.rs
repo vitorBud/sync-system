@@ -48,6 +48,11 @@ pub(super) fn discard(leftovers: Vec<(PathBuf, String)>) {
 }
 
 impl Connect {
+    /// Põe na fila um arquivo que uma automação autorizada escolheu.
+    pub(crate) fn send_file(&self, fingerprint: &str, path: PathBuf) -> io::Result<()> {
+        self.send_paths(fingerprint, vec![path]).map(|_| ())
+    }
+
     /// Envia o que a pessoa escolheu. Um par da 0.2.3 recebe pelo caminho antigo.
     pub(in crate::connect) fn send_paths(
         &self,

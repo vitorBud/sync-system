@@ -186,6 +186,83 @@ pub fn shutdown_local(confirmed: bool) -> Result<(), String> {
     Err("Desligamento local disponível apenas no Windows nesta etapa.".into())
 }
 
+#[cfg(windows)]
+fn sleep() -> bool {
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, HANDLE, LUID},
+        Security::{
+            AdjustTokenPrivileges, LookupPrivilegeValueW, LUID_AND_ATTRIBUTES,
+            SE_PRIVILEGE_ENABLED, TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
+        },
+        System::{
+            Power::SetSuspendState,
+            Threading::{GetCurrentProcess, OpenProcessToken},
+        },
+    };
+    let name: Vec<u16> = "SeShutdownPrivilege\0".encode_utf16().collect();
+    // O Windows só suspende a pedido de um processo com este privilégio ligado.
+    unsafe {
+        let mut token: HANDLE = std::ptr::null_mut();
+        if OpenProcessToken(
+            GetCurrentProcess(),
+            TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY,
+            &mut token,
+        ) != 0
+        {
+            let mut id = LUID {
+                LowPart: 0,
+                HighPart: 0,
+            };
+            if LookupPrivilegeValueW(std::ptr::null(), name.as_ptr(), &mut id) != 0 {
+                let wanted = TOKEN_PRIVILEGES {
+                    PrivilegeCount: 1,
+                    Privileges: [LUID_AND_ATTRIBUTES {
+                        Luid: id,
+                        Attributes: SE_PRIVILEGE_ENABLED,
+                    }],
+                };
+                AdjustTokenPrivileges(
+                    token,
+                    0,
+                    &wanted,
+                    0,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                );
+            }
+            CloseHandle(token);
+        }
+        SetSuspendState(false, false, false)
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn sleep() -> bool {
+    std::process::Command::new("/usr/bin/pmset")
+        .arg("sleepnow")
+        .output()
+        .is_ok_and(|output| output.status.success())
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+fn sleep() -> bool {
+    false
+}
+
+/// Pede a suspensão. A chamada do Windows só volta quando o computador acorda, então uma resposta
+/// que não veio logo quer dizer que o pedido foi aceito.
+pub(crate) fn suspend_local() -> Result<(), String> {
+    let (sender, answer) = std::sync::mpsc::channel();
+    std::thread::Builder::new()
+        .name("sync-suspend".into())
+        .spawn(move || sender.send(sleep()))
+        .map_err(|_| "Não foi possível pedir a suspensão.")?;
+    match answer.recv_timeout(std::time::Duration::from_secs(3)) {
+        Ok(false) => Err("O sistema não aceitou a suspensão.".into()),
+        _ => Ok(()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

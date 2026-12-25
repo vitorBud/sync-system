@@ -637,6 +637,19 @@ pub(super) fn search(db: &Connection, query: Search) -> rusqlite::Result<SearchP
     Ok(SearchPage { hits, next_offset })
 }
 
+pub(super) fn received_revision(
+    db: &Connection,
+    peer: &str,
+    entity: &str,
+) -> rusqlite::Result<Option<i64>> {
+    db.query_row(
+        "SELECT json_extract(payload,'$.revision') FROM connect_inbox WHERE peer=?1 AND item_key=?2",
+        params![peer, format!("files:{entity}")],
+        |row| row.get(0),
+    )
+    .optional()
+}
+
 pub(super) fn received_file(
     db: &Connection,
     peer: &str,

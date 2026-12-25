@@ -141,6 +141,15 @@ impl Connect {
         Ok(queued)
     }
 
+    /// Versão atual de um arquivo que o outro computador compartilha.
+    pub(crate) fn received_revision(
+        &self,
+        fingerprint: &str,
+        entity: &str,
+    ) -> io::Result<Option<i64>> {
+        shared::received_revision(&self.state()?.db, fingerprint, entity).map_err(io::Error::other)
+    }
+
     pub(crate) fn request_file(
         &self,
         fingerprint: &str,

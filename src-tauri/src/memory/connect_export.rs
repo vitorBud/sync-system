@@ -1,9 +1,15 @@
 use rusqlite::{named_params, params, OptionalExtension};
-use std::{fs::File, path::Path, time::UNIX_EPOCH};
+use std::{
+    fs::File,
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 use crate::connect::shared::{Category, Choice, Choices, Gap, Grant, Item, Scope, FILE_LIMIT};
 
 use super::{
+    collection_store,
+    collectors::filesystem,
     db, insights,
     models::{HistoryQuery, MemoryError, MemoryResult},
     repository,
@@ -110,6 +116,49 @@ impl MemoryService {
             }
             Ok((file, value))
         })
+    }
+
+    /// Caminho de um arquivo dentro de uma pasta com busca autorizada. Confere tudo de novo a cada
+    /// uso: pasta, exclusões, links e nomes protegidos.
+    pub(crate) fn authorized_file(&self, folder: &str, relative: &str) -> MemoryResult<PathBuf> {
+        self.with_connection(|db| {
+            let unavailable = MemoryError::IndexSourceUnavailable;
+            if !repository::preferences(db)?.enabled { return Err(MemoryError::MemoryDisabled); }
+            let root: String = db.query_row(&format!(
+                "SELECT s.root FROM memory_index_sources s WHERE s.id=?1 AND s.kind='files' AND {SOURCE_ALLOWED}"),
+                [folder], |row| row.get(0),
+            ).optional()?.ok_or(MemoryError::IndexSourceUnavailable)?;
+            let (root, relative) = (Path::new(&root), Path::new(relative));
+            let policy = collection_store::policy(db, self.home.clone())?.files;
+            policy.validate_root(root)?;
+            if policy.excluded_path(&root.join(relative)) { return Err(unavailable); }
+            match filesystem::index_metadata(root, relative) {
+                Ok(Some(item)) if item.is_file() => Ok(root.join(relative)),
+                _ => Err(unavailable),
+            }
+        })
+    }
+
+    /// A pasta autorizada que contém o arquivo e o caminho dele dentro dela.
+    pub(crate) fn locate_file(&self, path: &Path) -> MemoryResult<(String, String)> {
+        let sources = self.with_connection(|db| {
+            let mut sources = db.prepare_cached(&format!(
+                "SELECT s.id,s.root FROM memory_index_sources s WHERE s.kind='files' AND {SOURCE_ALLOWED}"))?;
+            let rows = sources.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+            Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+        })?;
+        for (id, root) in sources {
+            let Some(relative) = filesystem::relative_under(path, Path::new(&root)) else {
+                continue;
+            };
+            let Some(relative) = relative.to_str() else {
+                continue;
+            };
+            if self.authorized_file(&id, relative).is_ok() {
+                return Ok((id, relative.to_owned()));
+            }
+        }
+        Err(MemoryError::IndexSourceUnavailable)
     }
 
     pub(crate) fn sharing_choices(&self) -> MemoryResult<Choices> {
@@ -282,6 +331,51 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
     use uuid::Uuid;
+
+    #[cfg(any(windows, target_os = "macos"))]
+    #[test]
+    fn an_automation_only_reaches_plain_files_inside_an_authorized_folder() {
+        use std::fs;
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let home = root.join("profile");
+        let folder = home.join("Documentos");
+        fs::create_dir_all(folder.join("sub")).unwrap();
+        fs::write(folder.join("sub").join("nota.txt"), b"x").unwrap();
+        fs::write(folder.join(".env"), b"x").unwrap();
+        fs::write(home.join("fora.txt"), b"x").unwrap();
+        let memory =
+            crate::memory::connect_test_index(&folder, home.clone(), root.join("m")).unwrap();
+        let (source, relative) = memory
+            .locate_file(&folder.join("sub").join("nota.txt"))
+            .unwrap();
+        let found = memory.authorized_file(&source, &relative).unwrap();
+        assert_eq!(fs::read(found).unwrap(), b"x");
+
+        assert!(memory.locate_file(&home.join("fora.txt")).is_err());
+        let absolute = home.join("fora.txt");
+        for path in [
+            "../fora.txt",
+            "sub/../../fora.txt",
+            "sub",
+            "",
+            ".env",
+            "nada.txt",
+            absolute.to_str().unwrap(),
+        ] {
+            assert!(memory.authorized_file(&source, path).is_err(), "{path}");
+        }
+        assert!(memory.authorized_file("outra", &relative).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(home.join("fora.txt"), folder.join("atalho.txt")).unwrap();
+            assert!(memory.authorized_file(&source, "atalho.txt").is_err());
+        }
+        // Com a Memória desligada, a autorização da pasta não vale.
+        memory.disable().unwrap();
+        assert!(memory.authorized_file(&source, &relative).is_err());
+        assert!(memory.today(60).is_err());
+    }
 
     #[test]
     fn file_limit_selects_recent_metadata_and_admits_a_new_file() {

@@ -14,13 +14,14 @@ use super::{
     store::Store,
     time::Clock,
 };
-use crate::core::{
-    actions::{
-        queries::{Computer, Found, Owner, ProjectReport, ProjectTime, Reach, Topic},
-        runner::Effects,
-        Action, ActionCore, Authority, Cancel, Failure, Outcome, Period,
-    },
-    automation::{AutomationRule, AutomationStep, Trigger},
+use crate::automations::{
+    self,
+    rules::{Task, Trigger},
+};
+use crate::core::actions::{
+    queries::{Computer, Found, Owner, ProjectReport, ProjectTime, Reach, Topic},
+    runner::Effects,
+    Action, ActionCore, Authority, Cancel, Failure, Outcome, Period,
 };
 
 const NAME_CHARS: usize = 160;
@@ -472,18 +473,9 @@ fn duration(ms: i64) -> String {
     }
 }
 
-/// Texto claro para um código do Connect ou da Memória.
+/// O texto pode ter vindo de outro computador, então passa pela mesma limpeza dos nomes.
 pub(super) fn explain(failure: &Failure) -> String {
-    let text = match failure.code.as_ref().and_then(Value::as_str) {
-        Some("connectDenied") => "O outro computador recusou o pedido, ou a permissão não vale mais. Confira o pareamento e o compartilhamento em Dispositivos.",
-        Some("connectUnavailable") => "O outro computador não respondeu pelo SYNC. Confira se o SYNC está aberto nele e se os dois estão na mesma rede.",
-        Some("connectUpdateRequired") => "O outro computador usa uma versão do SYNC sem esta função. Atualize o SYNC nele.",
-        Some("connectOtherNetwork") => "O outro computador está em outra rede, e esta função só vale na rede local.",
-        Some("connectQueueFull") => "Há pedidos demais em espera. Tente de novo em instantes.",
-        Some("connectFileMissing") => "O arquivo não está mais disponível na origem.",
-        _ => return clean(&failure.message),
-    };
-    text.to_owned()
+    clean(&failure.explain())
 }
 
 pub(super) fn failure_text(failure: &Failure) -> String {
@@ -1233,23 +1225,33 @@ impl Desk<'_> {
     fn propose(&self, proposal: Proposal) -> Result<(Action, Card), Failure> {
         let name = clean(&proposal.name);
         let (trigger, when) = match proposal.trigger {
-            ProposedTrigger::Manual {} => (Trigger::Manual, "Quando você executar".to_owned()),
-            ProposedTrigger::AppStartup {} => (Trigger::AppStartup, "Ao abrir o SYNC".into()),
+            ProposedTrigger::Manual {} => (Trigger::Manual {}, "Quando você executar".to_owned()),
+            ProposedTrigger::AppStartup {} => (Trigger::Startup {}, "Ao abrir o SYNC".into()),
             ProposedTrigger::Schedule { hour, minute } => (
-                Trigger::Schedule { hour, minute },
+                Trigger::Schedule {
+                    hour,
+                    minute,
+                    days: (0..7).collect(),
+                },
                 format!("Todo dia às {hour:02}:{minute:02}"),
             ),
             ProposedTrigger::GameStarted { game } => {
-                let (process_name, title) = self.process(&game)?;
+                let (process, title) = self.process(&game)?;
                 (
-                    Trigger::GameStarted { process_name },
+                    Trigger::Program {
+                        process,
+                        opened: true,
+                    },
                     format!("Ao abrir {}", clean(&title)),
                 )
             }
             ProposedTrigger::GameStopped { game } => {
-                let (process_name, title) = self.process(&game)?;
+                let (process, title) = self.process(&game)?;
                 (
-                    Trigger::GameStopped { process_name },
+                    Trigger::Program {
+                        process,
+                        opened: false,
+                    },
                     format!("Ao fechar {}", clean(&title)),
                 )
             }
@@ -1262,36 +1264,27 @@ impl Desk<'_> {
         for step in proposal.steps {
             let (step, text) = match step {
                 ProposedStep::WakeSavedPc {} => (
-                    AutomationStep::WakeGamerPc,
+                    Task::Wake {},
                     "Enviar Wake-on-LAN ao destino salvo".to_owned(),
                 ),
                 ProposedStep::LaunchGame { game } => {
-                    let (game_id, title) = self.game(&game)?;
+                    let (game, title) = self.game(&game)?;
                     (
-                        AutomationStep::LaunchGame { game_id },
+                        Task::LaunchGame { game },
                         format!("Abrir {}", clean(&title)),
                     )
                 }
-                ProposedStep::Wait { seconds } => (
-                    AutomationStep::Delay { seconds },
-                    format!("Esperar {seconds} s"),
-                ),
-                ProposedStep::ShutdownThisComputer {} => (
-                    AutomationStep::ShutdownLocalPc,
-                    "Desligar este computador".into(),
-                ),
+                ProposedStep::Wait { seconds } => {
+                    (Task::Wait { seconds }, format!("Esperar {seconds} s"))
+                }
+                ProposedStep::ShutdownThisComputer {} => {
+                    (Task::Shutdown {}, "Desligar este computador".into())
+                }
             };
             steps.push(step);
             details.push(text);
         }
-        AutomationRule {
-            id: "proposta".into(),
-            name: name.clone(),
-            enabled: false,
-            trigger: trigger.clone(),
-            steps: steps.clone(),
-        }
-        .validate()?;
+        automations::acceptable(&name, &trigger, &steps)?;
         Ok((
             Action::ProposeAutomation {
                 name: name.clone(),
@@ -1305,35 +1298,6 @@ impl Desk<'_> {
                 details,
             },
         ))
-    }
-}
-
-/// O que dizer depois de uma ação confirmada. `false` quando o efeito pedido não aconteceu.
-pub(super) fn report(action: &Action, outcome: &Outcome) -> (bool, String) {
-    match action {
-        Action::RequestWake { .. } => {
-            let received = outcome.data["received"] == true;
-            let text = match outcome.data["outcome"].as_str() {
-                Some("sent") => {
-                    return (
-                        true,
-                        "O outro computador enviou o Wake-on-LAN. Ainda não há confirmação de que o destino ligou.".into(),
-                    )
-                }
-                Some("denied") => "O outro computador recusou: ele não autoriza este pedido.",
-                Some("noLocalLink") => "O outro computador não está na rede do destino. Nada foi enviado.",
-                Some("ambiguousLink") => "O outro computador tem mais de uma rede possível. Escolha a rede nas configurações do Bridge dele.",
-                Some("duplicate") => "Este pedido já tinha sido recebido. Nada novo foi enviado.",
-                Some("rateLimited") => "Houve pedidos demais em pouco tempo. Espere um pouco e tente de novo.",
-                Some("clockSkew") => "Os relógios dos dois computadores estão muito diferentes. Acerte a hora e tente de novo.",
-                Some("failed") => "O outro computador não conseguiu enviar o Wake-on-LAN.",
-                _ if received => "O outro computador recebeu o pedido, mas não confirmou o envio.",
-                _ => "Não há confirmação de que o outro computador recebeu o pedido.",
-            };
-            (false, text.into())
-        }
-        Action::RequestFile { .. } => (outcome.data == true, outcome.message.clone()),
-        _ => (true, outcome.message.clone()),
     }
 }
 

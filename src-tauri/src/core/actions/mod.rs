@@ -12,7 +12,7 @@ pub(crate) mod runner;
 
 use serde::{Deserialize, Serialize};
 
-use super::automation::{AutomationStep, Trigger};
+use crate::automations::rules::{FileRef, Task, Trigger};
 use queries::Topic;
 pub(crate) use runner::{ActionCore, Authority, Cancel, Failure, Outcome};
 
@@ -83,8 +83,21 @@ pub(crate) enum Action {
     ProposeAutomation {
         name: String,
         trigger: Trigger,
-        steps: Vec<AutomationStep>,
+        steps: Vec<Task>,
     },
+    OpenApplication {
+        /// Aplicativo escolhido antes no seletor do sistema, nunca um caminho.
+        application: String,
+    },
+    Notify {
+        text: String,
+    },
+    DailySummary {},
+    SendFile {
+        device: String,
+        file: FileRef,
+    },
+    SuspendThisComputer {},
     ShutdownThisComputer {},
 }
 
@@ -248,6 +261,41 @@ pub(crate) static CATALOG: &[Spec] = &[
         permission: Permission::ThisComputer,
     },
     Spec {
+        id: "open_application",
+        title: "Abrir aplicativo",
+        description: "Abre um aplicativo que você escolheu para as automações.",
+        risk: Risk::Reversible,
+        permission: Permission::ThisComputer,
+    },
+    Spec {
+        id: "notify",
+        title: "Mostrar um aviso",
+        description: "Mostra uma notificação neste computador, com um texto seu.",
+        risk: Risk::Reversible,
+        permission: Permission::ThisComputer,
+    },
+    Spec {
+        id: "daily_summary",
+        title: "Mostrar o resumo do dia",
+        description: "Mostra uma notificação com os totais do dia, sem nomes.",
+        risk: Risk::Reversible,
+        permission: Permission::ThisComputer,
+    },
+    Spec {
+        id: "send_file",
+        title: "Enviar um arquivo",
+        description: "Põe um arquivo de uma pasta autorizada na fila de envio para outro computador.",
+        risk: Risk::Sensitive,
+        permission: Permission::SharedFile,
+    },
+    Spec {
+        id: "suspend_this_computer",
+        title: "Suspender este computador",
+        description: "Solicita a suspensão deste computador ao sistema.",
+        risk: Risk::Sensitive,
+        permission: Permission::ThisComputer,
+    },
+    Spec {
         id: "shutdown_this_computer",
         title: "Desligar este computador",
         description: "Solicita o desligamento deste computador ao sistema.",
@@ -275,6 +323,11 @@ impl Action {
             Self::LaunchGame { .. } => "launch_game",
             Self::OpenProject { .. } => "open_project",
             Self::ProposeAutomation { .. } => "propose_automation",
+            Self::OpenApplication { .. } => "open_application",
+            Self::Notify { .. } => "notify",
+            Self::DailySummary {} => "daily_summary",
+            Self::SendFile { .. } => "send_file",
+            Self::SuspendThisComputer {} => "suspend_this_computer",
             Self::ShutdownThisComputer {} => "shutdown_this_computer",
         }
     }
@@ -325,8 +378,16 @@ mod tests {
             (
                 "propose_automation",
                 json!({ "name": "x", "trigger": { "type": "manual" },
-                    "steps": [{ "type": "wake_gamer_pc" }] }),
+                    "steps": [{ "type": "wake" }] }),
             ),
+            ("open_application", json!({ "application": "x" })),
+            ("notify", json!({ "text": "x" })),
+            ("daily_summary", json!({})),
+            (
+                "send_file",
+                json!({ "device": "x", "file": { "folder": "y", "path": "z" } }),
+            ),
+            ("suspend_this_computer", json!({})),
             ("shutdown_this_computer", json!({})),
         ]
         .into_iter()
@@ -377,6 +438,8 @@ mod tests {
             json!({ "action": "run_shell", "input": { "command": "ls" } }),
             json!({ "action": "launch_game", "input": { "game": "x", "path": "/bin/sh" } }),
             json!({ "action": "shutdown_this_computer", "input": { "force": true } }),
+            json!({ "action": "open_application", "input": { "application": "x", "path": "/bin/sh" } }),
+            json!({ "action": "send_file", "input": { "device": "x", "file": "/etc/passwd" } }),
             json!({ "action": "launch_game", "input": { "game": "x" }, "confirmed": true }),
         ] {
             assert!(serde_json::from_value::<Action>(value).is_err());

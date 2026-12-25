@@ -138,6 +138,18 @@ impl Pace {
     }
 }
 
+/// Aviso que uma automação da pessoa pediu.
+pub(crate) fn show(app: &tauri::AppHandle, text: &str) -> Result<(), String> {
+    app.notification()
+        .builder()
+        .title("SYNC")
+        .body(text)
+        .show()
+        .map_err(|_| {
+            "O sistema não aceitou o aviso. Confira a permissão de notificações do SYNC.".into()
+        })
+}
+
 pub(crate) fn setup(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Store {
         path: app.path().app_config_dir()?.join("notifications.json"),
