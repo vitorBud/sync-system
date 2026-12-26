@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-As doze etapas estão no código e nos documentos, e o GitHub está no `df0499b`. A 0.8.0 foi publicada em 26/12/2026, a pedido do usuário, pela tag `v0.8.0`, antes dos testes físicos. Os dois arquivos de atualização foram baixados sem login e conferem com os publicados. Nenhum computador foi atualizado para ela até este registro. Próximo: atualizar um computador por vez e fazer os roteiros da 0.8.0 em [RELEASE.md](RELEASE.md). Novos envios, tags ou publicações precisam de um novo pedido.
+As doze etapas estão no código e nos documentos, e o GitHub está no `df0499b`. A 0.8.0 foi publicada em 26/12/2026, a pedido do usuário, pela tag `v0.8.0`, antes dos testes físicos. Os dois arquivos de atualização foram baixados sem login e conferem com os publicados. No mesmo dia, a instalação pelo aplicativo falhou no Windows e no Mac: o `latest.json` apontava para a API do GitHub, que aceita 60 pedidos por hora por rede e respondia 403. O `latest.json` publicado foi trocado, só com os endereços públicos dos mesmos arquivos e as mesmas assinaturas, e o workflow passou a fazer essa troca. O download e as assinaturas foram conferidos com a rede ainda no limite. A instalação nos computadores ainda não foi confirmada. Próximo: atualizar um computador por vez e fazer os roteiros da 0.8.0 em [RELEASE.md](RELEASE.md). Novos envios, tags ou publicações precisam de um novo pedido.
 
 Ao testar neste Mac: limite as compilações (`CARGO_BUILD_JOBS=2`), não rode modelos locais grandes e mantenha a tela ligada durante os testes (`caffeinate -u -i`). Na bateria e sem uso, o Mac suspende no meio e derruba os testes de conexão.
 

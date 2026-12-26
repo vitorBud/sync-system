@@ -102,12 +102,12 @@ Não envie outro commit enquanto a execução roda: ela é cancelada.
 4. Confira se o `README.md` e as capturas mostram o que a versão traz.
 5. Rode as verificações do [guia para desenvolvedores](desenvolvimento.md), faça o commit e envie.
 6. Com o CI aprovado, crie e envie a tag, como `v0.8.0`. O workflow testa, monta os instaladores, confere e publica nos dois sistemas.
-7. Baixe os dois instaladores pela página pública e abra cada um.
+7. Baixe os dois instaladores pela página pública e abra cada um. Confira se os endereços do `latest.json` começam com `https://github.com/`, e não com `https://api.github.com/`, que aceita só 60 pedidos por hora por rede. O workflow já troca e confere isso.
 8. Atualize um computador por vez, começando pelo que tem menos coisa importante.
 
 Se o GitHub não conseguir uma máquina, refaça só o trabalho que falhou. O rascunho continua o mesmo.
 
-**Se uma versão sair com problema grave:** não apague a tag nem troque os arquivos. Publique uma versão nova com a correção. O SYNC não volta para uma versão anterior sozinho, porque os bancos já podem ter mudado de formato.
+**Se uma versão sair com problema grave:** não apague a tag nem troque os instaladores. Publique uma versão nova com a correção. O SYNC não volta para uma versão anterior sozinho, porque os bancos já podem ter mudado de formato.
 
 ## Publicar o site
 

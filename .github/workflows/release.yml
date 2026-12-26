@@ -228,11 +228,22 @@ jobs:
         run: |
           release="repos/$GITHUB_REPOSITORY/releases/$RELEASE_ID"
           manifest_id=$(gh api "$release" --jq '.assets[] | select(.name == "latest.json").id')
-          manifest="$RUNNER_TEMP/sync-update.json"
+          manifest="$RUNNER_TEMP/latest.json"
           gh api "repos/$GITHUB_REPOSITORY/releases/assets/$manifest_id" -H 'Accept: application/octet-stream' > "$manifest"
-          jq -e --arg version "${RELEASE_TAG#v}" '
+          # O endereço da API tem limite de pedidos por rede e faz a atualização falhar.
+          gh api "$release" --jq '[.assets[] | {id, name}]' > "$RUNNER_TEMP/assets.json"
+          node scripts/update-urls.mjs "$manifest" "$RUNNER_TEMP/assets.json" "$GITHUB_REPOSITORY" "$RELEASE_TAG"
+          jq -e --arg version "${RELEASE_TAG#v}" --arg base "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/" '
             .version == $version and
-            ([.platforms["windows-x86_64"], .platforms["darwin-aarch64"]] |
-             all((.url | startswith("https://")) and (.signature | length > 0)))
+            ([.platforms["windows-x86_64"], .platforms["darwin-aarch64"]] | all(. != null)) and
+            (.platforms | all((.url | startswith($base)) and (.signature | length > 0)))
           ' "$manifest"
+          gh release upload "$RELEASE_TAG" "$manifest" --clobber --repo "$GITHUB_REPOSITORY"
           gh api --method PATCH "$release" -F draft=false -f make_latest=true --jq .html_url
+
+      - name: Conferir o download público, sem login
+        shell: bash
+        run: |
+          for url in $(jq -r '[.platforms[].url] | unique[]' "$RUNNER_TEMP/latest.json"); do
+            curl --fail --silent --show-error --location --retry 6 --retry-delay 10 --retry-all-errors --output /dev/null "$url"
+          done
