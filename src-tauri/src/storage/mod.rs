@@ -218,7 +218,7 @@ fn label(path: &Path) -> String {
 /// A pasta pessoal costuma ter o nome da pessoa, então ele não aparece.
 fn title(root: &Root, home: &Home) -> String {
     if root.path == home.path {
-        "Pasta pessoal".into()
+        crate::core::language::tr("Pasta pessoal").into()
     } else {
         label(&root.path)
     }

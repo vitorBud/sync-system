@@ -561,11 +561,11 @@ pub(crate) async fn connect_send_files(
             let dialog = app.dialog().file().set_parent(&parent);
             let chosen = if folder {
                 dialog
-                    .set_title("Selecionar pastas para envio")
+                    .set_title(crate::core::language::tr("Selecionar pastas para envio"))
                     .blocking_pick_folders()
             } else {
                 dialog
-                    .set_title("Selecionar arquivos para envio")
+                    .set_title(crate::core::language::tr("Selecionar arquivos para envio"))
                     .blocking_pick_files()
             };
             let Some(files) = chosen else {
@@ -629,7 +629,9 @@ pub(crate) async fn connect_transfer_respond(
                     .dialog()
                     .file()
                     .set_parent(&parent)
-                    .set_title("Escolher pasta para receber o arquivo")
+                    .set_title(crate::core::language::tr(
+                        "Escolher pasta para receber o arquivo",
+                    ))
                     .blocking_pick_folder()
                 else {
                     return Ok(false);

@@ -12,8 +12,9 @@ import { memoryApi, memoryErrorMessage } from '../memory/api';
 import { MemoryFolders } from '../memory/MemoryFolders';
 import type { MemoryStatus } from '../memory/types';
 import { readLocalSetup, saveLocalSetup, SetupPicker, useLocalSetup } from '../overview/LocalSetup';
+import { LanguageSetting } from '../settings/LanguageSetting';
 import { LoginItemSetting } from '../settings/Settings';
-import { isNewInstallation, markSetupSeen, setupSeen, steps, type StepId } from './setup';
+import { isNewInstallation, markSetupSeen, reopenAfterReload, reopened, setupSeen, steps, type StepId } from './setup';
 import './setup.css';
 
 /** Abre sozinha uma vez, numa instalação nova. Depois fica em Configurações e nos comandos. */
@@ -21,6 +22,8 @@ export function InitialSetup({ open, onOpen, onClose }: { open: boolean; onOpen:
   const { status } = useConnect();
   const { remote } = useRemoteComputers();
   const checked = useRef(false);
+
+  useEffect(() => { if (reopened()) onOpen(); }, [onOpen]);
 
   useEffect(() => {
     if (!native || checked.current || !status || !remote) return;
@@ -105,6 +108,7 @@ function SetupDialog({ onClose }: { onClose: () => void }) {
 function ComputerStep({ name, onName, locked }: { name: string; onName: (name: string) => void; locked: boolean }) {
   const setup = useLocalSetup();
   return <>
+    <LanguageSetting inSetup onChoose={reopenAfterReload} />
     <p>Escolha o tipo e o nome. O nome só aparece para outros computadores depois que você ativar o Connect.</p>
     <SetupPicker current={setup} onSelect={saveLocalSetup} />
     {locked ? <p>Nome em uso no Connect · <SensitiveValue kind="name" label="Nome deste computador" value={name} /></p>

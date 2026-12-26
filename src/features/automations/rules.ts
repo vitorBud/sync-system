@@ -1,5 +1,6 @@
 // O que uma regra é e como ela aparece em palavras. Sem React, para teste direto no Node.
 // Os limites e a autorização são conferidos no backend; aqui só se aponta o que falta preencher.
+import { and } from '../../i18n/language.ts';
 
 export type FileRef = { folder: string; path: string };
 export type Trigger =
@@ -218,8 +219,8 @@ export function describeConditions(groups: Condition[][], sources: Sources) {
     // No meio da frase vai em minúscula, menos quando começa por um nome.
     const named = item.type === 'device' || item.type === 'program';
     return named || (!groupIndex && !index) ? text : text[0].toLowerCase() + text.slice(1);
-  }).join(' e '));
-  return words.join(', ou ');
+  }).join(and()));
+  return words.length ? words.reduce((all, next) => `${all}, ou ${next}`) : '';
 }
 
 export const fileName = (path: string) => path.split(/[\\/]/).at(-1) ?? path;

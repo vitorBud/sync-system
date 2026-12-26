@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../../platform/invoke.ts';
 import { formatSize } from '../connect/transferText';
 import { databaseText, processText, timingText, type UsageReport } from './usageText';
 

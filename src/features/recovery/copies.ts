@@ -1,3 +1,4 @@
+import { listed } from '../../i18n/language.ts';
 export type StorageStore = 'memory' | 'connect';
 export type StorageCopy = { id: string; schemaVersion: number; atUtcMs: number; size: number };
 
@@ -28,9 +29,8 @@ const restarted: Record<string, string> = {
 export function restartedText(names: string[]) {
   const items = names.map(name => restarted[name] ?? 'um banco local');
   if (!items.length) return '';
-  const list = items.length > 1 ? `${items.slice(0, -1).join(', ')} e ${items.at(-1)}` : items[0];
   const kept = names.some(name => name !== 'clipboard') ? ' O arquivo danificado fica guardado por 30 dias neste computador.' : '';
-  return `Um arquivo local estava danificado. Recomeçou vazio: ${list}.${kept}`;
+  return `Um arquivo local estava danificado. Recomeçou vazio: ${listed(items)}.${kept}`;
 }
 
 /** Os bancos cuja falha pode ser resolvida com uma cópia. Os outros erros pedem nova tentativa. */

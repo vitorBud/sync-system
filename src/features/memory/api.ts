@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../../platform/invoke.ts';
 import type { Folder, FolderUse, IndexAction, IndexDetail, IndexKind, IndexPage, IndexQuery, IndexSource } from './indexTypes.ts';
 import type {
   DeviceIdentity, Exclusion, HistoryPage, HistoryQuery, MemoryPreferences, MemoryStatus, RecordCounts, Retention,

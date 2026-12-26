@@ -3,6 +3,8 @@ use std::path::Path;
 use rusqlite::{functions::FunctionFlags, named_params, Connection, Row};
 use serde::{Deserialize, Serialize};
 
+use crate::core::language::tr;
+
 use super::{
     collectors::filesystem,
     models::{
@@ -96,15 +98,20 @@ impl Summary {
     pub(super) fn sentence(&self) -> String {
         let count = |value: u64, one: &str, many: &str| match value {
             0 => None,
-            1 => Some(format!("1 {one}")),
-            _ => Some(format!("{value} {many}")),
+            1 => Some(format!("1 {}", tr(one))),
+            _ => Some(format!("{value} {}", tr(many))),
+        };
+        let filled = |text: &str, hours: i64, minutes: i64| {
+            tr(text)
+                .replace("{hours}", &hours.to_string())
+                .replace("{minutes}", &minutes.to_string())
         };
         let minutes = self.duration_ms.max(0) / 60_000;
         let time = match (minutes / 60, minutes % 60) {
             (0, 0) => None,
-            (0, minutes) => Some(format!("{minutes} min de uso")),
-            (hours, 0) => Some(format!("{hours} h de uso")),
-            (hours, minutes) => Some(format!("{hours} h {minutes} min de uso")),
+            (0, minutes) => Some(filled("{minutes} min de uso", 0, minutes)),
+            (hours, 0) => Some(filled("{hours} h de uso", hours, 0)),
+            (hours, minutes) => Some(filled("{hours} h {minutes} min de uso", hours, minutes)),
         };
         let parts: Vec<_> = [
             time,
@@ -120,9 +127,9 @@ impl Summary {
         .flatten()
         .collect();
         if parts.is_empty() {
-            return "Hoje a Memória não registrou atividade.".into();
+            return tr("Hoje a Memória não registrou atividade.").into();
         }
-        format!("Hoje: {}.", parts.join(", "))
+        tr("Hoje: {}.").replace("{}", &parts.join(", "))
     }
 }
 

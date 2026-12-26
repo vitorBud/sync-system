@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../../platform/invoke.ts';
 import { native } from '../../platform/window';
 
 export type GameSource = 'steam' | 'epic' | 'xbox' | 'gog' | 'ubisoft' | 'ea' | 'battle_net' | 'application' | 'folder' | 'manual' | 'other';

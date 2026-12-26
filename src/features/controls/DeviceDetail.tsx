@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../../platform/invoke.ts';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon, type IconName } from '../../components/layout/Icon';

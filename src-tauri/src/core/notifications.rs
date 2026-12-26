@@ -15,6 +15,7 @@ use tauri_plugin_notification::NotificationExt;
 
 use super::{
     events::{ClipboardNotice, Event, Events, Received, RequestKind, Topic, TransferResult},
+    language::tr,
     settings::replace_file,
 };
 
@@ -166,7 +167,7 @@ pub(crate) fn show(app: &tauri::AppHandle, text: &str) -> Result<(), String> {
     app.notification()
         .builder()
         .title("SYNC")
-        .body(text)
+        .body(tr(text))
         .show()
         .map_err(|_| {
             "O sistema não aceitou o aviso. Confira a permissão de notificações do SYNC.".into()
@@ -208,7 +209,12 @@ pub(crate) fn setup(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> 
                 };
                 if let Some(text) = message(&event, wanted) {
                     if pace.allow(text, Instant::now()) {
-                        let _ = app.notification().builder().title("SYNC").body(text).show();
+                        let _ = app
+                            .notification()
+                            .builder()
+                            .title("SYNC")
+                            .body(tr(text))
+                            .show();
                     }
                 }
             }

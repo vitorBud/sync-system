@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../../platform/invoke.ts';
 
 type Preferences = { requests: boolean; transfers: boolean; automations: boolean; devices: boolean; clipboard: boolean };
 

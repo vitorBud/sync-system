@@ -30,7 +30,7 @@ const keywords: Partial<Record<PanelView, readonly string[]>> = {
   games: ['jogos', 'steam', 'epic', 'xbox', 'gog', 'ubisoft', 'battle.net'],
   automations: ['rotinas', 'agendamento', 'horário'],
   guides: ['ajuda', 'tutorial'],
-  settings: ['preferências', 'movimento', 'início com o sistema', 'atualizações'],
+  settings: ['preferências', 'movimento', 'início com o sistema', 'atualizações', 'idioma', 'language', 'english'],
 };
 
 /** Monta os comandos com o estado atual do app. Os computadores usam o nome de exibição

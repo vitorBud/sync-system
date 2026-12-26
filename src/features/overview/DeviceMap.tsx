@@ -26,6 +26,8 @@ const octagon = (radius: number) => Array.from({ length: 8 }, (_, index) => {
   return `${(Math.cos(angle) * radius).toFixed(2)},${(Math.sin(angle) * radius).toFixed(2)}`;
 }).join(' ');
 
+const thisComputer = 'Este computador';
+
 /** Linha entre duas bordas, para não atravessar os nós. */
 function between(from: { x: number; y: number }, to: { x: number; y: number }, start: number, end: number) {
   const length = Math.hypot(to.x - from.x, to.y - from.y) || 1;
@@ -92,7 +94,7 @@ export function Constellation({ local, computers, modules, selected, detailsId, 
       <button className="constellation-core" type="button" style={{ ...at(core), '--r': `${core.r}px` } as CSSProperties}
         aria-pressed={selected === null} aria-controls={selected === null ? detailsId : undefined} onClick={() => onSelect(null)}>
         <span className="constellation-orb"><SyncOrb /></span>
-        <span className="constellation-core-copy"><strong>{local.label}</strong>{local.label !== 'Este computador' && <small>Este computador</small>}</span>
+        <span className="constellation-core-copy"><strong>{local.label}</strong>{local.label !== thisComputer && <small>{thisComputer}</small>}</span>
       </button>
 
       {modules.map((module, index) => <button key={module.id} className="constellation-module" type="button" style={at(place.modules[index])}

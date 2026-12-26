@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { texts } from './scripts/texts.mjs';
 export default defineConfig({
-  plugins: [react()],
+  plugins: [texts(), react()],
   server: { port: 1420, strictPort: true },
   clearScreen: false,
   // O aviso de sessão remota é uma janela própria, com a página dela.

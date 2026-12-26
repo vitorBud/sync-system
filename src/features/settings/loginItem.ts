@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../../platform/invoke.ts';
 import { native } from '../../platform/window';
 
 /** Início com o sistema. O estado vem do Windows (registro do usuário) ou do macOS

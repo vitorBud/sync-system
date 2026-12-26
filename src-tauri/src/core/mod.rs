@@ -5,6 +5,7 @@ pub(crate) mod bundle;
 pub(crate) mod database;
 pub(crate) mod diagnostics;
 pub(crate) mod events;
+pub(crate) mod language;
 pub mod login_item;
 pub(crate) mod metrics;
 pub(crate) mod notifications;

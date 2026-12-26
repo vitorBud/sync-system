@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from './invoke.ts';
 import { native } from './window';
 import type { ActionResult, Catalog, ControlTransport, Settings } from '../core/devices';
 

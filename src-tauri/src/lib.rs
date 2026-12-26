@@ -41,6 +41,7 @@ pub fn run() {
                 app.handle().clone(),
                 app.state::<core::events::Events>().inner().clone(),
             );
+            core::language::setup(app);
             core::setup_store(app)?;
             core::notifications::setup(app)?;
             remote_computers::setup(app)?;
@@ -65,6 +66,8 @@ pub fn run() {
     let commands: Box<dyn Fn(tauri::ipc::Invoke) -> bool + Send + Sync> =
         Box::new(tauri::generate_handler![
             core::device_catalog,
+            core::language::interface_language,
+            core::language::choose_language,
             core::diagnostics::diagnostics_read,
             core::diagnostics::diagnostics_compact,
             core::diagnostics::diagnostics_export,

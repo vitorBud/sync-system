@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../../platform/invoke.ts';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { formatDateTime } from '../memory/time';
 import { recoveryText, type StorageCopy, type StorageStore } from './copies';

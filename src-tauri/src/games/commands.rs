@@ -110,7 +110,7 @@ pub(crate) async fn games_add_folder(window: WebviewWindow) -> Result<bool, Stri
         let picked = app
             .dialog()
             .file()
-            .set_title("Escolher uma pasta de jogos")
+            .set_title(crate::core::language::tr("Escolher uma pasta de jogos"))
             .set_parent(&parent)
             .blocking_pick_folder();
         let Some(path) = picked else {
@@ -142,14 +142,17 @@ pub(crate) async fn games_add_game(
         let dialog = app
             .dialog()
             .file()
-            .set_title("Escolher um jogo")
+            .set_title(crate::core::language::tr("Escolher um jogo"))
             .set_parent(&parent);
         let dialog = if cfg!(target_os = "macos") {
             dialog
-                .add_filter("Aplicativos", &["app"])
+                .add_filter(crate::core::language::tr("Aplicativos"), &["app"])
                 .set_directory("/Applications")
         } else {
-            dialog.add_filter("Jogos e atalhos", &["exe", "lnk", "url"])
+            dialog.add_filter(
+                crate::core::language::tr("Jogos e atalhos"),
+                &["exe", "lnk", "url"],
+            )
         };
         let Some(path) = dialog.blocking_pick_file() else {
             return Ok(false);

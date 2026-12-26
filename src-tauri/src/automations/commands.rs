@@ -336,8 +336,8 @@ pub(crate) async fn automation_pick_application(
             let mut picker = app
                 .dialog()
                 .file()
-                .set_title("Escolher um aplicativo")
-                .add_filter("Aplicativos", super::PROGRAMS)
+                .set_title(crate::core::language::tr("Escolher um aplicativo"))
+                .add_filter(crate::core::language::tr("Aplicativos"), super::PROGRAMS)
                 .set_parent(&parent);
             if cfg!(target_os = "macos") {
                 picker = picker.set_directory("/Applications");
@@ -377,7 +377,7 @@ pub(crate) async fn automation_pick_file(
             let picker = app
                 .dialog()
                 .file()
-                .set_title("Escolher o arquivo a enviar")
+                .set_title(crate::core::language::tr("Escolher o arquivo a enviar"))
                 .set_parent(&parent);
             let Some(path) = picker.blocking_pick_file() else {
                 return Ok(None);

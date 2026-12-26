@@ -1,3 +1,4 @@
+import { listed } from '../../i18n/language.ts';
 import type { IconName } from '../../components/layout/Icon.tsx';
 import type { RemoteDevice } from '../../core/connectivity.ts';
 
@@ -65,8 +66,8 @@ export function deviceLinks(device: RemoteDevice, facts: LinkFacts): Link[] {
   const links: Link[] = [];
   const sync = device.peer?.sync;
   if (sync && (sync.sharedFiles > 0 || sync.receivedFiles > 0)) {
-    const parts = [sync.sharedFiles > 0 && `você compartilha ${items(sync.sharedFiles)}`, sync.receivedFiles > 0 && `recebeu ${items(sync.receivedFiles)}`].filter(Boolean);
-    links.push({ id: 'files', icon: 'file', text: `Nomes de arquivos: ${parts.join(' e ')}` });
+    const parts = [sync.sharedFiles > 0 && `você compartilha ${items(sync.sharedFiles)}`, sync.receivedFiles > 0 && `recebeu ${items(sync.receivedFiles)}`].filter(part => part !== false);
+    links.push({ id: 'files', icon: 'file', text: `Nomes de arquivos: ${listed(parts)}` });
   }
   if (facts.clipboard?.send || facts.clipboard?.receive) {
     const { send, receive } = facts.clipboard;

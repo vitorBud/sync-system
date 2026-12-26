@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../../platform/invoke.ts';
 import { formatDateTime } from '../memory/time';
 import { actionOrigins, actionResults, type ActionEntry } from './actionText';
 

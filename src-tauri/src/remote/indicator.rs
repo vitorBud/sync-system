@@ -55,7 +55,7 @@ fn keys(letter: char) -> String {
 fn open(app: &AppHandle, stop: Stop, over: Arc<AtomicBool>) -> tauri::Result<bool> {
     let mut builder =
         WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("indicator.html".into()))
-            .title("SYNC: acesso remoto ativo")
+            .title(crate::core::language::tr("SYNC: acesso remoto ativo"))
             .inner_size(SIZE.0, SIZE.1)
             .resizable(false)
             .minimizable(false)

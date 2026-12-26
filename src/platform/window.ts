@@ -1,4 +1,5 @@
-import { isTauri, invoke } from '@tauri-apps/api/core';
+import { isTauri } from '@tauri-apps/api/core';
+import { invoke } from './invoke.ts';
 export const native = isTauri();
 export const windowsDesktop = native && /Windows/.test(navigator.userAgent);
 export const macTitlebar = native && /Macintosh/.test(navigator.userAgent);

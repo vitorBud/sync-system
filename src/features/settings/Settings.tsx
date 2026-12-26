@@ -5,6 +5,7 @@ import { macTitlebar, native } from '../../platform/window';
 import { loginItemStatus, setLoginItem, type LoginItemStatus } from './loginItem';
 import { useConnect } from '../connect/useConnect';
 import { ActionLog } from './ActionLog';
+import { LanguageSetting } from './LanguageSetting';
 import { NotificationSettings } from './NotificationSettings';
 import { Usage } from './Usage';
 
@@ -91,6 +92,7 @@ export function Settings({ onOpenDevices, onOpenSetup }: { onOpenDevices: () => 
 
   return <section className="module preferences-view" aria-labelledby="preferences-title">
     <header className="module-header"><h1 id="preferences-title">Configurações</h1></header>
+    {native && <div className="module-panel glass-surface"><LanguageSetting /></div>}
     <div className="module-panel glass-surface preference-line">
       <div>
         <h2><label htmlFor="sync-motion">Movimento da interface</label></h2>

@@ -49,7 +49,9 @@ pub(crate) async fn storage_add_folder(window: WebviewWindow, whole: bool) -> Re
         let picked = app
             .dialog()
             .file()
-            .set_title("Autorizar uma pasta para a análise")
+            .set_title(crate::core::language::tr(
+                "Autorizar uma pasta para a análise",
+            ))
             .set_parent(&parent)
             .set_directory(home)
             .blocking_pick_folder();

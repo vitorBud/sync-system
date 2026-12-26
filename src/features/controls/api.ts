@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../../platform/invoke.ts';
 
 export { controlTransport } from '../../platform/controlTransport';
 export type { Catalog, Device, ActionRequest, Settings } from '../../core/devices';

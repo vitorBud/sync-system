@@ -1,4 +1,5 @@
 // Textos do acesso remoto, sem React, para teste direto no Node.
+import { listed } from '../../i18n/language.ts';
 import type { Answer, Ending, Permission, RemotePeer, SessionRecord } from './api';
 
 type Refusal = Exclude<Answer['result'], 'started'>;
@@ -44,7 +45,7 @@ const recorded: Record<Ending, string> = {
 
 export function usedText({ control, audio }: Pick<Permission, 'control' | 'audio'>) {
   const used = ['Viu a tela', ...(control ? ['controlou'] : []), ...(audio ? ['ouviu'] : [])];
-  return used.length === 1 ? used[0] : `${used.slice(0, -1).join(', ')} e ${used.at(-1)}`;
+  return listed(used);
 }
 
 export function recordText(record: SessionRecord) {
@@ -66,7 +67,7 @@ export function latencyLevel(ms: number) { return ms < 50 ? 'good' : ms < 130 ? 
 
 export function askedText({ control, audio }: Pick<Permission, 'control' | 'audio'>) {
   const wants = ['ver a tela', ...(control ? ['controlar o mouse e o teclado'] : []), ...(audio ? ['ouvir o som'] : [])];
-  return wants.length === 1 ? wants[0] : `${wants.slice(0, -1).join(', ')} e ${wants.at(-1)}`;
+  return listed(wants);
 }
 
 export const unattendedChoices = [

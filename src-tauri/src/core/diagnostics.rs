@@ -267,7 +267,7 @@ pub(crate) async fn diagnostics_export(window: WebviewWindow) -> Result<bool, St
                 .dialog()
                 .file()
                 .set_parent(&parent)
-                .set_title("Salvar diagnóstico do SYNC")
+                .set_title(crate::core::language::tr("Salvar diagnóstico do SYNC"))
                 .set_file_name("sync-diagnostico.json")
                 .add_filter("JSON", &["json"])
                 .blocking_save_file()

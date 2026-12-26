@@ -29,3 +29,18 @@ export function markSetupSeen() {
   seenNow = true;
   try { localStorage.setItem(storageKey, 'seen'); } catch { /* Vale enquanto o SYNC estiver aberto. */ }
 }
+
+const reopenKey = 'sync.initial-setup.reopen';
+
+/** Trocar o idioma recarrega a janela. A configuração volta aberta. */
+export function reopenAfterReload() {
+  try { sessionStorage.setItem(reopenKey, 'yes'); } catch { /* A pessoa abre de novo em Configurações. */ }
+}
+
+export function reopened() {
+  try {
+    const found = sessionStorage.getItem(reopenKey) !== null;
+    sessionStorage.removeItem(reopenKey);
+    return found;
+  } catch { return false; }
+}

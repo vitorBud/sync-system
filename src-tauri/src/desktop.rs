@@ -1,18 +1,39 @@
+use crate::core::language::tr;
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, Wry,
 };
 
-/// Itens da bandeja que acompanham a área de transferência.
-struct ClipboardItems {
+/// Itens da bandeja que mudam: os da área de transferência com o estado dela, e todos com o idioma.
+struct TrayItems {
+    show: MenuItem<Wry>,
+    minimize: MenuItem<Wry>,
     send: MenuItem<Wry>,
     pause: CheckMenuItem<Wry>,
+    quit: MenuItem<Wry>,
+}
+
+const SHOW: &str = "Mostrar Sync System";
+const MINIMIZE: &str = "Minimizar";
+const SEND: &str = "Enviar área de transferência";
+const PAUSE: &str = "Pausar área de transferência";
+const QUIT: &str = "Sair";
+
+/// O idioma mudou com o SYNC aberto.
+pub(crate) fn rename_tray(app: &AppHandle) {
+    if let Some(items) = app.try_state::<TrayItems>() {
+        let _ = items.show.set_text(tr(SHOW));
+        let _ = items.minimize.set_text(tr(MINIMIZE));
+        let _ = items.send.set_text(tr(SEND));
+        let _ = items.pause.set_text(tr(PAUSE));
+        let _ = items.quit.set_text(tr(QUIT));
+    }
 }
 
 /// `sharing` diz se há o que enviar, e `active` se há o que pausar.
 pub(crate) fn show_clipboard(app: &AppHandle, sharing: bool, active: bool, paused: bool) {
-    if let Some(items) = app.try_state::<ClipboardItems>() {
+    if let Some(items) = app.try_state::<TrayItems>() {
         let _ = items.send.set_enabled(sharing && !paused);
         let _ = items.pause.set_enabled(active);
         let _ = items.pause.set_checked(active && paused);
@@ -29,20 +50,14 @@ pub fn show(app: &AppHandle) -> tauri::Result<()> {
 }
 
 pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
-    let show_item = MenuItem::with_id(app, "show", "Mostrar Sync System", true, None::<&str>)?;
-    let minimize_item = MenuItem::with_id(app, "minimize", "Minimizar", true, None::<&str>)?;
-    let quit_item = MenuItem::with_id(app, "quit", "Sair", true, None::<&str>)?;
-    let send_item = MenuItem::with_id(
-        app,
-        "clipboard-send",
-        "Enviar área de transferência",
-        false,
-        None::<&str>,
-    )?;
+    let show_item = MenuItem::with_id(app, "show", tr(SHOW), true, None::<&str>)?;
+    let minimize_item = MenuItem::with_id(app, "minimize", tr(MINIMIZE), true, None::<&str>)?;
+    let quit_item = MenuItem::with_id(app, "quit", tr(QUIT), true, None::<&str>)?;
+    let send_item = MenuItem::with_id(app, "clipboard-send", tr(SEND), false, None::<&str>)?;
     let pause_item = CheckMenuItem::with_id(
         app,
         "clipboard-pause",
-        "Pausar área de transferência",
+        tr(PAUSE),
         false,
         false,
         None::<&str>,
@@ -59,9 +74,12 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             &quit_item,
         ],
     )?;
-    app.manage(ClipboardItems {
+    app.manage(TrayItems {
+        show: show_item,
+        minimize: minimize_item,
         send: send_item,
         pause: pause_item,
+        quit: quit_item,
     });
     crate::clipboard::show_in_tray(app.handle());
     let icon = app
@@ -128,7 +146,7 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
-/// Só a janela principal usa os comandos do SYNC. O aviso de acesso remoto fica com os três dele, e
+/// Só a janela principal usa os comandos do SYNC. O aviso de acesso remoto fica com os três dele e a leitura do idioma, e
 /// uma janela desconhecida, com nenhum. Vale antes da conferência de cada comando.
 pub(crate) fn may_call(window: &str, command: &str) -> bool {
     match window {
@@ -136,7 +154,7 @@ pub(crate) fn may_call(window: &str, command: &str) -> bool {
         crate::remote::INDICATOR => {
             matches!(
                 command,
-                "remote_notice" | "remote_move_notice" | "remote_stop"
+                "interface_language" | "remote_notice" | "remote_move_notice" | "remote_stop"
             )
         }
         _ => false,
@@ -179,11 +197,17 @@ mod tests {
     #[test]
     fn only_the_main_window_reaches_the_commands() {
         assert!(may_call("main", "save_control_settings"));
-        for command in ["remote_notice", "remote_move_notice", "remote_stop"] {
+        for command in [
+            "interface_language",
+            "remote_notice",
+            "remote_move_notice",
+            "remote_stop",
+        ] {
             assert!(may_call("remote-indicator", command));
         }
         for command in [
             "quit_app",
+            "choose_language",
             "save_control_settings",
             "storage_clean",
             "remote_open",

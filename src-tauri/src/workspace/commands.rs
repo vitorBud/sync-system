@@ -53,7 +53,11 @@ fn pick(
     app: &AppHandle,
     title: &str,
 ) -> Result<Option<std::path::PathBuf>, Problem> {
-    let mut picker = app.dialog().file().set_title(title).set_parent(window);
+    let mut picker = app
+        .dialog()
+        .file()
+        .set_title(crate::core::language::tr(title))
+        .set_parent(window);
     if let Ok(home) = app.path().home_dir() {
         picker = picker.set_directory(home);
     }
@@ -425,8 +429,11 @@ pub(crate) async fn workspace_add_application(
         let mut picker = app
             .dialog()
             .file()
-            .set_title("Escolher um aplicativo")
-            .add_filter("Aplicativos", automations::PROGRAMS)
+            .set_title(crate::core::language::tr("Escolher um aplicativo"))
+            .add_filter(
+                crate::core::language::tr("Aplicativos"),
+                automations::PROGRAMS,
+            )
             .set_parent(&parent);
         if cfg!(target_os = "macos") {
             picker = picker.set_directory("/Applications");

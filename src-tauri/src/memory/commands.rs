@@ -323,7 +323,7 @@ pub(crate) async fn memory_choose_folder(
             let mut picker = app
                 .dialog()
                 .file()
-                .set_title("Autorizar uma pasta no SYNC")
+                .set_title(crate::core::language::tr("Autorizar uma pasta no SYNC"))
                 .set_parent(&parent);
             if let Ok(documents) = app.path().document_dir() {
                 picker = picker.set_directory(documents);
@@ -466,7 +466,9 @@ pub(crate) async fn memory_choose_project(
             let Some(path) = app
                 .dialog()
                 .file()
-                .set_title("Autorizar pasta de projeto no SYNC Memory")
+                .set_title(crate::core::language::tr(
+                    "Autorizar pasta de projeto no SYNC Memory",
+                ))
                 .set_parent(&parent)
                 .blocking_pick_folder()
             else {

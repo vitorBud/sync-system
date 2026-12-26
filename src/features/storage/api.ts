@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke } from '../../platform/invoke.ts';
 import { native } from '../../platform/window.ts';
 
 export type Category = 'images' | 'videos' | 'audio' | 'documents' | 'archives' | 'installers' | 'applications' | 'projects' | 'games' | 'caches' | 'other';
