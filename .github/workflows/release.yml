@@ -54,7 +54,7 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: Sync System ${{ github.ref_name }}
           releaseBody: |
-            - **Windows x64:** baixe o arquivo `x64-setup.exe` ou atualize pelo rodapé do Sync.
+            - **Windows x64:** baixe o arquivo `x64-setup.exe` ou atualize em Configurações, dentro do Sync.
             - **Mac com Apple Silicon (M1 ou posterior):** baixe o arquivo `aarch64.dmg` e arraste o Sync System para Aplicativos. Esta prévia tem assinatura ad hoc. Na primeira abertura, o macOS pode pedir confirmação em Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim.
           releaseDraft: true
           uploadUpdaterJson: true

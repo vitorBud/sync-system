@@ -6,7 +6,7 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 
 ## Situação atual
 
-- **Versão preparada para publicação:** 0.7.0, em 25/12/2026. Reúne a fundação comum, automações, área de transferência, acesso remoto e armazenamento. A numeração segue o tema mais avançado; o Assistant (0.3.0) está no código, fora da interface.
+- **Versões de 25/12/2026:** a 0.7.0 reúne a fundação comum, automações, área de transferência, acesso remoto e armazenamento. A 0.7.1 traz a interface nova. A numeração segue o tema mais avançado; o Assistant (0.3.0) está no código, fora da interface.
 - **Em desenvolvimento:** o andamento fica em [PROGRESSO.md](PROGRESSO.md).
 - **Ainda pendente:** o restante dos checkpoints 2 a 5 e a validação física de Anywhere e Bridge, que seguem em correções após a 0.2.0.
 - **Base automatizada:** 54 testes no frontend e 83 no Rust, todos aprovados no Windows em 21/12/2026. A partir da 0.2.3 eles rodam a cada alteração também num Mac Apple Silicon do GitHub.

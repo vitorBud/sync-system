@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 8 concluída no código, enviada até o `d6d3387` e aprovada no CI dos dois sistemas. Em 25/12/2026, o usuário pediu a publicação da atualização para todos os aparelhos: versão 0.7.0, pela tag `v0.7.0` nesta branch, sem merge na `main`. Pediu também o redesenho da interface antes da etapa 9, feito e commitado sem envio. Enviar e publicar o redesenho precisa de nova autorização. Próximo: etapa 9, Workspace, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 8 concluída no código, enviada até o `d6d3387` e aprovada no CI dos dois sistemas. Em 25/12/2026, o usuário pediu a publicação da atualização para todos os aparelhos: versão 0.7.0, pela tag `v0.7.0` nesta branch, sem merge na `main`. Pediu também o redesenho da interface antes da etapa 9, publicado como 0.7.1 depois de nova autorização, pela tag `v0.7.1`. Outra publicação precisa de um novo pedido. Próximo: etapa 9, Workspace, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## CI do GitHub
 
@@ -38,6 +38,9 @@ Etapa 8 concluída no código, enviada até o `d6d3387` e aprovada no CI dos doi
 | 25/12/2026, `25b5d82` | Reprovado: 228 aprovados, 2 reprovados e 1 ignorado | Aprovado |
 | 25/12/2026, `aeb28d9` | Aprovado: 247 aprovados e 1 ignorado | Aprovado |
 | 25/12/2026, `d6d3387` | Aprovado: 271 aprovados e 1 ignorado | Aprovado: 279 aprovados e 1 ignorado |
+| 25/12/2026, `83925bf` | Reprovado: 269 aprovados, 2 reprovados e 1 ignorado. O mesmo commit passou no Windows pela tag `v0.7.0` | Aprovado |
+
+No `83925bf`, os dois testes falharam só em uma das duas execuções. A limpeza recusou uma pasta porque a listagem do Windows trouxe uma data atrasada, corrigido no código. O pareamento não concluiu em 12 segundos, sem causa confirmada: não se repetiu em 16 rodadas com carga no macOS. O teste agora espera 40 segundos, dentro do prazo real de 75, e mostra o motivo de cada lado.
 
 As 11 primeiras falhas vinham da cópia feita antes de migrar um banco. O `8346dab` as corrigiu, e a execução seguinte confirmou no Windows.
 
