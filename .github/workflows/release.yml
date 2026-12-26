@@ -50,6 +50,30 @@ jobs:
       - run: npm test
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
 
+      - name: Juntar os avisos de licença
+        run: node scripts/notices.mjs src-tauri/THIRD-PARTY.txt
+
+      # Sem os segredos, os dois passos não mudam nada. Configuração em docs/ASSINATURA.md.
+      - name: Preparar a assinatura do Windows
+        id: signing
+        shell: bash
+        env:
+          ESIGNER_USERNAME: ${{ secrets.ESIGNER_USERNAME }}
+          ESIGNER_PASSWORD: ${{ secrets.ESIGNER_PASSWORD }}
+          ESIGNER_CREDENTIAL_ID: ${{ secrets.ESIGNER_CREDENTIAL_ID }}
+          ESIGNER_TOTP_SECRET: ${{ secrets.ESIGNER_TOTP_SECRET }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
+          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
+          AZURE_SIGNING_PROFILE: ${{ secrets.AZURE_SIGNING_PROFILE }}
+        run: node scripts/signing.mjs windows
+
+      - name: Instalar o assinador da Microsoft
+        if: steps.signing.outputs.provider == 'azure'
+        run: cargo install artifact-signing-cli --locked
+
       - name: Gerar o instalador Windows e anexar ao rascunho
         id: bundle
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
@@ -57,8 +81,16 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          SYNC_SIGN_TOOL: ${{ steps.signing.outputs.tool }}
+          ESIGNER_USERNAME: ${{ secrets.ESIGNER_USERNAME }}
+          ESIGNER_PASSWORD: ${{ secrets.ESIGNER_PASSWORD }}
+          ESIGNER_CREDENTIAL_ID: ${{ secrets.ESIGNER_CREDENTIAL_ID }}
+          ESIGNER_TOTP_SECRET: ${{ secrets.ESIGNER_TOTP_SECRET }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
         with:
-          args: --config src-tauri/tauri.release.conf.json
+          args: --config src-tauri/tauri.release.conf.json ${{ steps.signing.outputs.args }}
           tagName: ${{ github.ref_name }}
           releaseName: Sync System ${{ github.ref_name }}
           releaseBody: |
@@ -67,9 +99,20 @@ jobs:
             ## Como instalar
 
             - **Windows x64:** baixe o arquivo `x64-setup.exe` ou atualize em Configurações, dentro do Sync.
-            - **Mac com Apple Silicon (M1 ou posterior):** baixe o arquivo `aarch64.dmg` e arraste o Sync System para Aplicativos. Esta prévia tem assinatura ad hoc. Na primeira abertura, o macOS pode pedir confirmação em Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim.
+            - **Mac com Apple Silicon (M1 ou posterior):** baixe o arquivo `aarch64.dmg` e arraste o Sync System para Aplicativos.${{ secrets.APPLE_CERTIFICATE == '' && ' Esta prévia tem assinatura ad hoc. Na primeira abertura, o macOS pode pedir confirmação em Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim.' || '' }}
           releaseDraft: true
           uploadUpdaterJson: true
+
+      - name: Conferir a assinatura do Windows
+        if: steps.signing.outputs.signed == 'true'
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe) + @(Get-Item src-tauri/target/release/sync-system.exe)
+          if ($files.Count -lt 2) { throw 'O instalador ou o programa não foi encontrado.' }
+          foreach ($file in $files) {
+            $signature = Get-AuthenticodeSignature $file
+            if ($signature.Status -ne 'Valid' -or -not $signature.TimeStamperCertificate) { throw "Assinatura inválida: $($file.Name)" }
+          }
 
   macos:
     needs: windows
@@ -124,6 +167,21 @@ jobs:
       - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
       - run: rustup target add aarch64-apple-darwin
 
+      - name: Juntar os avisos de licença
+        run: node scripts/notices.mjs src-tauri/THIRD-PARTY.txt
+
+      # Sem os segredos, o pacote continua com a assinatura ad hoc. Configuração em docs/ASSINATURA.md.
+      - name: Preparar a assinatura e a notarização da Apple
+        id: signing
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+        run: node scripts/signing.mjs macos
+
       - name: Gerar o instalador Apple Silicon e anexar ao rascunho
         id: bundle
         uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
@@ -142,6 +200,7 @@ jobs:
         env:
           ARTIFACT_PATHS: ${{ steps.bundle.outputs.artifactPaths }}
           RELEASE_TAG: ${{ steps.release.outputs.tag }}
+          SIGNED: ${{ steps.signing.outputs.signed }}
         run: |
           dmg=$(jq -er '.[] | select(endswith(".dmg"))' <<< "$ARTIFACT_PATHS")
           mount_dir=$(mktemp -d "$RUNNER_TEMP/sync-dmg.XXXXXX")
@@ -153,6 +212,11 @@ jobs:
           test "$(lipo -archs "$binary")" = arm64
           test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$plist")" = "${RELEASE_TAG#v}"
           codesign --verify --deep --strict "$app"
+          test -s "$app/Contents/Resources/THIRD-PARTY.txt"
+          if [[ "$SIGNED" == true ]]; then
+            xcrun stapler validate "$app"
+            spctl --assess --type execute --verbose "$app"
+          fi
           echo 'Arquitetura, versão e assinatura do pacote ARM64 verificadas. A abertura em Apple Silicon segue pendente.' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Validar os canais de atualização e publicar
