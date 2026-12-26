@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::{
@@ -70,7 +70,7 @@ pub(crate) struct Request {
     expires_at_utc_ms: i64,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Active {
     pub(crate) fingerprint: String,
@@ -102,9 +102,15 @@ struct State {
     session: Option<Arc<Session>>,
     dropped: Option<Dropped>,
     locked: bool,
+    /// Uma sessão atendida pelo serviço do sistema, e como encerrá-la.
+    outside: Option<(Active, Stop)>,
 }
 
+type Stop = Arc<dyn Fn() + Send + Sync>;
+
 struct Shared {
+    /// No serviço do sistema não há quem aceite um pedido.
+    password_only: bool,
     desk: Arc<dyn Desk>,
     alarm: Box<dyn Alarm>,
     journal: Box<dyn Journal>,
@@ -294,6 +300,32 @@ impl Drop for Seat<'_> {
     }
 }
 
+/// O aviso de uma sessão do serviço do sistema. Sai da tela ao ser descartado.
+pub(crate) struct Outside {
+    host: Host,
+    alarm: Option<Box<dyn Send>>,
+}
+
+impl Outside {
+    /// O que o par pode fazer mudou durante a sessão.
+    pub(crate) fn update(&self, active: Active) {
+        if let Some((shown, _)) = &mut held(&self.host.0.state).outside {
+            *shown = active;
+        }
+    }
+}
+
+impl Drop for Outside {
+    fn drop(&mut self) {
+        self.alarm = None;
+        let mut state = held(&self.host.0.state);
+        state.taken = false;
+        state.outside = None;
+        drop(state);
+        (self.host.0.changed)();
+    }
+}
+
 fn now_ms() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -315,7 +347,28 @@ impl Host {
         journal: Box<dyn Journal>,
         changed: Box<dyn Fn() + Send + Sync>,
     ) -> Self {
+        Self::build(desk, alarm, journal, changed, false)
+    }
+
+    /// Só entra quem tem a senha, com a tela bloqueada ou não.
+    pub(crate) fn with_password_only(
+        desk: Arc<dyn Desk>,
+        alarm: Box<dyn Alarm>,
+        journal: Box<dyn Journal>,
+        changed: Box<dyn Fn() + Send + Sync>,
+    ) -> Self {
+        Self::build(desk, alarm, journal, changed, true)
+    }
+
+    fn build(
+        desk: Arc<dyn Desk>,
+        alarm: Box<dyn Alarm>,
+        journal: Box<dyn Journal>,
+        changed: Box<dyn Fn() + Send + Sync>,
+        password_only: bool,
+    ) -> Self {
         Self(Arc::new(Shared {
+            password_only,
             desk,
             alarm,
             journal,
@@ -338,14 +391,45 @@ impl Host {
     }
 
     pub(crate) fn active(&self) -> Option<Active> {
-        held(&self.0.state).session.as_ref().map(|session| Active {
+        let state = held(&self.0.state);
+        let own = state.session.as_ref().map(|session| Active {
             fingerprint: session.guest.fingerprint.clone(),
             name: session.guest.name.clone(),
             control: session.control.load(Ordering::Acquire),
             audio: session.audio,
             unattended: session.unattended.is_some(),
             started_at_utc_ms: session.started_at_utc_ms,
-        })
+        });
+        own.or_else(|| state.outside.as_ref().map(|(active, _)| active.clone()))
+    }
+
+    /// A tela está livre para este par? Uma sessão dele no serviço do sistema conta como livre.
+    pub(crate) fn open_to(&self, fingerprint: &str) -> bool {
+        let state = held(&self.0.state);
+        !state.taken
+            || state
+                .outside
+                .as_ref()
+                .is_some_and(|(active, _)| active.fingerprint == fingerprint)
+    }
+
+    /// Mostra aqui o aviso de uma sessão que o serviço do sistema atende, e ocupa o lugar dela.
+    pub(crate) fn outside(&self, active: Active, stop: Stop) -> io::Result<Outside> {
+        {
+            let mut state = held(&self.0.state);
+            if state.taken {
+                return Err(io::ErrorKind::ResourceBusy.into());
+            }
+            state.taken = true;
+            state.outside = Some((active, stop.clone()));
+        }
+        let mut outside = Outside {
+            host: self.clone(),
+            alarm: None,
+        };
+        outside.alarm = Some(self.0.alarm.raise(stop)?);
+        (self.0.changed)();
+        Ok(outside)
     }
 
     /// Alguém de fora está com o mouse e o teclado? Enquanto isso, um clique nesta tela não
@@ -379,7 +463,14 @@ impl Host {
         if let Some(session) = &state.session {
             session.outbox.finish(end);
         }
+        // Bloquear a tela ou fechar o SYNC não encerra o que o serviço do sistema atende.
+        let outside = (end == End::Local)
+            .then(|| state.outside.as_ref().map(|(_, stop)| stop.clone()))
+            .flatten();
         drop(state);
+        if let Some(stop) = outside {
+            stop();
+        }
         self.0.answered.notify_all();
     }
 
@@ -418,6 +509,9 @@ impl Host {
             })
         };
         let seat = Seat(self);
+        if self.0.password_only && ask.password.is_none() && resumed.is_none() {
+            return link.answer(Answer::Locked);
+        }
         if !native.screen {
             return link.answer(Answer::NeedsScreenPermission);
         }
@@ -438,6 +532,7 @@ impl Host {
                 Ok(since) => Some(since),
                 Err(answer) => return link.answer(answer),
             },
+            (None, None) if self.0.password_only => return link.answer(Answer::PasswordOff),
             (None, None) => {
                 match self.ask(&guest, used, link)? {
                     Ok(Decision::Accept) => {}

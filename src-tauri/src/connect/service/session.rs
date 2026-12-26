@@ -108,6 +108,23 @@ impl Connect {
             return Err(denied());
         }
         let Frame { id, body, .. } = request;
+        let guard = self.state()?.guard;
+        if guard {
+            // Quem o serviço não conhece fica sem resposta. Só o SYNC da pessoa sabe se um par foi
+            // mesmo revogado.
+            self.trusted(&*self.state()?, live, &channel, &body.from)?;
+            if !matches!(
+                body.operation,
+                Operation::Presence
+                    | Operation::Pull { .. }
+                    | Operation::Features { .. }
+                    | Operation::Remote { .. }
+                    | Operation::RemoteStream { .. }
+                    | Operation::RemoteGuard
+            ) {
+                return Err(denied());
+            }
+        }
         if scope != Scope::Local {
             let response = {
                 let state = self.state()?;
@@ -222,6 +239,11 @@ impl Connect {
             Operation::RemoteStream { session } => {
                 self.receive_remote(live, &mut channel, id, &body.from, Err(session))
             }
+            // O próprio serviço já está respondendo: basta pedir a sessão nesta mesma rota.
+            Operation::RemoteGuard if guard => {
+                channel.send(&Frame::new(id, Reply::RemoteGuard { ready: false }))
+            }
+            Operation::RemoteGuard => self.pass_to_guard(live, channel, id, &body.from),
             Operation::Storage => self.answer_storage(live, &mut channel, id, &body.from),
             Operation::Games => self.answer_games(live, &mut channel, id, &body.from),
             Operation::Workspace => self.answer_workspace(live, &mut channel, id, &body.from),
@@ -273,7 +295,7 @@ impl Connect {
                     Self::note_protocol(&mut state, &channel);
                 }
                 let page = match operation {
-                    Operation::Pull { cursor } => {
+                    Operation::Pull { cursor } if !guard => {
                         self.share_page(live, &channel, &body.from, cursor)?
                     }
                     _ => None,
@@ -295,6 +317,17 @@ impl Connect {
         }
     }
 
+    pub(super) fn announcement(live: &Live) -> Vec<u8> {
+        serde_json::to_vec(&Announcement {
+            protocol: protocol::MAGIC.into(),
+            version: protocol::VERSION,
+            name: live.hello.name.clone(),
+            port: live.hello.port,
+            fingerprint: live.tls.fingerprint.clone(),
+        })
+        .unwrap_or_default()
+    }
+
     pub(super) fn run(&self, live: Arc<Live>, listener: TcpListener, mut udp: Option<UdpSocket>) {
         let mut announce_due = Instant::now();
         let mut probe_due = Instant::now();
@@ -303,14 +336,7 @@ impl Connect {
         let mut previous_tick = now_ms();
         let system = self.0.events.subscribe(&[Topic::Network, Topic::Power]);
         let mut private = None;
-        let announcement = serde_json::to_vec(&Announcement {
-            protocol: protocol::MAGIC.into(),
-            version: protocol::VERSION,
-            name: live.hello.name.clone(),
-            port: live.hello.port,
-            fingerprint: live.tls.fingerprint.clone(),
-        })
-        .unwrap_or_default();
+        let announcement = Self::announcement(&live);
         while !live.stop.load(Ordering::Acquire) {
             let clock = now_ms();
             let mut resumed = clock.saturating_sub(previous_tick) > 7_000 || clock < previous_tick;

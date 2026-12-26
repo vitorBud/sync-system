@@ -30,12 +30,15 @@ pub(super) enum Scope {
     PrivateInbound(SocketAddrV4),
     /// O identificador precisa ser o que este par informou, além da chave do pareamento.
     Internet(Id),
+    /// Repassada pelo SYNC da pessoa ao serviço do sistema, neste computador. A rota já foi
+    /// conferida por quem repassou, e a chave do par é conferida de novo aqui.
+    Inside,
 }
 
 impl Scope {
     pub(super) fn kind(self) -> Kind {
         match self {
-            Self::Local => Kind::Local,
+            Self::Local | Self::Inside => Kind::Local,
             Self::PrivateOutbound(_) | Self::PrivateInbound(_) => Kind::Private,
             Self::Internet(_) => Kind::Internet,
         }

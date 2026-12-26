@@ -14,7 +14,7 @@ pub(crate) struct Native {
     pub(crate) input: bool,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 pub(crate) struct Shot {
     pub(crate) display: u32,
     /// Altura máxima. Zero usa a original.

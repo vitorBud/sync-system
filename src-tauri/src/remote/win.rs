@@ -3,14 +3,18 @@
 
 mod capture;
 mod encoder;
+pub(crate) mod guard;
 mod hands;
+mod screen;
 mod sound;
 
 use std::{io, sync::Arc};
 
 use windows::{
     Graphics::Capture::GraphicsCaptureSession,
-    Win32::Graphics::Dxgi::{CreateDXGIFactory1, IDXGIAdapter1, IDXGIFactory1, DXGI_OUTPUT_DESC},
+    Win32::Graphics::Dxgi::{
+        CreateDXGIFactory1, IDXGIAdapter1, IDXGIFactory1, IDXGIOutput, DXGI_OUTPUT_DESC,
+    },
 };
 
 use super::{
@@ -24,8 +28,15 @@ pub(super) fn failed(problem: windows::core::Error) -> io::Error {
     io::Error::other(problem)
 }
 
-/// Cada tela ligada, com a placa que a desenha. O número vale enquanto as telas não mudam.
-fn outputs() -> io::Result<Vec<(u32, IDXGIAdapter1, DXGI_OUTPUT_DESC)>> {
+/// Uma tela ligada, com a placa que a desenha. O número vale enquanto as telas não mudam.
+struct Port {
+    id: u32,
+    adapter: IDXGIAdapter1,
+    output: IDXGIOutput,
+    about: DXGI_OUTPUT_DESC,
+}
+
+fn outputs() -> io::Result<Vec<Port>> {
     let factory: IDXGIFactory1 = unsafe { CreateDXGIFactory1() }.map_err(failed)?;
     let mut found = Vec::new();
     for card in 0..16 {
@@ -38,19 +49,42 @@ fn outputs() -> io::Result<Vec<(u32, IDXGIAdapter1, DXGI_OUTPUT_DESC)>> {
             };
             let about = unsafe { output.GetDesc() }.map_err(failed)?;
             if about.AttachedToDesktop.as_bool() {
-                found.push((card << 8 | port, adapter.clone(), about));
+                found.push(Port {
+                    id: card << 8 | port,
+                    adapter: adapter.clone(),
+                    output,
+                    about,
+                });
             }
         }
     }
     Ok(found)
 }
 
-fn output(id: u32) -> io::Result<(IDXGIAdapter1, DXGI_OUTPUT_DESC)> {
+fn port(id: u32) -> io::Result<Port> {
     outputs()?
         .into_iter()
-        .find(|item| item.0 == id)
-        .map(|item| (item.1, item.2))
+        .find(|port| port.id == id)
         .ok_or_else(|| io::ErrorKind::NotFound.into())
+}
+
+fn output(id: u32) -> io::Result<(IDXGIAdapter1, DXGI_OUTPUT_DESC)> {
+    port(id).map(|port| (port.adapter, port.about))
+}
+
+fn displays() -> io::Result<Vec<Display>> {
+    Ok(outputs()?
+        .into_iter()
+        .map(|port| {
+            let area = port.about.DesktopCoordinates;
+            Display {
+                id: port.id,
+                width: (area.right - area.left).unsigned_abs(),
+                height: (area.bottom - area.top).unsigned_abs(),
+                primary: area.left == 0 && area.top == 0,
+            }
+        })
+        .collect())
 }
 
 impl Desk for Windows {
@@ -65,18 +99,7 @@ impl Desk for Windows {
     }
 
     fn displays(&self) -> io::Result<Vec<Display>> {
-        Ok(outputs()?
-            .into_iter()
-            .map(|(id, _, about)| {
-                let area = about.DesktopCoordinates;
-                Display {
-                    id,
-                    width: (area.right - area.left).unsigned_abs(),
-                    height: (area.bottom - area.top).unsigned_abs(),
-                    primary: area.left == 0 && area.top == 0,
-                }
-            })
-            .collect())
+        displays()
     }
 
     fn capture(&self, shot: Shot, sink: Arc<dyn Sink>) -> io::Result<Box<dyn Capture>> {

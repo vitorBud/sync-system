@@ -4,7 +4,10 @@ use std::{fs, io, path::Path};
 use crate::{
     clipboard::offer::Permission as ClipboardPermission,
     core::{backup::Source, diagnostics},
-    remote::wire::{End, Guest, Permission, Standing},
+    remote::{
+        guard::{Enrollment, Here, Route},
+        wire::{End, Guest, Permission, Standing},
+    },
 };
 
 const APP_ID: i32 = 0x5359434e;
@@ -667,7 +670,7 @@ pub(super) fn set_unattended(
     Ok(())
 }
 
-#[derive(Clone, Debug, serde::Serialize)]
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RemoteRecord {
     id: String,
@@ -724,6 +727,85 @@ pub(super) fn remote_ended(
         params![session, now, ending],
     )
     .map(|_| ())
+}
+
+/// Junta sessões registradas pelo serviço do sistema. Verdadeiro quando algo mudou.
+pub(super) fn remote_import(db: &Connection, records: &[RemoteRecord]) -> rusqlite::Result<bool> {
+    let mut changed = 0;
+    for record in records {
+        changed += db.execute(
+            "INSERT INTO remote_sessions(id,fingerprint,name,control,audio,unattended,started_at,ended_at,ending)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9)
+             ON CONFLICT(id) DO UPDATE SET ended_at=excluded.ended_at,ending=excluded.ending
+             WHERE remote_sessions.ended_at IS NULL AND excluded.ended_at IS NOT NULL",
+            params![
+                record.id,
+                record.fingerprint,
+                record.name,
+                record.control,
+                record.audio,
+                record.unattended,
+                record.started_at_utc_ms,
+                record.ended_at_utc_ms,
+                record.ending
+            ],
+        )?;
+    }
+    Ok(changed > 0)
+}
+
+pub(super) fn set_here(db: &Connection, here: &Here) -> rusqlite::Result<()> {
+    set_enabled(db, true, &here.name)?;
+    set_internet(db, here.server.is_some(), here.server.as_deref())?;
+    set_private_listener(db, here.private_listener.as_deref())
+}
+
+pub(super) fn set_routes(
+    db: &Connection,
+    fingerprint: &str,
+    route: &Route,
+) -> rusqlite::Result<()> {
+    set_private_endpoint(db, fingerprint, route.private_endpoint.as_deref())?;
+    allow_internet(db, fingerprint, route.internet.is_some())?;
+    let internet = route.internet.as_ref();
+    note_internet(
+        db,
+        fingerprint,
+        internet.map(|(id, server)| (id.as_str(), server.as_str())),
+    )
+}
+
+/// Guarda um par no banco do serviço do sistema, com a senha e as permissões que ele já tem.
+/// Uma instalação diferente recomeça a lista: só o SYNC de uma conta usa o serviço.
+pub(super) fn enroll(db: &mut Connection, value: &Enrollment) -> rusqlite::Result<()> {
+    if installation(db)?.as_ref() != Some(&value.installation) {
+        db.execute("DELETE FROM connect_peers", [])?;
+        db.execute("DELETE FROM remote_sessions", [])?;
+        set_installation(db, &value.installation)?;
+    }
+    let key = &value.peer.fingerprint;
+    revoke(db, key)?;
+    remember(
+        db,
+        &Peer {
+            fingerprint: key.clone(),
+            installation: value.peer_installation.clone(),
+            name: value.peer_name.clone(),
+            address: value.peer.route.address.clone(),
+            last_seen: None,
+            private_endpoint: None,
+            previous: None,
+            internet: Internet::default(),
+        },
+    )?;
+    set_routes(db, key, &value.peer.route)?;
+    set_remote(db, key, value.peer.permission)?;
+    set_unattended(
+        db,
+        key,
+        Some((value.peer.since, value.until, &value.sealed)),
+    )?;
+    set_here(db, &value.here)
 }
 
 pub(super) fn remote_sessions(db: &Connection) -> rusqlite::Result<Vec<RemoteRecord>> {

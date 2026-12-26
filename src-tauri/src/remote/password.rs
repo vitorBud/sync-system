@@ -95,7 +95,7 @@ impl Secret {
 
     /// Um erro quer dizer que não deu para conferir, e não que a senha está errada.
     pub(crate) fn opens(&self, sealed: &[u8]) -> io::Result<bool> {
-        if sealed.len() != 1 + SALT + HASH || sealed[0] != FORMAT {
+        if !self::sealed(sealed) {
             return Err(io::ErrorKind::InvalidData.into());
         }
         if self.0.chars().count() > LONGEST * 4 {
@@ -110,6 +110,11 @@ impl Secret {
             .fold(0, |different, (a, b)| different | (a ^ b));
         Ok(different == 0)
     }
+}
+
+/// Tem a forma do que `Secret::seal` devolve?
+pub(crate) fn sealed(data: &[u8]) -> bool {
+    data.len() == 1 + SALT + HASH && data[0] == FORMAT
 }
 
 /// Até quando nenhuma senha é testada depois de `failures` erros seguidos.

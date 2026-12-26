@@ -34,6 +34,7 @@ use super::{
     internet::{self, Tunnel},
     route::Scope,
 };
+use crate::remote::guard::Duct;
 
 /// Conversa da 0.2.3, sem troca de capacidades.
 const ALPN: &[u8] = b"sync-connect/1";
@@ -300,6 +301,18 @@ impl Tls {
         Ok(channel)
     }
 
+    /// Começa outra conversa, com a mesma chave fixada, por uma conexão que o par repassa.
+    pub(super) fn dial_through(&self, stream: Stream, expected: &str) -> io::Result<Channel> {
+        self.greet(stream, Some(expected))
+    }
+
+    /// O outro lado de `dial_through`, no serviço do sistema.
+    pub(super) fn accept_through(&self, duct: Box<dyn Duct>) -> io::Result<Channel> {
+        let mut channel = self.answer(Stream::through(duct))?;
+        channel.scope = Scope::Inside;
+        Ok(channel)
+    }
+
     fn answer(&self, stream: Stream) -> io::Result<Channel> {
         let conn = ServerConnection::new(self.server.clone()).map_err(|_| invalid())?;
         Channel::open(Connection::Server(conn), stream)
@@ -307,9 +320,11 @@ impl Tls {
 }
 
 /// O que carrega os bytes já cifrados pelo TLS do Connect.
-enum Stream {
+pub(super) enum Stream {
     Tcp(TcpStream),
     Tunnel(Tunnel),
+    /// Um canal deste computador com o serviço do sistema, e o que `ready` já leu dele.
+    Duct(Box<dyn Duct>, Vec<u8>),
 }
 
 fn waited(error: &io::Error) -> bool {
@@ -326,8 +341,39 @@ impl Stream {
         Ok(Self::Tcp(stream))
     }
 
+    pub(super) fn through(duct: Box<dyn Duct>) -> Self {
+        Self::Duct(duct, Vec::new())
+    }
+
+    /// Uma metade para ler e outra para escrever, em threads diferentes.
+    fn split(mut self) -> io::Result<(Self, Self)> {
+        let reader = match &mut self {
+            Self::Tcp(tcp) => Self::Tcp(tcp.try_clone()?),
+            Self::Tunnel(tunnel) => Self::Tunnel(tunnel.take_reader()),
+            Self::Duct(duct, ahead) => Self::Duct(duct.twin(), std::mem::take(ahead)),
+        };
+        Ok((reader, self))
+    }
+
+    fn closer(&self) -> io::Result<Closer> {
+        Ok(match self {
+            Self::Tcp(tcp) => Closer::Tcp(tcp.try_clone()?),
+            Self::Tunnel(tunnel) => Closer::Tunnel(tunnel.closer()),
+            Self::Duct(duct, _) => Closer::Duct(duct.twin()),
+        })
+    }
+
     fn read(&mut self, data: &mut [u8], wait: Duration) -> io::Result<usize> {
         match self {
+            Self::Duct(duct, ahead) => {
+                if ahead.is_empty() {
+                    return duct.read(data, wait);
+                }
+                let size = data.len().min(ahead.len());
+                data[..size].copy_from_slice(&ahead[..size]);
+                ahead.drain(..size);
+                Ok(size)
+            }
             Self::Tcp(tcp) => {
                 tcp.set_read_timeout(Some(wait))?;
                 tcp.read(data)
@@ -343,6 +389,7 @@ impl Stream {
                 tcp.write(data)
             }
             Self::Tunnel(tunnel) => tunnel.write(data, wait),
+            Self::Duct(duct, _) => duct.write(data, wait),
         }
     }
 
@@ -359,22 +406,78 @@ impl Stream {
                 }
             }
             Self::Tunnel(tunnel) => tunnel.ready(wait),
+            Self::Duct(duct, ahead) => {
+                if !ahead.is_empty() {
+                    return Ok(true);
+                }
+                let mut data = [0; 4096];
+                match duct.read(&mut data, wait) {
+                    Ok(0) => Err(io::ErrorKind::UnexpectedEof.into()),
+                    Ok(size) => {
+                        ahead.extend_from_slice(&data[..size]);
+                        Ok(true)
+                    }
+                    Err(error) if waited(&error) => Ok(false),
+                    Err(error) => Err(error),
+                }
+            }
         }
     }
 }
 
 impl Drop for Stream {
     fn drop(&mut self) {
-        if let Self::Tcp(tcp) = self {
-            let _ = tcp.shutdown(Shutdown::Both);
+        match self {
+            Self::Tcp(tcp) => {
+                let _ = tcp.shutdown(Shutdown::Both);
+            }
+            Self::Duct(duct, _) => duct.close(),
+            Self::Tunnel(_) => {}
         }
     }
+}
+
+/// Repassa bytes nos dois sentidos até um dos lados terminar. O conteúdo segue cifrado entre
+/// as duas pontas, e daqui não dá para lê-lo.
+pub(super) fn join(outside: Stream, duct: Box<dyn Duct>) -> io::Result<()> {
+    fn pump(mut from: Stream, mut to: Stream) {
+        let mut data = vec![0; 64 * 1024];
+        loop {
+            let mut left = match from.read(&mut data, Duration::from_secs(30)) {
+                Ok(0) => return,
+                Ok(size) => &data[..size],
+                Err(error) if waited(&error) => continue,
+                Err(_) => return,
+            };
+            while !left.is_empty() {
+                match to.write(left, MESSAGE) {
+                    Ok(size) if size > 0 => left = &left[size..],
+                    _ => return,
+                }
+            }
+        }
+    }
+    let inside = Stream::through(duct);
+    let ends = [outside.closer()?, inside.closer()?];
+    let (outside_reader, outside_writer) = outside.split()?;
+    let (inside_reader, inside_writer) = inside.split()?;
+    let over = || ends.iter().for_each(Closer::close);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            pump(outside_reader, inside_writer);
+            over();
+        });
+        pump(inside_reader, outside_writer);
+        over();
+    });
+    Ok(())
 }
 
 /// Encerra uma conversa a partir de outra thread.
 pub(super) enum Closer {
     Tcp(TcpStream),
     Tunnel(internet::Closer),
+    Duct(Box<dyn Duct>),
 }
 
 impl Closer {
@@ -384,6 +487,7 @@ impl Closer {
                 let _ = tcp.shutdown(Shutdown::Both);
             }
             Self::Tunnel(tunnel) => tunnel.close(),
+            Self::Duct(duct) => duct.close(),
         }
     }
 }
@@ -499,10 +603,13 @@ impl Channel {
     }
 
     pub(super) fn closer(&self) -> io::Result<Closer> {
-        Ok(match &self.socket.stream {
-            Stream::Tcp(tcp) => Closer::Tcp(tcp.try_clone()?),
-            Stream::Tunnel(tunnel) => Closer::Tunnel(tunnel.closer()),
-        })
+        self.socket.stream.closer()
+    }
+
+    /// Encerra este TLS e devolve a conexão, para outra conversa cifrada começar nela. Só vale
+    /// quando os dois lados já leram tudo: quem chama combina isso numa pergunta e uma resposta.
+    pub(super) fn release(self) -> Stream {
+        self.socket.stream
     }
 
     pub(super) fn cancel_with(&mut self, flag: Arc<AtomicBool>) {

@@ -61,6 +61,10 @@ impl Lab {
         )
     }
 
+    pub(crate) fn desk(self: &Arc<Self>) -> Arc<dyn Desk> {
+        Arc::new(Seen(self.clone()))
+    }
+
     pub(crate) fn press_stop(&self) {
         let stop = self.stop.lock().unwrap().clone().unwrap();
         stop();

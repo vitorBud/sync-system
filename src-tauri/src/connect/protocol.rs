@@ -173,6 +173,9 @@ pub(super) enum Operation {
     RemoteStream {
         session: String,
     },
+    /// Pede para falar com o serviço do sistema. Depois de `Reply::RemoteGuard` pronto, esta
+    /// conexão leva outra conversa cifrada, direto com ele. Só com `Feature::RemoteGuard`.
+    RemoteGuard,
     /// Pede os totais de armazenamento. Só com `Feature::Storage`.
     Storage,
     /// Começa uma conversa sobre workspaces. Só com `Feature::Workspace`.
@@ -228,6 +231,9 @@ pub(super) enum Reply {
     },
     Remote {
         answer: wire::Answer,
+    },
+    RemoteGuard {
+        ready: bool,
     },
     /// Sem relatório quando este par não pode ver.
     Storage {

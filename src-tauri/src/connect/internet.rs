@@ -503,8 +503,9 @@ async fn serve(connection: Connection, engine: Weak<Engine>) {
 pub(super) struct Tunnel {
     engine: Arc<Engine>,
     connection: Connection,
-    send: SendStream,
-    recv: RecvStream,
+    /// Só faltam depois que a leitura e a escrita se separam.
+    send: Option<SendStream>,
+    recv: Option<RecvStream>,
     /// Bytes já lidos por `ready` e ainda não entregues.
     ahead: Vec<u8>,
     closed: watch::Receiver<bool>,
@@ -536,8 +537,8 @@ impl Tunnel {
         Self {
             engine,
             connection,
-            send,
-            recv,
+            send: Some(send),
+            recv: Some(recv),
             ahead: Vec::new(),
             closed,
             closer: Closer(Arc::new(closer)),
@@ -552,12 +553,26 @@ impl Tunnel {
         self.closer.clone()
     }
 
+    /// A metade que lê, para outra thread. Esta continua escrevendo.
+    pub(super) fn take_reader(&mut self) -> Self {
+        Self {
+            engine: self.engine.clone(),
+            connection: self.connection.clone(),
+            send: None,
+            recv: self.recv.take(),
+            ahead: std::mem::take(&mut self.ahead),
+            closed: self.closed.clone(),
+            closer: self.closer.clone(),
+        }
+    }
+
     pub(super) fn read(&mut self, data: &mut [u8], wait: Duration) -> io::Result<usize> {
         if data.is_empty() {
             return Ok(0);
         }
         if self.ahead.is_empty() {
-            let (recv, closed) = (&mut self.recv, &mut self.closed);
+            let recv = self.recv.as_mut().ok_or(io::ErrorKind::NotConnected)?;
+            let closed = &mut self.closed;
             let read = self.engine.block_on(wait, async {
                 tokio::select! {
                     biased;
@@ -575,7 +590,8 @@ impl Tunnel {
     }
 
     pub(super) fn write(&mut self, data: &[u8], wait: Duration) -> io::Result<usize> {
-        let (send, closed) = (&mut self.send, &mut self.closed);
+        let send = self.send.as_mut().ok_or(io::ErrorKind::NotConnected)?;
+        let closed = &mut self.closed;
         let written = self.engine.block_on(wait, async {
             tokio::select! {
                 biased;
@@ -612,11 +628,12 @@ impl Tunnel {
 
 impl Drop for Tunnel {
     fn drop(&mut self) {
+        let Some(send) = &mut self.send else { return };
         // O que já foi escrito ainda chega ao outro lado, exceto quando o túnel foi encerrado.
         if *self.closed.borrow() {
-            let _ = self.send.reset(VarInt::from_u32(0));
+            let _ = send.reset(VarInt::from_u32(0));
         } else {
-            let _ = self.send.finish();
+            let _ = send.finish();
         }
     }
 }

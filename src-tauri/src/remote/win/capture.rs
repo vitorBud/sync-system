@@ -60,10 +60,10 @@ const TICK: Duration = Duration::from_millis(50);
 const SETTLE: u8 = 4;
 const STILL: Duration = Duration::from_millis(120);
 
-struct Orders {
-    over: AtomicBool,
-    key: AtomicBool,
-    kbps: AtomicU32,
+pub(super) struct Orders {
+    pub(super) over: AtomicBool,
+    pub(super) key: AtomicBool,
+    pub(super) kbps: AtomicU32,
 }
 
 pub(super) struct Camera {
@@ -95,7 +95,7 @@ impl Camera {
                         }
                         Ok(mut film) => {
                             let _ = sender.send(Ok(()));
-                            if film.run(shot, &orders, &*screen).is_err() {
+                            if film.run(shot, &orders, &*screen, &mut || true).is_err() {
                                 screen.lost();
                             }
                         }
@@ -107,24 +107,32 @@ impl Camera {
             .recv_timeout(WAIT)
             .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??;
         if shot.audio {
-            let orders = camera.orders.clone();
-            camera.threads.push(
-                thread::Builder::new()
-                    .name("sync-remote-sound".into())
-                    .spawn(move || {
-                        let _system = System::enter();
-                        // Sem saída de som, a imagem continua.
-                        if let Ok(sound) = Sound::open() {
-                            while !orders.over.load(Ordering::Acquire) && sound.read(&*sink).is_ok()
-                            {
-                                thread::sleep(Duration::from_millis(10));
-                            }
-                        }
-                    })?,
-            );
+            camera.threads.push(sound(camera.orders.clone(), sink)?);
         }
         Ok(camera)
     }
+}
+
+/// Sem saída de som, a imagem continua, e uma saída que aparecer depois é usada.
+pub(super) fn sound(orders: Arc<Orders>, sink: Arc<dyn Sink>) -> io::Result<JoinHandle<()>> {
+    let open = move || !orders.over.load(Ordering::Acquire);
+    thread::Builder::new()
+        .name("sync-remote-sound".into())
+        .spawn(move || {
+            let _system = System::enter();
+            while open() {
+                if let Ok(sound) = Sound::open() {
+                    while open() && sound.read(&*sink).is_ok() {
+                        thread::sleep(Duration::from_millis(10));
+                    }
+                }
+                for _ in 0..20 {
+                    if open() {
+                        thread::sleep(Duration::from_millis(50));
+                    }
+                }
+            }
+        })
 }
 
 impl Capture for Camera {
@@ -146,9 +154,9 @@ impl Drop for Camera {
 }
 
 /// COM e Media Foundation ligados nesta thread.
-struct System(bool);
+pub(super) struct System(bool);
 impl System {
-    fn enter() -> Self {
+    pub(super) fn enter() -> Self {
         unsafe {
             let com = CoInitializeEx(None, COINIT_MULTITHREADED).is_ok();
             let _ = MFStartup(MF_VERSION, MFSTARTUP_LITE);
@@ -167,32 +175,52 @@ impl Drop for System {
     }
 }
 
-struct Film {
+/// De onde vêm as imagens.
+pub(super) trait Source {
+    /// Espera, no máximo este tempo, por algo novo na tela.
+    fn wait(&mut self, wait: Duration);
+    /// Escreve a imagem mais nova em NV12, sem folga entre as linhas. Falso quando nada mudou.
+    fn take(&mut self, image: &mut Vec<u8>) -> io::Result<bool>;
+}
+
+/// Reduz e converte na placa de vídeo, e traz o resultado para a memória.
+pub(super) struct Press {
     context: ID3D11DeviceContext,
     video: ID3D11VideoContext,
     processor: ID3D11VideoProcessor,
-    from: ID3D11Texture2D,
+    /// A imagem a converter, do tamanho da tela.
+    pub(super) from: ID3D11Texture2D,
     from_view: ID3D11VideoProcessorInputView,
     to: ID3D11Texture2D,
     to_view: ID3D11VideoProcessorOutputView,
     shelf: ID3D11Texture2D,
+    size: (u32, u32),
+}
+
+/// O Windows Graphics Capture, que um programa comum pode usar.
+struct Window {
+    press: Press,
     pool: Direct3D11CaptureFramePool,
     session: GraphicsCaptureSession,
     arrived: mpsc::Receiver<()>,
     source: SizeInt32,
-    size: (u32, u32),
+}
+
+pub(super) struct Film {
+    source: Box<dyn Source>,
     encoder: Encoder,
 }
 
-fn missing() -> io::Error {
+pub(super) fn missing() -> io::Error {
     io::Error::other("capture unavailable")
 }
 
-fn texture(
+pub(super) fn texture(
     device: &ID3D11Device,
     (width, height): (u32, u32),
     format: DXGI_FORMAT,
     read: bool,
+    misc: D3D11_RESOURCE_MISC_FLAG,
 ) -> io::Result<ID3D11Texture2D> {
     let about = D3D11_TEXTURE2D_DESC {
         Width: width,
@@ -219,55 +247,50 @@ fn texture(
         } else {
             0
         },
-        MiscFlags: 0,
+        MiscFlags: misc.0 as u32,
     };
     let mut texture = None;
     unsafe { device.CreateTexture2D(&about, None, Some(&mut texture)) }.map_err(failed)?;
     texture.ok_or_else(missing)
 }
 
-impl Film {
-    fn open(shot: Shot) -> io::Result<Self> {
-        let (adapter, about) = output(shot.display)?;
-        let adapter: IDXGIAdapter = adapter.cast().map_err(failed)?;
-        let (mut device, mut context) = (None, None);
-        unsafe {
-            D3D11CreateDevice(
-                &adapter,
-                D3D_DRIVER_TYPE_UNKNOWN,
-                HMODULE::default(),
-                D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
-                None,
-                D3D11_SDK_VERSION,
-                Some(&mut device),
-                None,
-                Some(&mut context),
-            )
-        }
-        .map_err(failed)?;
-        let device = device.ok_or_else(missing)?;
-        let context = context.ok_or_else(missing)?;
-        // A captura e a conversão usam a mesma placa em threads diferentes.
-        let shared: ID3D11Multithread = context.cast().map_err(failed)?;
-        let _ = unsafe { shared.SetMultithreadProtected(true) };
+/// Direct3D na placa que desenha a tela, pronto para mais de uma thread.
+pub(super) fn device(adapter: &IDXGIAdapter) -> io::Result<(ID3D11Device, ID3D11DeviceContext)> {
+    let (mut device, mut context) = (None, None);
+    unsafe {
+        D3D11CreateDevice(
+            adapter,
+            D3D_DRIVER_TYPE_UNKNOWN,
+            HMODULE::default(),
+            D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT,
+            None,
+            D3D11_SDK_VERSION,
+            Some(&mut device),
+            None,
+            Some(&mut context),
+        )
+    }
+    .map_err(failed)?;
+    let device = device.ok_or_else(missing)?;
+    let context = context.ok_or_else(missing)?;
+    // A captura e a conversão usam a mesma placa em threads diferentes.
+    let shared: ID3D11Multithread = context.cast().map_err(failed)?;
+    let _ = unsafe { shared.SetMultithreadProtected(true) };
+    Ok((device, context))
+}
 
-        let interop =
-            factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(failed)?;
-        let item: GraphicsCaptureItem =
-            unsafe { interop.CreateForMonitor(about.Monitor) }.map_err(failed)?;
-        let source = item.Size().map_err(failed)?;
-        let whole = (
-            u32::try_from(source.Width).map_err(|_| missing())?,
-            u32::try_from(source.Height).map_err(|_| missing())?,
-        );
-        if whole.0 == 0 || whole.1 == 0 {
-            return Err(missing());
-        }
-        let size = fit(whole, shot.height);
-
+impl Press {
+    pub(super) fn new(
+        device: &ID3D11Device,
+        context: &ID3D11DeviceContext,
+        whole: (u32, u32),
+        size: (u32, u32),
+        fps: u8,
+        misc: D3D11_RESOURCE_MISC_FLAG,
+    ) -> io::Result<Self> {
         let video: ID3D11VideoDevice = device.cast().map_err(failed)?;
         let rate = DXGI_RATIONAL {
-            Numerator: shot.fps.into(),
+            Numerator: fps.into(),
             Denominator: 1,
         };
         let content = D3D11_VIDEO_PROCESSOR_CONTENT_DESC {
@@ -282,9 +305,10 @@ impl Film {
         };
         let list = unsafe { video.CreateVideoProcessorEnumerator(&content) }.map_err(failed)?;
         let processor = unsafe { video.CreateVideoProcessor(&list, 0) }.map_err(failed)?;
-        let from = texture(&device, whole, DXGI_FORMAT_B8G8R8A8_UNORM, false)?;
-        let to = texture(&device, size, DXGI_FORMAT_NV12, false)?;
-        let shelf = texture(&device, size, DXGI_FORMAT_NV12, true)?;
+        let plain = D3D11_RESOURCE_MISC_FLAG(0);
+        let from = texture(device, whole, DXGI_FORMAT_B8G8R8A8_UNORM, false, misc)?;
+        let to = texture(device, size, DXGI_FORMAT_NV12, false, plain)?;
+        let shelf = texture(device, size, DXGI_FORMAT_NV12, true, plain)?;
         let (mut from_view, mut to_view) = (None, None);
         unsafe {
             video
@@ -330,30 +354,8 @@ impl Film {
                 },
             );
         }
-
-        let graphics: IDXGIDevice = device.cast().map_err(failed)?;
-        let graphics: IDirect3DDevice = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&graphics) }
-            .and_then(|device| device.cast())
-            .map_err(failed)?;
-        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
-            &graphics,
-            DirectXPixelFormat::B8G8R8A8UIntNormalized,
-            2,
-            source,
-        )
-        .map_err(failed)?;
-        let (sender, arrived) = mpsc::sync_channel(1);
-        pool.FrameArrived(&TypedEventHandler::new(move |_, _| {
-            let _ = sender.try_send(());
-            Ok(())
-        }))
-        .map_err(failed)?;
-        let session = pool.CreateCaptureSession(&item).map_err(failed)?;
-        // Versões antigas do Windows 10 sempre mostram o ponteiro e não têm este ajuste.
-        let _ = session.SetIsCursorCaptureEnabled(true);
-        let encoder = Encoder::new(size, shot.fps, shot.kbps)?;
-        let film = Self {
-            context,
+        Ok(Self {
+            context: context.clone(),
             video,
             processor,
             from,
@@ -361,39 +363,13 @@ impl Film {
             to,
             to_view: to_view.ok_or_else(missing)?,
             shelf,
-            pool,
-            session,
-            arrived,
-            source,
             size,
-            encoder,
-        };
-        film.session.StartCapture().map_err(failed)?;
-        Ok(film)
+        })
     }
 
-    fn newest(&self) -> Option<Direct3D11CaptureFrame> {
-        let mut newest = None;
-        while let Ok(frame) = self.pool.TryGetNextFrame() {
-            newest = Some(frame);
-        }
-        newest
-    }
-
-    /// Reduz, converte e copia para a memória, sem folga entre as linhas.
-    fn develop(&self, frame: &Direct3D11CaptureFrame, image: &mut Vec<u8>) -> io::Result<()> {
-        let size = frame.ContentSize().map_err(failed)?;
-        if size != self.source {
-            // A resolução mudou. A captura recomeça do tamanho novo.
-            return Err(io::ErrorKind::InvalidData.into());
-        }
+    /// Converte o que está em `from`.
+    pub(super) fn print(&self, image: &mut Vec<u8>) -> io::Result<()> {
         unsafe {
-            let access: IDirect3DDxgiInterfaceAccess = frame
-                .Surface()
-                .and_then(|surface| surface.cast())
-                .map_err(failed)?;
-            let shown: ID3D11Texture2D = access.GetInterface().map_err(failed)?;
-            self.context.CopyResource(&self.from, &shown);
             let mut stream = D3D11_VIDEO_PROCESSOR_STREAM {
                 Enable: true.into(),
                 pInputSurface: ManuallyDrop::new(Some(self.from_view.clone())),
@@ -425,16 +401,131 @@ impl Film {
         }
         Ok(())
     }
+}
 
-    fn run(&mut self, shot: Shot, orders: &Orders, sink: &dyn Sink) -> io::Result<()> {
+impl Window {
+    fn open(shot: Shot) -> io::Result<(Self, (u32, u32))> {
+        let (adapter, about) = output(shot.display)?;
+        let (device, context) = device(&adapter.cast().map_err(failed)?)?;
+        let interop =
+            factory::<GraphicsCaptureItem, IGraphicsCaptureItemInterop>().map_err(failed)?;
+        let item: GraphicsCaptureItem =
+            unsafe { interop.CreateForMonitor(about.Monitor) }.map_err(failed)?;
+        let source = item.Size().map_err(failed)?;
+        let whole = (
+            u32::try_from(source.Width).map_err(|_| missing())?,
+            u32::try_from(source.Height).map_err(|_| missing())?,
+        );
+        if whole.0 == 0 || whole.1 == 0 {
+            return Err(missing());
+        }
+        let size = fit(whole, shot.height);
+        let plain = D3D11_RESOURCE_MISC_FLAG(0);
+        let press = Press::new(&device, &context, whole, size, shot.fps, plain)?;
+        let graphics: IDXGIDevice = device.cast().map_err(failed)?;
+        let graphics: IDirect3DDevice = unsafe { CreateDirect3D11DeviceFromDXGIDevice(&graphics) }
+            .and_then(|device| device.cast())
+            .map_err(failed)?;
+        let pool = Direct3D11CaptureFramePool::CreateFreeThreaded(
+            &graphics,
+            DirectXPixelFormat::B8G8R8A8UIntNormalized,
+            2,
+            source,
+        )
+        .map_err(failed)?;
+        let (sender, arrived) = mpsc::sync_channel(1);
+        pool.FrameArrived(&TypedEventHandler::new(move |_, _| {
+            let _ = sender.try_send(());
+            Ok(())
+        }))
+        .map_err(failed)?;
+        let session = pool.CreateCaptureSession(&item).map_err(failed)?;
+        // Versões antigas do Windows 10 sempre mostram o ponteiro e não têm este ajuste.
+        let _ = session.SetIsCursorCaptureEnabled(true);
+        let window = Self {
+            press,
+            pool,
+            session,
+            arrived,
+            source,
+        };
+        window.session.StartCapture().map_err(failed)?;
+        Ok((window, size))
+    }
+
+    fn newest(&self) -> Option<Direct3D11CaptureFrame> {
+        let mut newest = None;
+        while let Ok(frame) = self.pool.TryGetNextFrame() {
+            newest = Some(frame);
+        }
+        newest
+    }
+}
+
+impl Source for Window {
+    fn wait(&mut self, wait: Duration) {
+        let _ = self.arrived.recv_timeout(wait);
+    }
+
+    fn take(&mut self, image: &mut Vec<u8>) -> io::Result<bool> {
+        let Some(frame) = self.newest() else {
+            return Ok(false);
+        };
+        if frame.ContentSize().map_err(failed)? != self.source {
+            // A resolução mudou. A captura recomeça do tamanho novo.
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        unsafe {
+            let access: IDirect3DDxgiInterfaceAccess = frame
+                .Surface()
+                .and_then(|surface| surface.cast())
+                .map_err(failed)?;
+            let shown: ID3D11Texture2D = access.GetInterface().map_err(failed)?;
+            self.press.context.CopyResource(&self.press.from, &shown);
+        }
+        self.press.print(image)?;
+        let _ = frame.Close();
+        Ok(true)
+    }
+}
+
+impl Drop for Window {
+    fn drop(&mut self) {
+        let _ = self.session.Close();
+        let _ = self.pool.Close();
+    }
+}
+
+impl Film {
+    fn open(shot: Shot) -> io::Result<Self> {
+        let (window, size) = Window::open(shot)?;
+        Self::with(Box::new(window), size, shot)
+    }
+
+    pub(super) fn with(source: Box<dyn Source>, size: (u32, u32), shot: Shot) -> io::Result<Self> {
+        Ok(Self {
+            source,
+            encoder: Encoder::new(size, shot.fps, shot.kbps)?,
+        })
+    }
+
+    /// Filma até `orders` encerrar. `still` falso diz que a tela filmada saiu da frente.
+    pub(super) fn run(
+        &mut self,
+        shot: Shot,
+        orders: &Orders,
+        sink: &dyn Sink,
+        still: &mut dyn FnMut() -> bool,
+    ) -> io::Result<()> {
         let pause = Duration::from_micros(950_000 / u64::from(shot.fps.max(1)));
         let (mut image, mut kbps) = (Vec::new(), shot.kbps);
         let (mut changed, mut sent) = (Instant::now(), None::<Instant>);
         let (mut waiting, mut settle, mut last) = (false, 0u8, 0u64);
         while !orders.over.load(Ordering::Acquire) {
-            let _ = self
-                .arrived
-                .recv_timeout(if waiting { TICK / 25 } else { TICK });
+            if !still() {
+                return Err(io::ErrorKind::Interrupted.into());
+            }
+            self.source.wait(if waiting { TICK / 25 } else { TICK });
             let wanted = orders.kbps.load(Ordering::Acquire);
             if wanted != kbps {
                 kbps = wanted;
@@ -446,9 +537,7 @@ impl Film {
                 waiting = true;
                 continue;
             }
-            if let Some(frame) = self.newest() {
-                self.develop(&frame, &mut image)?;
-                let _ = frame.Close();
+            if self.source.take(&mut image)? {
                 (changed, settle, waiting) = (Instant::now(), SETTLE, true);
             }
             let settling = settle > 0 && changed.elapsed() > STILL;
@@ -465,12 +554,5 @@ impl Film {
             }
         }
         Ok(())
-    }
-}
-
-impl Drop for Film {
-    fn drop(&mut self) {
-        let _ = self.session.Close();
-        let _ = self.pool.Close();
     }
 }

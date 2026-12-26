@@ -25,6 +25,9 @@ mod workspace;
 use tauri::Manager;
 
 pub fn run() {
+    if remote::play_part() {
+        return;
+    }
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             if let Err(error) = desktop::show(app) {
@@ -59,6 +62,7 @@ pub fn run() {
             remote::setup(app)?;
             workspace::setup(app)?;
             connect::setup(app);
+            remote::start(app)?;
             workspace::start(app)?;
             automations::setup(app)?;
             assistant::setup(app);
@@ -284,6 +288,7 @@ pub fn run() {
             remote::commands::remote_overview,
             remote::commands::remote_allow,
             remote::commands::remote_unattended,
+            remote::commands::remote_guard,
             remote::commands::remote_decide,
             remote::commands::remote_ask_system,
             remote::commands::remote_stop,

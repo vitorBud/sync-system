@@ -158,14 +158,23 @@ pub(crate) fn with<T>(
 
 fn open(app: &AppHandle, directory: &Path) -> Option<Connect> {
     let handle = app.clone();
+    let attendant = crate::remote::attendant(app);
+    let told = attendant.clone();
     let callback = Arc::new(move || {
         let _ = handle.emit_to("main", "connect:changed", ());
+        // Uma permissão retirada chega ao serviço do sistema na hora.
+        if let Some(attendant) = &told {
+            attendant.nudge();
+        }
     });
     let memory = app.state::<MemoryService>().inner().clone();
     let events = app.state::<Events>().inner().clone();
     let connect = Connect::open(directory.to_owned(), callback, Some(memory), events).ok()?;
     connect.receive_clipboard_with(crate::clipboard::inbox(app));
     connect.serve_remote_with(crate::remote::host(app));
+    if let Some(attendant) = attendant {
+        connect.guard_with(attendant);
+    }
     connect.report_storage_with(crate::storage::source(app));
     connect.list_games_with(crate::games::source(app));
     connect.serve_workspace_with(crate::workspace::host(app));

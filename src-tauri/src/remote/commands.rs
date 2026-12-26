@@ -2,8 +2,8 @@
 
 use std::{
     io,
-    sync::Arc,
-    time::{SystemTime, UNIX_EPOCH},
+    sync::{Arc, Mutex},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use serde::{Deserialize, Serialize};
@@ -14,6 +14,7 @@ use tauri::{
 
 use super::{
     desk::Native,
+    guard::{attendant::covers, Call, Report, Return},
     host::{Active, Decision, Request},
     indicator::{Letter, LABEL},
     password::Secret,
@@ -37,6 +38,27 @@ pub(crate) struct Overview {
     viewing: bool,
     peers: Vec<RemotePeer>,
     sessions: Vec<RemoteRecord>,
+    /// `None` onde o SYNC não alcança a tela de login.
+    guard: Option<GuardState>,
+}
+
+/// O serviço que mostra a tela de login e os avisos do Windows.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GuardState {
+    installed: bool,
+    responding: bool,
+    /// O SYNC foi atualizado e o serviço ficou na versão anterior.
+    outdated: bool,
+    peers: Vec<GuardPeer>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct GuardPeer {
+    fingerprint: String,
+    /// Falso quando ele permite menos do que o SYNC permite agora.
+    current: bool,
 }
 
 #[derive(Deserialize)]
@@ -99,7 +121,37 @@ fn overview(app: &AppHandle, remote: &Remote) -> Result<Overview, String> {
         .transpose()
         .map_err(|_: io::Error| "Não foi possível ler as permissões. Abra a tela de novo.")?
         .unwrap_or_default();
+    let mut peers: Vec<RemotePeer> = peers;
+    let guard = remote.guard.as_ref().map(|attendant| {
+        let report = attendant.report();
+        let known = report.as_ref().map_or(&[][..], |report| &report.peers);
+        GuardState {
+            installed: report.is_some() || guard_installed(),
+            responding: report.is_some(),
+            outdated: report
+                .as_ref()
+                .is_some_and(|report| report.version != env!("CARGO_PKG_VERSION")),
+            peers: known
+                .iter()
+                .filter_map(|there| {
+                    let peer = peers
+                        .iter_mut()
+                        .find(|peer| peer.fingerprint == there.fingerprint)?;
+                    // As senhas erradas de lá também são desta pessoa.
+                    peer.password_failures += there.failures;
+                    peer.password_paused_until_utc_ms = peer
+                        .password_paused_until_utc_ms
+                        .max(there.paused_until_utc_ms);
+                    Some(GuardPeer {
+                        current: covers(there.permission, peer.permission),
+                        fingerprint: there.fingerprint.clone(),
+                    })
+                })
+                .collect(),
+        }
+    });
     Ok(Overview {
+        guard,
         native: remote.host.native(),
         experimental: cfg!(target_os = "windows"),
         request: remote.host.request(),
@@ -109,6 +161,61 @@ fn overview(app: &AppHandle, remote: &Remote) -> Result<Overview, String> {
         peers,
         sessions,
     })
+}
+
+fn guard_installed() -> bool {
+    #[cfg(target_os = "windows")]
+    return super::win::guard::installed();
+    #[cfg(not(target_os = "windows"))]
+    false
+}
+
+/// Pede a permissão de administrador e entrega o cadastro ao serviço. Só volta sem erro depois
+/// que o próprio serviço confirma que atende o par.
+fn watch_login(app: &AppHandle, remote: &Remote, fingerprint: &str) -> Result<(), String> {
+    static ONE: Mutex<()> = Mutex::new(());
+    let attendant = remote
+        .guard
+        .as_ref()
+        .ok_or("Este sistema não mostra a tela de login pelo SYNC.")?;
+    let _one = ONE
+        .try_lock()
+        .map_err(|_| "O Windows já está pedindo a permissão. Responda ao aviso dele.")?;
+    let enrollment =
+        service(app)?
+            .guard_enrollment(fingerprint)
+            .map_err(|problem| match problem.kind() {
+                io::ErrorKind::ResourceBusy => refused(problem),
+                _ => "Ligue Entrar com senha antes, e tente de novo.".into(),
+            })?;
+    let (since, permission) = (enrollment.peer.since, enrollment.peer.permission);
+    #[cfg(target_os = "windows")]
+    let result = super::win::guard::install(enrollment);
+    #[cfg(not(target_os = "windows"))]
+    let result = {
+        drop(enrollment);
+        Err::<(), _>(io::Error::from(io::ErrorKind::Unsupported))
+    };
+    result.map_err(|problem| match problem.raw_os_error() {
+        // ERROR_CANCELLED
+        Some(1223) => "O Windows não recebeu a permissão de administrador. Nada mudou.".to_owned(),
+        _ => format!("Não foi possível instalar o serviço. Detalhe técnico: {problem}"),
+    })?;
+    let ready = attendant.wait_for(
+        |report| {
+            report.peers.iter().any(|peer| {
+                peer.fingerprint == fingerprint
+                    && peer.since == since
+                    && covers(peer.permission, permission)
+            })
+        },
+        Duration::from_secs(12),
+    );
+    if ready {
+        Ok(())
+    } else {
+        Err("O serviço foi instalado, mas ainda não respondeu. Espere um minuto e abra esta tela de novo.".into())
+    }
 }
 
 /// Uma escolha que alarga o acesso não pode vir de quem está controlando de longe.
@@ -177,6 +284,37 @@ pub(crate) async fn remote_unattended(
                 choice.as_ref().map(|(until, password)| (*until, password)),
             )
             .map_err(refused)?;
+        overview(app, remote)
+    })
+    .await
+}
+
+/// A tela de login e os avisos do Windows, para um par que já entra com senha.
+#[tauri::command]
+pub(crate) async fn remote_guard(
+    window: WebviewWindow,
+    fingerprint: String,
+    on: bool,
+) -> Result<Overview, String> {
+    call(&window, move |app, remote| {
+        if on {
+            watch_login(app, remote, &fingerprint)?;
+        } else if let Some(attendant) = &remote.guard {
+            let failed = "O serviço não confirmou. Tente de novo, ou desligue Entrar com senha.";
+            let call = Call::Forget {
+                fingerprint: fingerprint.clone(),
+            };
+            if !matches!(attendant.call(&call), Ok(Return::Done)) {
+                return Err(failed.into());
+            }
+            let gone = |report: &Report| {
+                let mut peers = report.peers.iter();
+                !peers.any(|peer| peer.fingerprint == fingerprint)
+            };
+            if !attendant.wait_for(gone, Duration::from_secs(5)) {
+                return Err(failed.into());
+            }
+        }
         overview(app, remote)
     })
     .await

@@ -5,6 +5,7 @@ pub(crate) mod commands;
 pub(crate) mod desk;
 #[cfg(test)]
 pub(crate) mod fake;
+pub(crate) mod guard;
 pub(crate) mod host;
 mod indicator;
 mod keys;
@@ -14,7 +15,7 @@ mod pace;
 pub(crate) mod password;
 pub(crate) mod viewer;
 #[cfg(target_os = "windows")]
-mod win;
+pub(crate) mod win;
 pub(crate) mod wire;
 
 use std::{
@@ -29,6 +30,7 @@ use crate::{
     connect,
     core::events::{Event, Events, Power, Received, Topic},
 };
+use guard::attendant::{Attendant, Door};
 use host::{Host, Journal};
 pub(crate) use indicator::LABEL as INDICATOR;
 use viewer::Viewer;
@@ -38,6 +40,8 @@ pub(crate) struct Remote {
     host: Host,
     viewer: Viewer,
     flow: Mutex<Arc<Flow>>,
+    /// O serviço que alcança a tela de login, onde ele existe.
+    guard: Option<Arc<Attendant>>,
 }
 
 /// Quantos pacotes a tela daqui ainda não leu. Uma tela que não acompanha segura a rede, e o
@@ -139,6 +143,47 @@ pub(crate) fn host(app: &AppHandle) -> Host {
     app.state::<Remote>().host.clone()
 }
 
+/// O caminho até o serviço do sistema. Só o Windows tem um.
+fn door() -> Option<Door> {
+    #[cfg(target_os = "windows")]
+    return Some(Box::new(win::guard::knock));
+    #[cfg(not(target_os = "windows"))]
+    None
+}
+
+/// Quem fala com o serviço do sistema, para o Connect repassar as conexões.
+pub(crate) fn attendant(app: &AppHandle) -> Option<Arc<Attendant>> {
+    app.state::<Remote>().guard.clone()
+}
+
+/// Os outros papéis deste programa no Windows: o serviço, quem filma e quem instala. Falso quando
+/// ele foi aberto para ser o SYNC da pessoa.
+pub(crate) fn play_part() -> bool {
+    #[cfg(target_os = "windows")]
+    return win::guard::play_part();
+    #[cfg(not(target_os = "windows"))]
+    false
+}
+
+/// Precisa vir depois do Connect, que diz quem ainda pode entrar.
+pub(crate) fn start(app: &App) -> io::Result<()> {
+    let handle = app.handle().clone();
+    let Some(attendant) = attendant(&handle) else {
+        return Ok(());
+    };
+    std::thread::Builder::new()
+        .name("sync-remote-guard".into())
+        .spawn(move || {
+            attendant.run(
+                || connect::service(&handle),
+                || {
+                    let _ = handle.emit_to("main", "remote:changed", ());
+                },
+            );
+        })?;
+    Ok(())
+}
+
 /// Precisa vir antes do Connect, que entrega aqui os pedidos.
 pub(crate) fn setup(app: &App) -> io::Result<()> {
     let handle = app.handle().clone();
@@ -156,6 +201,7 @@ pub(crate) fn setup(app: &App) -> io::Result<()> {
         host: host.clone(),
         viewer: Viewer::default(),
         flow: Mutex::default(),
+        guard: door().map(|door| Attendant::new(door, host.clone())),
     });
     let power = app.state::<Events>().subscribe(&[Topic::Power]);
     std::thread::Builder::new()

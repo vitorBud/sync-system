@@ -43,6 +43,7 @@ mod capabilities;
 mod clipboard;
 mod deliveries;
 mod games;
+mod guard;
 mod internet;
 mod pairing;
 mod relay;
@@ -252,6 +253,8 @@ struct State {
     identity_lost: bool,
     /// Última presença avisada aos outros módulos.
     announced: HashMap<String, bool>,
+    /// Este é o Connect do serviço do sistema, que só mostra a tela a quem tem a senha.
+    guard: bool,
 }
 struct Inner {
     directory: PathBuf,
@@ -267,6 +270,10 @@ struct Inner {
     clipboard_arriving: Mutex<HashSet<String>>,
     /// Quem decide sobre a tela daqui.
     remote: std::sync::OnceLock<crate::remote::host::Host>,
+    /// O serviço do sistema, quando este computador pode ter um.
+    guard: std::sync::OnceLock<Arc<dyn crate::remote::guard::Guard>>,
+    /// Como a sessão que está sendo vista daqui foi aberta.
+    viewing: Mutex<Option<remote::Viewing>>,
     /// Quem monta os totais de armazenamento daqui.
     storage: std::sync::OnceLock<storage::Source>,
     /// Quem monta a lista de jogos daqui.
@@ -292,6 +299,8 @@ struct Live {
     internet: Mutex<Option<internet::Running>>,
     /// Uma escolha mudou e a thread do serviço ainda não a aplicou.
     refresh: AtomicBool,
+    /// Atende pela rede. Só o serviço do sistema desliga isto sem parar.
+    outdoors: AtomicBool,
     _responsive: Responsive,
 }
 struct SocketGuard(Arc<Live>, String);
@@ -399,6 +408,7 @@ impl Connect {
                 paces: HashMap::new(),
                 identity_lost: false,
                 announced: HashMap::new(),
+                guard: false,
             }),
             memory,
             transfers: Book::default(),
@@ -409,6 +419,8 @@ impl Connect {
             games: std::sync::OnceLock::new(),
             workspace: std::sync::OnceLock::new(),
             remote: std::sync::OnceLock::new(),
+            guard: std::sync::OnceLock::new(),
+            viewing: Mutex::default(),
             #[cfg(test)]
             lab: std::sync::OnceLock::new(),
         })))
@@ -571,6 +583,7 @@ impl Connect {
             sockets: Mutex::new(HashMap::new()),
             internet: Mutex::default(),
             refresh: AtomicBool::new(true),
+            outdoors: AtomicBool::new(true),
             _responsive: Responsive::start(),
         });
         store::set_enabled(&state.db, true, name).map_err(io::Error::other)?;
@@ -625,7 +638,7 @@ impl Connect {
         self.changed();
     }
 
-    pub(super) fn stop(&self, persist: bool) -> io::Result<()> {
+    pub(crate) fn stop(&self, persist: bool) -> io::Result<()> {
         if let Some(host) = self.0.remote.get() {
             host.stop(crate::remote::wire::End::Closed);
         }

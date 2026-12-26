@@ -33,6 +33,15 @@ pub(crate) struct RemotePeer {
     pub(crate) accepts_password: Option<bool>,
 }
 
+/// A sessão que está sendo vista daqui.
+pub(super) struct Viewing {
+    session: String,
+    /// Começou com senha: a volta depois de uma queda procura primeiro o serviço do sistema.
+    password: bool,
+    /// Passa pelo SYNC de lá e termina no serviço do sistema.
+    guard: bool,
+}
+
 struct Wire<C> {
     connect: Connect,
     live: Arc<Live>,
@@ -211,7 +220,7 @@ impl Connect {
     }
 
     /// Um clique com alguém controlando este computador pode não ser de quem está aqui.
-    fn local_hands_only(&self) -> io::Result<()> {
+    pub(super) fn local_hands_only(&self) -> io::Result<()> {
         if self.0.remote.get().is_some_and(Host::controlled) {
             return Err(io::ErrorKind::ResourceBusy.into());
         }
@@ -352,6 +361,63 @@ impl Connect {
             _held: Some((watch, permit)),
         })
     }
+
+    /// O mesmo pedido, direto ao serviço do sistema de lá, por dentro da conexão com o SYNC de lá.
+    /// `None` quando ele não tem o serviço, ou quando quem respondeu já é o serviço.
+    fn dial_guard(
+        &self,
+        fingerprint: &str,
+        operation: Operation,
+        cancelled: &Arc<AtomicBool>,
+    ) -> io::Result<Option<Wire<Channel>>> {
+        if Self::require(&*self.state()?, fingerprint, Feature::RemoteGuard).is_err() {
+            return Ok(None);
+        }
+        let mut wire = self.dial_remote(fingerprint, Operation::RemoteGuard, cancelled)?;
+        let reply: Frame<Reply> = wire.channel.receive(None)?;
+        match reply.body {
+            Reply::RemoteGuard { ready } if reply.valid() && reply.id == wire.request => {
+                if !ready {
+                    return Ok(None);
+                }
+            }
+            Reply::Rejected | Reply::RouteUnavailable => return Err(denied()),
+            _ => return Err(io::ErrorKind::InvalidData.into()),
+        }
+        let scope = wire.channel.scope;
+        let mut channel = wire
+            .live
+            .tls
+            .dial_through(wire.channel.release(), fingerprint)?;
+        channel.scope = scope;
+        channel.cancel_with(cancelled.clone());
+        let request = Uuid::new_v4().to_string();
+        channel.send(&Frame::new(
+            request.clone(),
+            Request {
+                from: wire.live.hello.clone(),
+                operation,
+            },
+        ))?;
+        Ok(Some(Wire {
+            connect: wire.connect,
+            live: wire.live,
+            channel,
+            remote: wire.remote,
+            request,
+            _held: wire._held,
+        }))
+    }
+
+    fn viewing<T>(&self, session: &str, read: impl FnOnce(&Viewing) -> T) -> Option<T> {
+        self.0
+            .viewing
+            .lock()
+            .ok()?
+            .as_ref()
+            .filter(|viewing| viewing.session == session)
+            .map(read)
+    }
 }
 
 impl Line for Connect {
@@ -364,14 +430,32 @@ impl Line for Connect {
         if ask.password.is_some() {
             Connect::require(&*self.state()?, fingerprint, Feature::RemotePassword)?;
         }
-        let mut wire = self.dial_remote(
-            fingerprint,
-            Operation::Remote { ask: ask.clone() },
-            cancelled,
-        )?;
+        let password = ask.password.is_some()
+            || ask.resume.as_deref().is_some_and(|session| {
+                self.viewing(session, |viewing| viewing.password) == Some(true)
+            });
+        let operation = || Operation::Remote { ask: ask.clone() };
+        let through = match password {
+            true => self.dial_guard(fingerprint, operation(), cancelled)?,
+            false => None,
+        };
+        let guard = through.is_some();
+        let mut wire = match through {
+            Some(wire) => wire,
+            None => self.dial_remote(fingerprint, operation(), cancelled)?,
+        };
         let reply: Frame<Reply> = wire.channel.receive(Some(ANSWER))?;
         match reply.body {
             Reply::Remote { answer } if reply.valid() && reply.id == wire.request => {
+                if let (Answer::Started { session, .. }, Ok(mut viewing)) =
+                    (&answer, self.0.viewing.lock())
+                {
+                    *viewing = Some(Viewing {
+                        session: session.clone(),
+                        password,
+                        guard,
+                    });
+                }
                 // Encerrar daqui ainda precisa avisar o outro lado por esta conexão.
                 wire.channel.cancel_with(Arc::default());
                 Ok((answer, Box::new(wire)))
@@ -390,6 +474,10 @@ impl Line for Connect {
         let operation = Operation::RemoteStream {
             session: session.to_owned(),
         };
+        if self.viewing(session, |viewing| viewing.guard) == Some(true) {
+            let wire = self.dial_guard(fingerprint, operation, cancelled)?;
+            return Ok(Box::new(wire.ok_or(io::ErrorKind::NotConnected)?));
+        }
         Ok(Box::new(self.dial_remote(
             fingerprint,
             operation,

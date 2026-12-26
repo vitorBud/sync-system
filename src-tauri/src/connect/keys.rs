@@ -64,19 +64,25 @@ pub(super) fn load(
     stored(directory, installation)?.ok_or_else(|| io::Error::other("identity did not persist"))
 }
 
+fn with_internet_slot<T>(
+    directory: &Path,
+    installation: &str,
+    use_slot: impl FnOnce(Slot<'_>) -> T,
+) -> T {
+    use_slot(Slot {
+        directory,
+        file: "connect-internet.dpapi",
+        binding: &format!("SYNC internet transport v1:{installation}"),
+        service: "com.sync.desktop.connect.internet.v1",
+        account: installation,
+    })
+}
+
 /// Chave do transporte pela internet. Não é a do pareamento e não dá acesso a nada: se ela se
 /// perder, outra é criada, e os pares recebem o identificador novo na próxima conexão local.
 #[cfg_attr(test, allow(dead_code))]
 pub(super) fn internet(directory: &Path, installation: &str) -> io::Result<[u8; 32]> {
-    let binding = format!("SYNC internet transport v1:{installation}");
-    let slot = Slot {
-        directory,
-        file: "connect-internet.dpapi",
-        binding: &binding,
-        service: "com.sync.desktop.connect.internet.v1",
-        account: installation,
-    };
-    let stored = slot.load()?;
+    let stored = with_internet_slot(directory, installation, |slot| slot.load())?;
     if let Some(Stored::Value(value)) = &stored {
         if let Ok(key) = value.as_slice().try_into() {
             return Ok(key);
@@ -85,12 +91,29 @@ pub(super) fn internet(directory: &Path, installation: &str) -> io::Result<[u8; 
     let mut key = Zeroizing::new([0; 32]);
     ring::rand::SecureRandom::fill(&ring::rand::SystemRandom::new(), key.as_mut_slice())
         .map_err(|_| io::Error::other("secure random unavailable"))?;
-    if stored.is_some() {
-        slot.replace(key.as_slice())?;
-    } else {
-        slot.create(key.as_slice())?;
-    }
+    with_internet_slot(directory, installation, |slot| {
+        if stored.is_some() {
+            slot.replace(key.as_slice())
+        } else {
+            slot.create(key.as_slice())
+        }
+    })?;
     Ok(*key)
+}
+
+/// Guarda no serviço do sistema as chaves que o SYNC da pessoa já usa.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub(super) fn keep(
+    directory: &Path,
+    installation: &str,
+    key: &[u8],
+    internet: Option<&[u8]>,
+) -> io::Result<()> {
+    with_slot(directory, installation, |slot| slot.replace(key))?;
+    match internet {
+        Some(key) => with_internet_slot(directory, installation, |slot| slot.replace(key)),
+        None => Ok(()),
+    }
 }
 
 /// Retira uma chave que não abre mais, para outra poder ser criada. No macOS a chave só é dada

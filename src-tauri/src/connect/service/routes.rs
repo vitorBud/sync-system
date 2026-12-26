@@ -80,6 +80,7 @@ impl Connect {
     pub(super) fn scope_allowed(state: &State, peer: &Peer, scope: Scope) -> bool {
         match scope {
             Scope::Local => true,
+            Scope::Inside => state.guard,
             Scope::Internet(id) => Self::internet_peer(state, peer) == Some(id),
             Scope::PrivateOutbound(address) => {
                 peer.private_endpoint

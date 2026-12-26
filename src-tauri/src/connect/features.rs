@@ -32,6 +32,8 @@ pub(super) enum Feature {
     Remote,
     /// Senha para entrar sem ninguém aceitar.
     RemotePassword,
+    /// Sessão com senha direto com o serviço do sistema, que alcança a tela de login.
+    RemoteGuard,
     /// Totais de armazenamento, só para ver.
     Storage,
     /// Onde a pessoa parou e os arquivos dos workspaces divididos.
@@ -52,6 +54,7 @@ const LOCAL: &[Feature] = &[
     Feature::Internet,
     Feature::Remote,
     Feature::RemotePassword,
+    Feature::RemoteGuard,
     Feature::Storage,
     Feature::Workspace,
     Feature::Games,
@@ -72,6 +75,7 @@ impl Feature {
             Self::Internet => "internet",
             Self::Remote => "remote",
             Self::RemotePassword => "remotePassword",
+            Self::RemoteGuard => "remoteGuard",
             Self::Storage => "storage",
             Self::Workspace => "workspace",
             Self::Games => "games",
