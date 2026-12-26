@@ -116,6 +116,31 @@ fn compressed(path: &Path) -> Option<u64> {
     Some(u64::from(high) << 32 | u64::from(low))
 }
 
+/// Espaço que uma pasta, ou um arquivo só, ocupa no disco. Links não são seguidos, e um arquivo
+/// com vários nomes conta uma vez.
+pub(crate) fn folder_size(path: &Path) -> io::Result<u64> {
+    let mut seen = std::collections::HashSet::new();
+    let mut bytes = 0;
+    let mut waiting = vec![(path.to_owned(), path.metadata()?)];
+    while let Some((path, metadata)) = waiting.pop() {
+        if metadata.is_dir() {
+            // Uma pasta interna sem permissão não invalida o resto.
+            for entry in std::fs::read_dir(&path).into_iter().flatten().flatten() {
+                if let Ok(metadata) = entry.path().symlink_metadata() {
+                    waiting.push((entry.path(), metadata));
+                }
+            }
+        } else if metadata.is_file() {
+            let facts = facts(&path, &metadata);
+            let print = (facts.print.device, facts.print.inode);
+            if facts.links <= 1 || print.1 == 0 || seen.insert(print) {
+                bytes += facts.used;
+            }
+        }
+    }
+    Ok(bytes)
+}
+
 /// Abre só para ler, sem seguir um link posto no lugar do arquivo.
 pub(crate) fn open(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
@@ -286,6 +311,24 @@ mod tests {
         let folder = tempfile::tempdir().unwrap();
         let space = space(folder.path(), true).unwrap();
         assert!(space.total > 0 && space.free <= space.total);
+    }
+
+    #[test]
+    fn a_folder_is_measured_without_following_links_or_counting_twice() {
+        let folder = tempfile::tempdir().unwrap();
+        let (inside, outside) = (folder.path().join("jogo"), folder.path().join("fora"));
+        std::fs::create_dir_all(inside.join("dados")).unwrap();
+        for path in [inside.join("a"), inside.join("dados/b"), outside.clone()] {
+            std::fs::write(path, vec![7u8; 1 << 20]).unwrap();
+        }
+        #[cfg(unix)]
+        {
+            std::fs::hard_link(inside.join("a"), inside.join("mesmo")).unwrap();
+            std::os::unix::fs::symlink(&outside, inside.join("link")).unwrap();
+        }
+        let size = folder_size(&inside).unwrap();
+        assert!((2 << 20..3 << 20).contains(&size), "{size}");
+        assert!(folder_size(&folder.path().join("falta")).is_err());
     }
 
     #[cfg(target_os = "macos")]

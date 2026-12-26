@@ -3,6 +3,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    path::PathBuf,
     sync::{Arc, Condvar, Mutex},
     time::Duration,
 };
@@ -100,6 +101,13 @@ fn changes(
 /// Nomes dos executáveis em execução, em minúsculas. `None` quando a leitura falha.
 #[cfg(windows)]
 pub(crate) fn running() -> Option<HashSet<String>> {
+    let names: HashSet<_> = entries()?.into_iter().map(|(_, name)| name).collect();
+    (!names.is_empty()).then_some(names)
+}
+
+/// Número e nome, em minúsculas, de cada processo.
+#[cfg(windows)]
+fn entries() -> Option<Vec<(u32, String)>> {
     use windows_sys::Win32::{
         Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
         System::Diagnostics::ToolHelp::{
@@ -113,7 +121,7 @@ pub(crate) fn running() -> Option<HashSet<String>> {
     }
     let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
     entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-    let mut names = HashSet::new();
+    let mut entries = Vec::new();
     let mut found = unsafe { Process32FirstW(snapshot, &mut entry) } != 0;
     while found {
         let length = entry
@@ -121,15 +129,26 @@ pub(crate) fn running() -> Option<HashSet<String>> {
             .iter()
             .position(|unit| *unit == 0)
             .unwrap_or(entry.szExeFile.len());
-        names.insert(String::from_utf16_lossy(&entry.szExeFile[..length]).to_lowercase());
+        let name = String::from_utf16_lossy(&entry.szExeFile[..length]).to_lowercase();
+        entries.push((entry.th32ProcessID, name));
         found = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
     }
     unsafe { CloseHandle(snapshot) };
-    (!names.is_empty()).then_some(names)
+    Some(entries)
 }
 
 #[cfg(target_os = "macos")]
 pub(crate) fn running() -> Option<HashSet<String>> {
+    let names: HashSet<_> = paths()?
+        .iter()
+        .filter_map(|path| Some(path.file_name()?.to_str()?.to_lowercase()))
+        .collect();
+    (!names.is_empty()).then_some(names)
+}
+
+/// Caminhos dos programas em execução que este usuário pode ver. `None` quando a leitura falha.
+#[cfg(target_os = "macos")]
+pub(crate) fn paths() -> Option<HashSet<PathBuf>> {
     let count = unsafe { libc::proc_listallpids(std::ptr::null_mut(), 0) };
     // Folga para processos abertos entre as duas chamadas.
     let mut pids = vec![0 as libc::pid_t; usize::try_from(count).ok()? + 64];
@@ -137,17 +156,49 @@ pub(crate) fn running() -> Option<HashSet<String>> {
     let count = unsafe { libc::proc_listallpids(pids.as_mut_ptr().cast(), bytes) };
     pids.truncate(usize::try_from(count).ok()?);
     let mut path = vec![0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
-    let names: HashSet<_> = pids
+    let paths: HashSet<_> = pids
         .into_iter()
         .filter_map(|pid| {
             let length =
                 unsafe { libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32) };
             let path = std::str::from_utf8(path.get(..usize::try_from(length).ok()?)?).ok()?;
-            let name = path.rsplit('/').next()?;
-            (!name.is_empty()).then(|| name.to_lowercase())
+            (!path.is_empty()).then(|| path.into())
         })
         .collect();
-    (!names.is_empty()).then_some(names)
+    (!paths.is_empty()).then_some(paths)
+}
+
+/// Um programa protegido pode recusar a consulta e ficar de fora.
+#[cfg(windows)]
+pub(crate) fn paths() -> Option<HashSet<PathBuf>> {
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::{
+        Foundation::CloseHandle,
+        System::Threading::{
+            OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+        },
+    };
+    let mut path = vec![0u16; 32_768];
+    let paths: HashSet<_> = entries()?
+        .into_iter()
+        .filter_map(|(pid, _)| {
+            let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+            if process.is_null() {
+                return None;
+            }
+            let mut length = path.len() as u32;
+            let read =
+                unsafe { QueryFullProcessImageNameW(process, 0, path.as_mut_ptr(), &mut length) };
+            unsafe { CloseHandle(process) };
+            (read != 0).then(|| std::ffi::OsString::from_wide(&path[..length as usize]).into())
+        })
+        .collect();
+    (!paths.is_empty()).then_some(paths)
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
+pub(crate) fn paths() -> Option<HashSet<PathBuf>> {
+    None
 }
 
 #[cfg(not(any(windows, target_os = "macos")))]

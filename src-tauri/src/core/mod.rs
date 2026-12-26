@@ -1,5 +1,7 @@
 pub(crate) mod actions;
 pub(crate) mod backup;
+#[cfg(target_os = "macos")]
+pub(crate) mod bundle;
 pub(crate) mod database;
 pub(crate) mod diagnostics;
 pub(crate) mod events;
@@ -8,6 +10,8 @@ pub(crate) mod metrics;
 pub(crate) mod notifications;
 pub(crate) mod processes;
 pub(crate) mod recovery;
+#[cfg(windows)]
+pub(crate) mod registry;
 pub(crate) mod secrets;
 pub mod settings;
 
