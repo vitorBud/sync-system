@@ -1,0 +1,26 @@
+name: Conferir dependências
+
+# Falhas novas aparecem sem o código mudar. Por isso esta conferência não trava os testes de cada envio.
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.18'
+          cache: npm
+      - run: npm ci
+      - run: cargo install cargo-audit --locked
+      - run: node scripts/check-dependencies.mjs
