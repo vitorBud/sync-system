@@ -1,6 +1,6 @@
 # Changelog
 
-## Não publicado
+## 0.8.1 · Acesso remoto com senha e tela de login do Windows · 26/12/2026
 
 ### Acesso remoto
 

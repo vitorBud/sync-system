@@ -5803,7 +5803,7 @@ dependencies = [
 
 [[package]]
 name = "sync-system"
-version = "0.8.0"
+version = "0.8.1"
 dependencies = [
  "argon2",
  "base64 0.22.1",

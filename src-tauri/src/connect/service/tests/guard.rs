@@ -494,6 +494,40 @@ fn the_installed_service_shows_the_locked_screen_and_unlocks_it() {
     assert_eq!(guard::front().as_deref(), Some("Default"));
     assert!(!rig.event("\"ended\""));
 
+    // Um programa comum pede administrador, e a pessoa responde "Sim" de longe.
+    let allowed = films.join("permitido.txt");
+    if std::env::var_os("SYNC_GUARD_PROMPT").is_some() {
+        let task = |words: &[&str]| {
+            let run = std::process::Command::new("schtasks").args(words).status();
+            assert!(run.unwrap().success());
+        };
+        task(&["/run", "/tn", "sync-prompt"]);
+        wait_up_to(40, || {
+            (guard::front().as_deref() != Some("Default")).then_some(())
+        });
+        moving(4);
+        film("aviso.h264");
+        assert!(!allowed.exists());
+        for (code, down) in [
+            ("AltLeft", true),
+            ("KeyY", true),
+            ("KeyY", false),
+            ("AltLeft", false),
+        ] {
+            let code = code.into();
+            let gesture = Gesture::Key { code, down };
+            rig.viewer.send(vec![Message::Gesture { gesture }]).unwrap();
+            thread::sleep(Duration::from_millis(80));
+        }
+        wait_up_to(20, || allowed.exists().then_some(()));
+        moving(3);
+        film("respondido.h264");
+        assert_eq!(guard::front().as_deref(), Some("Default"));
+        assert!(!rig.event("\"ended\""));
+    } else {
+        println!("aviso de administrador: não conferido");
+    }
+
     rig.own.press_stop();
     wait_for(|| rig.event("\"end\":\"local\"").then_some(()));
 }

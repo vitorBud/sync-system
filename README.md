@@ -16,7 +16,7 @@ Não há conta nem servidor do projeto. Os dados ficam nos seus computadores, e 
 | --- | --- |
 | **Dispositivos** | Junta os seus computadores com um código conferido nos dois. Envia arquivos e pastas, liga um PC pela rede e retoma uma transferência interrompida |
 | **Área de transferência** | Copie em um computador e cole em outro: texto, links e imagens |
-| **Acesso remoto** | Veja e controle a tela de outro computador seu, com aviso sempre visível. Mostrar a tela de um Windows ainda é experimental |
+| **Acesso remoto** | Veja e controle a tela de outro computador seu, com aviso sempre visível e, se você quiser, com senha. No Windows, alcança também a tela de login. Mostrar a tela de um Windows ainda é experimental |
 | **Memória** | Encontra arquivos e mostra no que você estava trabalhando, só nas pastas que você escolher |
 | **Armazenamento** | Mostra o que ocupa espaço e o que é seguro apagar em cada disco. O que você confirmar vai para a Lixeira |
 | **Workspace** | Continua um projeto em outro computador e mantém a pasta igual nos dois |
