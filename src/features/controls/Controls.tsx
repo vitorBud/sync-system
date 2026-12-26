@@ -7,7 +7,7 @@ import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { connectApi, connectError } from '../connect/api';
 import { ConnectPending } from '../connect/ConnectPending';
 import { useConnect } from '../connect/useConnect';
-import type { GuideTopic } from '../guides/Guides';
+import type { GuideTopic } from '../guides/topics';
 import { computerSetup, saveLocalSetup, setups, SetupIcon, SetupPicker, useLocalSetup } from '../overview/LocalSetup';
 import { native } from '../../platform/window';
 import { StorageRecovery } from '../recovery/StorageRecovery';
@@ -95,7 +95,7 @@ export function Controls({ onOpenGuide, entry }: {
           {!!status?.peers.length && ` · ${online} online`}</p>
       </div>
       <div className="module-tools">
-        {onOpenGuide && <button type="button" className="ui-button hub-quiet" onClick={() => onOpenGuide('remote')}>
+        {onOpenGuide && <button type="button" className="ui-button hub-quiet" onClick={() => onOpenGuide('start')}>
           <Icon name="guides" />Como conectar</button>}
         {native && <button type="button" className="ui-button ui-button-primary" disabled={!remote || !!draft}
           onClick={() => setDraft(emptyDraft)}><Icon name="add" />Adicionar</button>}

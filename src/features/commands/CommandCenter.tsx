@@ -14,7 +14,7 @@ import type { DeviceEntry } from '../controls/Controls';
 import { remoteApi } from '../remote/api';
 import { useRemote } from '../remote/useRemote';
 import { useRemoteComputers } from '../controls/useRemoteComputers';
-import type { GuideTopic } from '../guides/Guides';
+import { guideTopics, type GuideTopic } from '../guides/topics';
 import type { GamesEntry } from '../games/Games';
 import type { StorageEntry } from '../storage/Storage';
 import { workspaceApi, type Space } from '../workspace/api';
@@ -126,12 +126,8 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
         run: hideSensitiveValues },
       { id: 'action:updates', label: 'Verificar atualizações', group: 'Ações', icon: 'updates', keywords: ['nova versão'],
         run: () => onNavigate('settings') },
-      { id: 'guide:remote', label: 'Acesso remoto com RustDesk', group: 'Tutoriais', icon: 'guides', keywords: ['rustdesk', 'controle'],
-        run: () => onOpenGuide('remote') },
-      { id: 'guide:wol', label: 'Despertar pela rede (Wake-on-LAN)', group: 'Tutoriais', icon: 'guides', keywords: ['ligar', 'acordar', 'wol'],
-        run: () => onOpenGuide('wol') },
-      { id: 'guide:games', label: 'Configurar a biblioteca de jogos', group: 'Tutoriais', icon: 'guides', keywords: ['jogos'],
-        run: () => onOpenGuide('games') },
+      ...guideTopics.map(topic => ({ id: 'guide:' + topic.id, label: topic.title, group: 'Tutoriais' as const, icon: 'guides' as const,
+        keywords: topic.keywords, run: () => onOpenGuide(topic.id) })),
     ];
   }, [remote, status, pending, rules, clipboard, spaces, access, choose, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenStorage, onOpenGames, onOpenWorkspace, onOpenGuide, onOpenSetup]);
 

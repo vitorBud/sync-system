@@ -229,14 +229,16 @@
 .guide-topic-btn {
   display: grid;
   gap: 4px;
-  padding: 10px 12px;
+  padding: 8px 12px;
   text-align: start;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
   transition: background-color var(--motion-fast);
 }
-.guide-topic-btn span, .guide-badge { color: var(--color-muted); font-size: var(--text-small); }
+.guides-topics .guides-group { margin: 10px 12px 2px; color: var(--color-muted); font-size: var(--text-small); font-weight: var(--font-semibold); }
+.guides-topics .guides-group:first-child { margin-top: 0; }
+.guide-header { scroll-margin-top: 12px; }
 .guide-topic-btn:hover { background: var(--surface-hover); }
 .guide-topic-btn[aria-current] { border-color: var(--glass-edge); background: var(--glass-sheen), #23262da6; }
 .guide-content { display: grid; gap: 14px; min-width: 0; max-width: 810px; }
@@ -256,9 +258,8 @@
 .orb-motion-select { width: auto; max-width: 100%; }
 .preferences-updates progress { display: block; max-width: 100%; margin-top: 8px; }
 
-@container content (max-width: 667px) {
+@container content (max-width: 540px) {
   .guides-layout { grid-template-columns: minmax(0, 1fr); }
-  .guides-topics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 143px), 1fr)); }
 }
 .device-diagnostics { display: grid; gap: 7px; margin-top: 8px; }
 .device-diagnostics p { margin-block: 6px; }

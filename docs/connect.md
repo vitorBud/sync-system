@@ -3,8 +3,8 @@
 ## Parear na rede local
 
 1. Abra **Dispositivos → SYNC Connect** nas duas instalações. Dê um nome diferente para cada computador e ative o Connect.
-2. Em um dos computadores, selecione **Parear** em **Dispositivos próximos**. Se o outro computador não aparecer, copie o endereço IPv4 e a porta que ele exibe e preencha **Parear por endereço**.
-3. Em **Solicitações de pareamento**, compare os oito dígitos nas duas telas e clique em **Os códigos conferem** em ambos os computadores dentro de 75 segundos. Em **Dispositivos pareados**, o estado **SYNC online** confirma que o Connect autenticou a instalação. O estado pode levar alguns segundos para refletir uma queda da rede.
+2. Em um dos computadores, selecione **Parear** em **Encontrados na rede**. Se o outro computador não aparecer, copie o endereço IPv4 e a porta que ele exibe e preencha **Parear por endereço**.
+3. Compare os oito dígitos nas duas telas e clique em **Os códigos conferem** em ambos os computadores dentro de 75 segundos. Em **Dispositivos pareados**, o estado **SYNC online** confirma que o Connect autenticou a instalação. O estado pode levar alguns segundos para refletir uma queda da rede.
 
 ## Compartilhar e enviar
 

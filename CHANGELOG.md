@@ -2,6 +2,7 @@
 
 ## Não publicado
 
+- Tutoriais refeitos: 14 assuntos, um para cada função, com atalho para a tela certa e uma página para resolver problemas. Todos aparecem na central de comandos.
 - **English:** a interface inteira em inglês, com avisos, erros e bandeja. O português continua como padrão. A escolha está em Configurações e no primeiro passo da configuração inicial.
 - A atualização mostra o que muda antes de instalar e reinicia com um clique. Se o download ou a instalação falhar, a tela diz o motivo e permite tentar de novo.
 - O SYNC abre mais rápido: cada módulo é carregado quando você entra nele. Uma falha numa tela não derruba mais as outras.

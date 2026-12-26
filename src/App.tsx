@@ -11,7 +11,7 @@ import type { DeviceEntry } from './features/controls/Controls';
 import type { GamesEntry } from './features/games/Games';
 import type { AutomationEntry } from './features/automations/Automations';
 import type { ClipboardEntry } from './features/clipboard/Clipboard';
-import type { GuideTopic } from './features/guides/Guides';
+import type { GuideTopic } from './features/guides/topics';
 import { Overview } from './features/overview/Overview';
 import type { StorageEntry } from './features/storage/Storage';
 import type { WorkspaceEntry } from './features/workspace/Workspace';
@@ -67,7 +67,7 @@ export function App() {
   const [clipboardEntry, setClipboardEntry] = useState<ClipboardEntry>();
   const [storageEntry, setStorageEntry] = useState<StorageEntry>();
   const [workspaceEntry, setWorkspaceEntry] = useState<WorkspaceEntry>();
-  const [guideTopic, setGuideTopic] = useState<GuideTopic>('remote');
+  const [guideTopic, setGuideTopic] = useState<GuideTopic>('start');
   const [searchQuery, setSearchQuery] = useState('');
   const [gamesEntry, setGamesEntry] = useState<GamesEntry>();
   const [error, setError] = useState('');
@@ -171,8 +171,12 @@ export function App() {
     event.preventDefault();
     const query = searchQuery.trim().toLowerCase();
     if (!query) return;
-    if (/rustdesk|acesso remoto|conectar computadores|sincronizar/.test(query)) {
+    if (/rustdesk/.test(query)) {
       openGuide('remote');
+    } else if (/acesso remoto/.test(query)) {
+      openGuide('screen');
+    } else if (/conectar|parear/.test(query)) {
+      openGuide('start');
     } else if (/wake.on.lan|despertar|acordar/.test(query)) {
       openGuide('wol');
     } else {
@@ -189,7 +193,7 @@ export function App() {
     storage: <Storage entry={storageEntry} onOpenDevices={() => navigate('devices')} />,
     games: <Games entry={gamesEntry} onOpenGuide={() => openGuide('games')} onOpenDevices={() => navigate('devices')} onOpenStorage={() => navigate('storage')} />,
     automations: <Automations entry={automationEntry} />,
-    guides: <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} />,
+    guides: <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} onOpenSetup={openSetup} />,
     settings: <Settings onOpenDevices={() => navigate('devices')} onOpenSetup={openSetup} />,
   };
 
