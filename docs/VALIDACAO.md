@@ -258,6 +258,13 @@ Use só arquivos criados para o teste. Copie um arquivo de 300 MB para Downloads
 ### L4. Totais entre computadores (dois quaisquer)
 1. Peça os totais sem permissão, depois com ela, e depois de retirá-la. **Esperado:** recusa explicada, totais sem nenhum nome e recusa de novo.
 
+### L5. Liberar espaço por disco (Windows com dois discos, e macOS)
+1. Abra Armazenamento. **Esperado:** cada HD e SSD fixo aparece uma vez, com o tipo certo no Windows. Pendrive, rede e imagem aberta não aparecem.
+2. Procure em todos. **Esperado:** o resultado de cada disco aparece quando ele termina, e nada muda nos arquivos.
+3. Confira cada item de "Seguro apagar" em **Mostrar**. **Esperado:** só caches, temporários e registros. Anote qualquer outra coisa e não limpe.
+4. Feche os programas, escolha um cache e mande para a Lixeira. **Esperado:** o programa abre normalmente depois, e o tamanho da Lixeira cresce na tela.
+5. Use **Abrir a Lixeira** e, no Windows, **Abrir a limpeza do Windows**. **Esperado:** abre a tela certa do sistema, sem apagar nada.
+
 ### W1. Continuar no MacBook (PC Gamer e MacBook)
 Use uma pasta criada para o teste até o W4 passar.
 1. No PC, adicione um projeto, anote o que falta e divida "Só mostrar onde parei". **Esperado:** no Mac, **Continuar aqui** mostra branch, pendências e anotação, e nenhum arquivo chega.

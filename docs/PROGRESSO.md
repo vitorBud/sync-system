@@ -2,7 +2,7 @@
 
 Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia este arquivo, confira `git status` e `git log` e continue do "Ponto exato".
 
-- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82`, o `aeb28d9`, o `d6d3387`, o `f451641` e, em 26/12/2026, o `712d645`. As versões 0.7.0 e 0.7.1, com as tags, foram autorizadas uma a uma. Novos envios, tags e versões precisam de um novo pedido. Sem merge na `main`.
+- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82`, o `aeb28d9`, o `d6d3387`, o `f451641` e, em 26/12/2026, o `712d645` e o `bf64e87`. As versões 0.7.0 e 0.7.1, com as tags, foram autorizadas uma a uma. Novos envios, tags e versões precisam de um novo pedido. Sem merge na `main`.
 - **Ambiente desta execução:** MacBook com Apple Silicon. O código exclusivo do Windows tem os tipos conferidos por `scripts/check-windows.sh`, sem execução dos testes.
 
 ## Etapas
@@ -17,15 +17,15 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | 5 | Área de transferência | Concluída no código em 25/12/2026; validação física pendente (C1 a C5) |
 | 6 | Connect pela internet | Concluída no código em 25/12/2026; redes reais e servidor publicado pendentes (N1 a N4) |
 | 7 | Acesso remoto próprio | Concluída no código em 25/12/2026; Windows experimental; computadores reais pendentes (E1 a E5) |
-| 8 | Armazenamento | Concluída no código em 25/12/2026; validação física pendente (L1 a L4) |
+| 8 | Armazenamento | Concluída no código em 25/12/2026; validação física pendente (L1 a L5) |
 | 9 | Workspace | Concluída no código em 25/12/2026; validação física pendente (W1 a W6) |
-| 10 | Jogos | Concluída no código em 26/12/2026, sem envio; validação física pendente (G1 a G5) |
+| 10 | Jogos | Concluída no código em 26/12/2026; validação física pendente (G1 a G5) |
 | 11 | Qualidade | Não iniciada |
 | 12 | Preparação da 1.0 | Não iniciada |
 
 ## Ponto exato
 
-Etapa 10 concluída no código, só em commits locais. O último envio foi o `712d645`, com a etapa 9, sem versão nova. A última versão publicada é a 0.7.1. Enviar a etapa 10, criar outra tag ou publicar precisa de um novo pedido. Próximo: etapa 11, Qualidade, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 10 enviada até o `bf64e87`, sem versão nova. A procura por disco, pedida antes da etapa 11, está em commits locais. A última versão publicada é a 0.7.1. Novos envios, tags ou publicações precisam de um novo pedido. Próximo: etapa 11, Qualidade, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## CI do GitHub
 
@@ -41,6 +41,7 @@ Etapa 10 concluída no código, só em commits locais. O último envio foi o `71
 | 25/12/2026, `83925bf` | Reprovado: 269 aprovados, 2 reprovados e 1 ignorado. O mesmo commit passou no Windows pela tag `v0.7.0` | Aprovado |
 | 25/12/2026, `f451641` | Aprovado | Aprovado |
 | 26/12/2026, `712d645` | Aprovado: 317 aprovados e 1 ignorado | Aprovado: 326 aprovados e 1 ignorado, na segunda tentativa |
+| 26/12/2026, `bf64e87` | Aprovado: 352 aprovados e 1 ignorado | Aprovado: 362 aprovados e 1 ignorado |
 
 No `83925bf`, os dois testes falharam só em uma das duas execuções. A limpeza recusou uma pasta como alterada. A causa mais provável é a data atrasada que a listagem do Windows pode trazer, e a conferência agora consulta cada item diretamente. O pareamento não concluiu em 12 segundos, sem causa confirmada: não se repetiu em 16 rodadas com carga no macOS. O teste agora espera 40 segundos, dentro do prazo real de 75, e mostra o motivo de cada lado.
 
@@ -210,6 +211,14 @@ A 0.7.1 foi publicada em 25/12/2026 para os dois sistemas. Na primeira tentativa
 
 **Não executado:** restaurar itens da Lixeira, uma pasta pessoal real, iCloud e OneDrive, um segundo disco, os pedidos de permissão do macOS e a tela num Windows real.
 
+### Liberar espaço por disco (26/12/2026)
+
+Pedido do usuário antes da etapa 11: analisar cada HD e SSD e separar o que é seguro apagar do que só ocupa espaço. Usa a leitura, a prévia, a confirmação e a Lixeira da etapa 8, sem afrouxar nenhuma regra. O que é novo: a lista de discos, os dois níveis, os temporários e registros antigos, os sombreados da Steam e o tamanho do que só o sistema remove.
+
+**Verificações (26/12/2026, macOS ARM64):** `cargo test --locked --lib` 368 aprovados e 1 ignorado; `npm test` 119 aprovados; `npm run build` passou (pacote principal com 770,89 kB); `scripts/check-windows.sh` passou, somente tipos. Os testes novos cobrem a separação dos níveis, sobras recentes, uma pasta que mudou depois da prévia, itens forjados fora do lugar exato, cópias de segurança, disco desconhecido e o esquecimento do resultado. A tela foi conferida no Chrome, com dados simulados de três discos, em 760 × 540 com movimento reduzido e em 1160 × 760.
+
+**Não executado:** a procura numa pasta pessoal real, um segundo disco de verdade, a detecção de SSD ou HD, a leitura da Lixeira do Windows e a abertura das telas do sistema: L5.
+
 ## Etapa 9. Workspace
 
 | Item | Situação |
@@ -343,6 +352,9 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | 8 | Só análises pedidas pela pessoa | Ler o disco em segundo plano gastaria bateria e surpreenderia. |
 | 8 | No disco do sistema, só a pasta pessoal | O resto pertence ao sistema e aos programas. |
 | 8 | Outros computadores veem totais, sem nomes de discos ou pastas | É o suficiente para saber onde falta espaço. |
+| 8 | A procura por disco guarda o resultado só na memória | O clique autoriza aquela leitura, e não um acesso permanente ao disco. |
+| 8 | "Seguro" exige um lugar exato conhecido, e não um nome parecido | Uma pasta chamada `temp` pode ser da pessoa. |
+| 8 | O SYNC mostra a Lixeira, mas continua sem esvaziá-la | É a última chance de recuperar algo. Mudar isso enfraqueceria uma garantia e depende de um pedido. |
 | 9 | Cada computador só escreve na própria pasta e busca do outro | Sem mensagem para gravar ou excluir, um par comprometido não altera nada aqui sem as conferências daqui. |
 | 9 | Contagem de versões por computador, e não data | Relógios diferentes fariam uma versão velha vencer. |
 | 9 | O arquivo antigo é movido, nunca substituído | Uma falha em qualquer ponto deixa as duas versões no disco. |
@@ -369,6 +381,7 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | Etapa | Mudança | Motivo |
 | --- | --- | --- |
 | 0 | Atualização de `vite` e `semver` no `package-lock.json`, por `npm audit fix` | Uma falha crítica e uma moderada, ambas só em desenvolvimento. Dentro das faixas já declaradas. |
+| 8 | Recursos `Win32_System_IO` e `Win32_System_Ioctl` do `windows-sys` | Perguntar ao Windows se o disco é SSD ou HD, sem administrador. |
 | 1 | Recurso `backup` do `rusqlite` | Cópia consistente de um banco aberto, pela API do próprio SQLite. |
 | 1 | `tauri-plugin-notification` 2.8.1 (Apache-2.0 ou MIT) | Notificações nativas nos dois sistemas, pelo plugin oficial. Usado só no Rust, sem permissão para o frontend. |
 | 1 | Recurso `Win32_System_Diagnostics_ToolHelp` do `windows-sys` | Lista processos sem abrir o `tasklist` a cada verificação. |

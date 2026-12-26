@@ -149,8 +149,9 @@ Pesquisa prévia: APIs do Windows, ScreenCaptureKit, WebRTC, QUIC, travessia de 
 - Uso por disco e categoria, arquivos grandes, duplicados, downloads antigos, projetos esquecidos e histórico de crescimento.
 - Recomendações separadas em candidatos à limpeza, itens para revisar e itens que não devem ser removidos.
 - Prévia, confirmação, Lixeira e nova verificação antes de cada operação.
+- Procura por HD e SSD, com o que é seguro apagar separado do que precisa de conferência. Implementada depois da 0.7.1, ainda não publicada.
 
-**Estado:** implementado na `feat/sync-1.0`, com validação real pendente (L1 a L4). Funcionamento em [storage.md](storage.md).
+**Estado:** implementado na `feat/sync-1.0`, com validação real pendente (L1 a L5). Funcionamento em [storage.md](storage.md).
 
 **Pronto quando:** nenhum arquivo é removido sem evidência e confirmação. O Assistant explica resultados e não apaga arquivos.
 

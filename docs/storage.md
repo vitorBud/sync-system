@@ -1,8 +1,29 @@
 # Armazenamento
 
-Mostra o que ocupa espaço nas pastas que você autorizar e manda para a Lixeira só o que você escolher e confirmar. A análise nunca começa sozinha.
+Procura o que só ocupa espaço em cada HD ou SSD, mostra o que há nas pastas que você autorizar e manda para a Lixeira só o que você escolher e confirmar. Nenhuma leitura começa sozinha.
 
-## Usar
+## Liberar espaço em cada disco
+
+1. Em **Armazenamento**, **Liberar espaço** lista o disco do sistema e os outros HDs e SSDs fixos, com o espaço livre de cada um. No Windows, também diz se é SSD ou HD.
+2. Use **Procurar neste disco** ou **Procurar em todos os discos**. O clique vale como autorização para aquela leitura, de nomes, tamanhos e datas. Dá para pausar ou cancelar.
+3. Escolha os itens. **Escolher todos os seguros** marca só o primeiro nível.
+4. Abra **Ver prévia** e confirme em **Mandar para a Lixeira**. Valem as mesmas conferências da análise.
+
+| Nível | O que entra |
+| --- | --- |
+| Seguro apagar | Caches conhecidos com 20 MiB ou mais, incluindo os de vídeo do DirectX, da NVIDIA e da AMD, os de navegadores e os sombreados da Steam |
+| Seguro apagar | No Windows, o que está na pasta de temporários há 7 dias sem mudar, e relatórios de erro há 30 dias |
+| Seguro apagar | No macOS, registros de programas sem mudanças há 30 dias |
+| Desnecessário, mas confira | Instaladores e downloads incompletos em Downloads há 30 dias, dependências de projetos parados há 90 dias e os navegadores baixados pelo Playwright e pelo Cypress |
+| Fora do alcance do SYNC | A Lixeira de cada disco, a versão anterior do Windows e os downloads do Windows Update. O SYNC mostra o tamanho, quando o sistema deixa medir, e abre a Lixeira ou a limpeza do Windows |
+
+- No disco do sistema, a procura fica na sua pasta pessoal. Uma Steam instalada em `Arquivos de Programas` não é lida.
+- Pendrives, discos de rede, imagens abertas e volumes escondidos não aparecem. Um disco do Time Machine aparece, mas nada nele é procurado. As pastas do Histórico de Arquivos e das imagens de sistema do Windows também ficam de fora.
+- Sobras com menos de 1 MiB não aparecem, e cada disco mostra os 500 maiores itens.
+- O resultado fica só na memória e some quando o SYNC fecha.
+- Cópias de arquivos, arquivos grandes e o mapa continuam na análise das pastas, abaixo.
+
+## Analisar pastas
 
 1. Em **Armazenamento**, use **Autorizar minha pasta pessoal** ou **Escolher uma pasta**. Esta permissão é separada da Memória.
 2. Use **Analisar agora**. Dá para pausar ou cancelar. Uma análise cancelada não troca o resultado anterior.
@@ -34,9 +55,9 @@ São comparados arquivos com 1 MiB ou mais: primeiro o tamanho, depois três amo
 
 ## O que a análise não abre
 
-- Links e atalhos, outros discos e pastas de rede. Só discos fixos podem ser autorizados.
+- Links e atalhos, discos que não sejam o da pasta escolhida e pastas de rede. Só discos fixos podem ser autorizados.
 - No disco do sistema, tudo o que fica fora da sua pasta pessoal. A tela diz que essa parte não foi lida.
-- Pastas de chaves e senhas, bibliotecas de Fotos, Música e TV, a Lixeira e, no macOS, a pasta Library, com exceção dos caches conhecidos, do Xcode e dos jogos do Steam.
+- Pastas de chaves e senhas, bibliotecas de Fotos, Música e TV, a Lixeira e, no macOS, a pasta Library, com exceção dos caches conhecidos, dos registros de programas, do Xcode e dos jogos do Steam.
 
 A tela mostra quantos itens ficaram de fora e por quê.
 
@@ -80,4 +101,4 @@ O Assistente pode consultar os mesmos totais, se você autorizar a categoria Arm
 
 ## Código
 
-`src-tauri/src/storage`: `place` diz onde entrar e o que pode ser tocado, `scan` lê, `twins` compara, `found` define evidência e grupo, `clean` confere, `trash` fala com a Lixeira e `store` guarda. `connect/service/storage.rs` troca os totais. A tela fica em `src/features/storage`.
+`src-tauri/src/storage`: `place` diz onde entrar e o que pode ser tocado, `scan` lê, `twins` compara, `found` define evidência e grupo, `sweep` procura por disco, `clean` confere, `trash` fala com a Lixeira e `store` guarda. `connect/service/storage.rs` troca os totais. A tela fica em `src/features/storage`.
