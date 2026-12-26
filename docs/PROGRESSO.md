@@ -2,7 +2,7 @@
 
 Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia este arquivo, confira `git status` e `git log` e continue do "Ponto exato".
 
-- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82`, o `aeb28d9`, o `d6d3387`, o `f451641` e, em 26/12/2026, o `712d645` e o `bf64e87`. As versões 0.7.0 e 0.7.1, com as tags, foram autorizadas uma a uma. Novos envios, tags e versões precisam de um novo pedido. Sem merge na `main`.
+- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82`, o `aeb28d9`, o `d6d3387`, o `f451641` e, em 26/12/2026, o `712d645`, o `bf64e87` e o `404cb64`. As versões 0.7.0 e 0.7.1, com as tags, foram autorizadas uma a uma. Novos envios, tags e versões precisam de um novo pedido. Sem merge na `main`.
 - **Ambiente desta execução:** MacBook com Apple Silicon. O código exclusivo do Windows tem os tipos conferidos por `scripts/check-windows.sh`, sem execução dos testes.
 
 ## Etapas
@@ -21,11 +21,11 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | 9 | Workspace | Concluída no código em 25/12/2026; validação física pendente (W1 a W6) |
 | 10 | Jogos | Concluída no código em 26/12/2026; validação física pendente (G1 a G5) |
 | 11 | Qualidade | Concluída no código em 26/12/2026; Windows e aplicativo instalado pendentes (Q1 a Q5) |
-| 12 | Preparação da 1.0 | Não iniciada |
+| 12 | Preparação da 1.0 | Concluída no que não depende do usuário em 26/12/2026; faltam licença, certificados, testes físicos e publicação |
 
 ## Ponto exato
 
-Etapa 11 concluída em commits locais, junto com a procura por disco pedida antes dela. O GitHub está no `bf64e87`. A última versão publicada é a 0.7.1. Novos envios, tags ou publicações precisam de um novo pedido. Próximo: etapa 12, Preparação da 1.0, item 1.
+As doze etapas estão no código e nos documentos. A etapa 12 está em commits locais. O GitHub está no `404cb64`. A última versão publicada é a 0.7.1. Novos envios, tags ou publicações precisam de um novo pedido. Próximo: os critérios da 0.8.0 em [RELEASE.md](RELEASE.md), que começam pelos testes nos computadores do usuário.
 
 Ao testar neste Mac: limite as compilações (`CARGO_BUILD_JOBS=2`), não rode modelos locais grandes e mantenha a tela ligada durante os testes (`caffeinate -u -i`). Na bateria e sem uso, o Mac suspende no meio e derruba os testes de conexão.
 
@@ -44,6 +44,9 @@ Ao testar neste Mac: limite as compilações (`CARGO_BUILD_JOBS=2`), não rode m
 | 25/12/2026, `f451641` | Aprovado | Aprovado |
 | 26/12/2026, `712d645` | Aprovado: 317 aprovados e 1 ignorado | Aprovado: 326 aprovados e 1 ignorado, na segunda tentativa |
 | 26/12/2026, `bf64e87` | Aprovado: 352 aprovados e 1 ignorado | Aprovado: 362 aprovados e 1 ignorado |
+| 26/12/2026, `404cb64` | Aprovado: 372 aprovados e 2 ignorados | Aprovado: 382 aprovados e 2 ignorados |
+
+O trabalho de Linux, que não reprova a verificação, rodou pela primeira vez no `404cb64`: 270 aprovados e 26 reprovados. A causa é uma só: a pasta do Workspace é recusada porque o SYNC não reconhece um disco fixo no Linux. Esses testes passaram a rodar só onde o recurso existe. A conferência no Linux depende do próximo envio.
 
 No `83925bf`, os dois testes falharam só em uma das duas execuções. A limpeza recusou uma pasta como alterada. A causa mais provável é a data atrasada que a listagem do Windows pode trazer, e a conferência agora consulta cada item diretamente. O pareamento não concluiu em 12 segundos, sem causa confirmada: não se repetiu em 16 rodadas com carga no macOS. O teste agora espera 40 segundos, dentro do prazo real de 75, e mostra o motivo de cada lado.
 
@@ -288,6 +291,26 @@ Pedido do usuário antes da etapa 11: analisar cada HD e SSD e separar o que é 
 
 **Limitação conhecida:** se o SYNC abrir com o relógio muito adiantado, a retenção da Memória apaga registros antes da hora.
 
+## Etapa 12. Preparação da 1.0
+
+| Item | Situação |
+| --- | --- |
+| 1. README e documentação | [README](../README.md) para quem usa, com três capturas e dados de exemplo, e [guia para desenvolvedores](desenvolvimento.md) |
+| 2. Políticas e participação | [Privacidade](PRIVACIDADE.md), [contribuição](../CONTRIBUTING.md), [conduta](../CODE_OF_CONDUCT.md), [vulnerabilidades](../SECURITY.md), modelos de issue e de pull request, [roadmap](ROADMAP.md) resumido no começo e **Enviar uma opinião** no aplicativo |
+| 3. Licenças | [Comparação e recomendação](LICENCAS.md). O `LICENSE` não foi criado |
+| 4. Assinatura | `scripts/signing.mjs` e `release.yml` preparados, desligados sem segredos. Custos em [ASSINATURA.md](ASSINATURA.md) |
+| 5. Site e vídeo | `site/`, com publicação só manual e desligada, e [roteiro](VIDEO.md) |
+| 6. Tutoriais | 14 assuntos. Os nomes citados são conferidos por um teste contra a interface, nos dois idiomas |
+| 7. Publicação | [RELEASE.md](RELEASE.md), com ordem, critérios e o que depende do usuário |
+
+**Verificações (26/12/2026, macOS ARM64):** `cargo test --locked --lib` 382 aprovados e 2 ignorados; `npm test` 146 aprovados; `npm run build` passou; `scripts/check-windows.sh` e `scripts/check-linux.sh` passaram, somente tipos; `scripts/check-dependencies.mjs` sem vulnerabilidade conhecida; `git diff --check` limpo; nenhum link local quebrado nos documentos. Um pacote de teste do macOS foi montado com a configuração de publicação e levou o arquivo de licenças. Ele não foi aberto.
+
+**Verificado no Chromium:** o site em 1280 e 390 pixels de largura, sem pedidos a outros endereços e sem achados do axe; os botões novos de Configurações em 1160 × 760 e 760 × 540, em português e inglês, com respostas simuladas.
+
+**Não executado:** a assinatura e a notarização de verdade, o pacote do Windows com o arquivo de licenças, o workflow de publicação com as mudanças novas, a publicação do site e os botões de Configurações no aplicativo instalado.
+
+**Limite dos avisos de licença:** 35 pacotes não trazem o texto da licença no próprio pacote. O arquivo mostra o nome, a versão, a licença e o endereço de cada um.
+
 ## Redesenho da interface
 
 Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel escuro com brilho laranja e esfera em malha, e um mapa em constelação com nós azuis e violeta. Elas serviram de direção, sem copiar telas, textos ou marcas.
@@ -401,6 +424,12 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | 11 | Trocar o idioma recarrega a janela | Evita uma tela com os dois idiomas. O que está em andamento no Rust continua. |
 | 11 | No Linux, o Connect não liga sem um cofre do sistema | Gravar a chave privada em arquivo comum seria menos seguro que nos outros sistemas. |
 | 11 | O CI do Linux não reprova a verificação | É uma avaliação, e não um sistema com suporte. |
+| 12 | Segredos de assinatura pela metade param a publicação | Publicar sem assinatura por engano seria pior do que não publicar. |
+| 12 | O Windows assina pela SSL.com ou pela Microsoft | A SSL.com vende para pessoa física e assina no GitHub. A Microsoft hoje não atende o Brasil, e foi mantida para o caso de mudar. |
+| 12 | A opinião vai para as issues do GitHub | Não cria conta nova, servidor nem coleta dentro do aplicativo. |
+| 12 | Os contatos não mostram e-mail | O repositório é público. Falhas e conduta usam o canal privado do GitHub, que o usuário precisa ligar. |
+| 12 | O site não usa script, cookie nem arquivo de fora | Combina com a política de privacidade e dispensa aviso de cookies. |
+| 12 | A próxima versão sugerida é a 0.8.0, com o que era da 0.9 | Foi tudo feito sobre a mesma base. Separar exigiria desfazer trabalho testado. |
 | UI | Laranja para a ação da pessoa, azul e violeta para dados e conexão | Uma cor por significado deixa claro onde clicar. |
 | UI | Azul e violeta nunca separam estados sozinhos | São próximos para quem não distingue bem as cores. Forma, traço e texto também mudam. |
 | UI | O mapa só mostra o que o SYNC confirmou | Um mapa bonito com ligações inventadas enganaria. |

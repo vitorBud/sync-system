@@ -6,27 +6,32 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 
 ## Situação atual
 
-- **Versões de 25/12/2026:** a 0.7.0 reúne a fundação comum, automações, área de transferência, acesso remoto e armazenamento. A 0.7.1 traz a interface nova. A numeração segue o tema mais avançado; o Assistant (0.3.0) está no código, fora da interface.
-- **Em desenvolvimento:** o andamento fica em [PROGRESSO.md](PROGRESSO.md).
-- **Ainda pendente:** o restante dos checkpoints 2 a 5 e a validação física de Anywhere e Bridge, que seguem em correções após a 0.2.0.
-- **Base automatizada:** 54 testes no frontend e 83 no Rust, todos aprovados no Windows em 21/12/2026. A partir da 0.2.3 eles rodam a cada alteração também num Mac Apple Silicon do GitHub.
-- **Validado em equipamento real, 20/12/2026:** busca compartilhada e envio de arquivo pedido pelo Memory, do Windows para o macOS, na LAN.
-- **Falta principal:** validação em computadores e redes reais do restante, como o sentido de macOS para Windows, revogação, Anywhere e Bridge.
+| | |
+| --- | --- |
+| **Publicado** | 0.7.1: Connect, transferências, Bridge, Memória, automações, área de transferência, acesso remoto, armazenamento e a interface nova |
+| **Na próxima versão, a 0.8.0** | Workspace, Biblioteca com sete lojas, procura do que apagar em cada disco, interface em inglês, tutoriais de todas as funções e melhorias de segurança e desempenho |
+| **Depois, até a 1.0** | Correções dos testes em computadores reais, instaladores assinados e uso prolongado sem problema grave |
+| **Pausado** | Assistente, que está no código e fora da interface |
+| **Sem previsão** | Linux e Steam Deck ([avaliação](linux.md)), celular e Mac com Intel |
+
+Não há datas prometidas. A ordem, os critérios e o que falta estão em [RELEASE.md](RELEASE.md). Para sugerir algo, [abra uma ideia no GitHub](https://github.com/vitorBud/sync-system/issues/new/choose).
+
+O restante desta página é o plano detalhado de cada tema, com o estado técnico.
 
 ## Visão geral
 
-| Versão | Tema | Estado | Depende de |
-| --- | --- | --- | --- |
-| 0.2.0 | Anywhere e consolidação | Em andamento | Validação física |
-| 0.3.0 | Assistant | Planejada | 0.2.0 estável |
-| 0.4.0 | Automation | Publicada na 0.7.0, em validação | Contratos do Assistant |
-| 0.5.0 | Clipboard | Publicada na 0.7.0, em validação | Connect estável |
-| 0.6.0 | Remote | Publicada na 0.7.0, em validação; Windows experimental | Transporte e permissões maduros |
-| 0.7.0 | Storage | Publicada na 0.7.0, em validação | Personal Index ampliado |
-| 0.8.0 | Workspace | Implementada, sem publicação; validação física pendente | Memory, Connect e Git |
-| Contínua | Gaming | Implementada, sem publicação; validação física pendente | APIs oficiais de cada plataforma |
-| 0.9.0 | Optimization | Planejada | Funcionalidades principais prontas |
-| 1.0.0 | Primeiro lançamento estável | Planejada | Todos os critérios de estabilidade |
+| Tema do plano | Estado |
+| --- | --- |
+| 0.2.0 · Anywhere e consolidação | Publicado; validação física em andamento |
+| 0.3.0 · Assistant | No código, fora da interface |
+| 0.4.0 · Automation | Publicado na 0.7.0, em validação |
+| 0.5.0 · Clipboard | Publicado na 0.7.0, em validação |
+| 0.6.0 · Remote | Publicado na 0.7.0, em validação; mostrar a tela de um Windows é experimental |
+| 0.7.0 · Storage | Publicado, em validação; a procura por disco sai na 0.8.0 |
+| 0.8.0 · Workspace | Pronto no código; validação física pendente |
+| Gaming | Pronto no código; validação física pendente |
+| 0.9.0 · Optimization | Pronto no código e sai na 0.8.0; medições no Windows e em uso real pendentes |
+| 1.0.0 · Primeira versão estável | Documentos, site e assinatura preparados; depende dos critérios de [RELEASE.md](RELEASE.md) |
 
 ## 0.2.0 · SYNC Anywhere
 
@@ -193,6 +198,8 @@ O SYNC não estima conquistas, horas ou disponibilidade que a plataforma não in
 - Política de privacidade, modelo de segurança e licença open source.
 - Documentação para usuários e desenvolvedores, guia de contribuição e modelos de issues e pull requests.
 - Site, vídeo, capturas de tela e canal de feedback.
+
+**Estado:** a configuração guiada, a documentação, as políticas, o site e a preparação da assinatura estão prontos na `feat/sync-1.0`. Faltam a licença, os certificados, a gravação do vídeo e a publicação, que dependem de decisão do autor.
 
 **Pronto quando:** os critérios de estabilidade foram cumpridos em uso real prolongado, e não apenas quando a lista de funções estiver completa.
 

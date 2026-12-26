@@ -30,7 +30,7 @@ Os bancos do SYNC não são cifrados. Quem entra na conta da pessoa no sistema c
 
 ## Comandos da interface
 
-Os 251 comandos registrados foram revistos em 26/12/2026. Os últimos seis tratam do idioma, do reinício e de bancos danificados, e nenhum recebe caminho ou texto livre.
+Os 253 comandos registrados foram revistos em 26/12/2026. Os últimos oito tratam do idioma, do reinício, de bancos danificados, da página de opiniões e do arquivo de licenças, e nenhum recebe caminho, endereço ou texto livre.
 
 - `desktop::may_call` decide antes de qualquer comando. A janela principal usa todos. O aviso de acesso remoto usa quatro: consultar, mover, encerrar e ler o idioma. Qualquer outra janela não usa nenhum. Antes, oito comandos sem essa conferência, entre eles o de salvar ajustes, aceitavam qualquer janela do aplicativo.
 - Nenhum comando recebe SQL, um programa ou uma linha de comando para o terminal. Caminhos vêm da janela do sistema ou de um item que o SYNC já conhece.
@@ -60,15 +60,15 @@ Em 26/12/2026, a primeira conferência achou sete avisos de vulnerabilidade em q
 
 Restam seis avisos sem falha explorável conhecida no SYNC. `chrono`, `proc-macro-error`, `zbus_names`, `zvariant` e `zvariant_derive` não têm mais manutenção. `glib` tem um erro numa função que só existe no Linux e espera a troca da versão pelo Tauri.
 
-As licenças são permissivas, com exceção de cinco pacotes em MPL-2.0, que pede a publicação de mudanças feitas neles. O SYNC não os altera. A fonte Figtree usa a OFL-1.1.
+As licenças são permissivas, com exceção de cinco pacotes em MPL-2.0, que pede a publicação de mudanças feitas neles. O SYNC não os altera. A fonte Figtree usa a OFL-1.1. Os avisos de licença acompanham os instaladores a partir da próxima versão.
 
 ## Riscos aceitos
 
-- Sem assinatura da Apple ou de um certificado do Windows, o sistema avisa ao instalar, e a pessoa não consegue confirmar a origem pelo próprio sistema.
+- Sem assinatura da Apple ou de um certificado do Windows, o sistema avisa ao instalar, e a pessoa não consegue confirmar a origem pelo próprio sistema. O workflow está preparado para assinar quando houver certificados ([ASSINATURA.md](ASSINATURA.md)).
 - Alguém na rede local pode atrapalhar o Connect, sem conseguir entrar.
 - Entre a última conferência de um arquivo e a ida para a Lixeira há um intervalo muito curto.
 - O SYNC não protege contra um programa malicioso já instalado na mesma conta.
 
 ## Avisar sobre uma falha
 
-O canal de contato entra com a política de vulnerabilidades, na preparação da 1.0. Até lá, não publique detalhes de uma falha numa issue aberta.
+Siga a [política de vulnerabilidades](../SECURITY.md). O aviso é privado, pelo GitHub. Não publique detalhes numa issue aberta.

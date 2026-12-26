@@ -348,6 +348,14 @@ Use uma pasta criada para o teste até o W4 passar.
 1. Autorize na Memória uma pasta com dezenas de milhares de arquivos e anote o tempo da primeira leitura.
 2. Busque um nome e altere um arquivo. **Esperado:** a busca responde na hora e a mudança aparece em segundos.
 
+### Z1. Primeira versão assinada (Mac e um Windows)
+
+Depende dos certificados descritos em [ASSINATURA.md](ASSINATURA.md).
+
+1. Publique uma versão pequena com os segredos criados. **Esperado:** o workflow confere a assinatura e, no Mac, a notarização.
+2. Baixe pelo navegador num computador que nunca teve o SYNC e abra. **Esperado:** o Mac não pede "Abrir Mesmo Assim". No Windows, as propriedades do instalador mostram quem assinou. O SmartScreen ainda pode avisar.
+3. Atualize um Mac com a versão anterior. **Esperado:** os pareamentos continuam. Anote se o macOS pediu de novo as Chaves, a Gravação de Tela ou a Acessibilidade.
+
 ## Resultados
 
 | Data | Roteiro | Versões | Computadores | Resultado |
