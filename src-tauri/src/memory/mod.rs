@@ -47,6 +47,17 @@ pub(crate) fn restore_copy(app: &AppHandle, id: &str) -> bool {
         .is_ok_and(|status| matches!(status.database, models::DatabaseStatus::Available { .. }))
 }
 
+pub(crate) fn is_damaged(app: &AppHandle) -> bool {
+    local_directory(app).is_ok_and(|directory| db::is_damaged(&directory))
+}
+
+pub(crate) fn start_over(app: &AppHandle) -> bool {
+    let service = app.state::<MemoryService>().inner().clone();
+    local_directory(app)
+        .and_then(|directory| service.start_over(&directory))
+        .is_ok_and(|status| matches!(status.database, models::DatabaseStatus::Available { .. }))
+}
+
 pub(crate) fn measure(app: &AppHandle) -> Option<crate::core::diagnostics::Database> {
     app.state::<MemoryService>()
         .with_connection(|connection| db::measure(connection))

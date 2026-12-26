@@ -22,7 +22,7 @@ use std::{
 use tauri::{App, AppHandle, Emitter, Manager};
 
 use crate::{
-    core::{backup::Copy, events::Events},
+    core::{backup::Copy, database, events::Events},
     memory::{models::MemoryError, service::MemoryService},
 };
 use commands::ConnectError;
@@ -79,7 +79,27 @@ pub(crate) fn copies(app: &AppHandle) -> Vec<Copy> {
         .map_or_else(Vec::new, |directory| store::COPIES.list(directory))
 }
 
+pub(crate) fn is_damaged(app: &AppHandle) -> bool {
+    app.state::<Managed>()
+        .directory
+        .as_deref()
+        .is_some_and(|directory| database::is_damaged(directory, &store::COPIES))
+}
+
 pub(crate) fn restore_copy(app: &AppHandle, id: &str) -> bool {
+    replace(app, |directory| {
+        store::COPIES.restore(directory, id, store::without_permissions)
+    })
+}
+
+/// Recomeça sem pareamentos e desligado. Só um arquivo danificado pode ser trocado assim.
+pub(crate) fn start_over(app: &AppHandle) -> bool {
+    replace(app, |directory| {
+        database::start_over(directory, &store::COPIES)
+    })
+}
+
+fn replace(app: &AppHandle, change: impl FnOnce(&Path) -> std::io::Result<()>) -> bool {
     let state = app.state::<Managed>();
     let Some(directory) = state.directory.as_deref() else {
         return false;
@@ -88,11 +108,7 @@ pub(crate) fn restore_copy(app: &AppHandle, id: &str) -> bool {
         let Ok(mut current) = state.connect.write() else {
             return false;
         };
-        if current.is_some()
-            || store::COPIES
-                .restore(directory, id, store::without_permissions)
-                .is_err()
-        {
+        if current.is_some() || change(directory).is_err() {
             return false;
         }
         *current = open(app, directory);

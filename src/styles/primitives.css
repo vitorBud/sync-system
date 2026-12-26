@@ -188,6 +188,8 @@ button:disabled {
 .sync-dialog { max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 
 /* Escolha da cópia de segurança a restaurar. */
+.recovery-notice { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 10px 16px; }
+.recovery-notice p { flex: 1 1 260px; margin: 0; }
 .recovery-choice { display: grid; gap: 6px; margin-block: var(--space-4); }
 
 /* Seções recolhíveis fora da Memória usam o chevron do sistema no lugar do triângulo nativo. */

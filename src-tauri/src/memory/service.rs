@@ -73,12 +73,25 @@ impl MemoryService {
 
     /// Troca um banco que não abre por uma cópia de segurança e tenta abrir de novo.
     pub(crate) fn restore_copy(&self, directory: &Path, id: &str) -> MemoryResult<MemoryStatus> {
+        self.replace(directory, || db::restore(directory, id))
+    }
+
+    /// Recomeça vazio e desligado. Só um arquivo danificado pode ser trocado assim.
+    pub(crate) fn start_over(&self, directory: &Path) -> MemoryResult<MemoryStatus> {
+        self.replace(directory, || db::start_over(directory))
+    }
+
+    fn replace(
+        &self,
+        directory: &Path,
+        change: impl FnOnce() -> MemoryResult<()>,
+    ) -> MemoryResult<MemoryStatus> {
         {
             let state = self.lock()?;
             if !matches!(*state, Database::Unavailable(_)) {
                 return Err(MemoryError::RestoreFailed);
             }
-            db::restore(directory, id)?;
+            change()?;
         }
         self.initialize(Ok(directory.to_owned()))
     }

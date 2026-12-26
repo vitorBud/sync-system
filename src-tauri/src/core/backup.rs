@@ -235,23 +235,7 @@ impl Source {
             flush(&prepared)?;
 
             let current = directory.join(self.file);
-            let aside = folder.join(format!("{}-replaced-{}.sqlite3", self.name, now_ms()));
-            // Um diário pendente pertence ao banco antigo e corromperia o restaurado.
-            for suffix in ["-journal", "-wal", "-shm"] {
-                let name = |path: &Path| {
-                    let mut value = path.as_os_str().to_owned();
-                    value.push(suffix);
-                    PathBuf::from(value)
-                };
-                match fs::rename(name(&current), name(&aside)) {
-                    Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-                    _ => {}
-                }
-            }
-            match fs::rename(&current, &aside) {
-                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
-                _ => {}
-            }
+            let aside = self.set_aside(directory)?;
             fs::rename(&prepared, &current).inspect_err(|_| {
                 let _ = fs::rename(&aside, &current);
             })
@@ -260,6 +244,26 @@ impl Source {
             let _ = fs::remove_file(&prepared);
         }
         result
+    }
+
+    /// Guarda o banco atual entre as cópias, junto com o diário dele. Nada é apagado aqui.
+    pub(crate) fn set_aside(&self, directory: &Path) -> io::Result<PathBuf> {
+        let folder = self.folder(directory, true)?;
+        let current = directory.join(self.file);
+        let aside = folder.join(format!("{}-replaced-{}.sqlite3", self.name, now_ms()));
+        // Um diário pendente pertence ao banco antigo e corromperia o que entrar no lugar.
+        for suffix in ["-journal", "-wal", "-shm", ""] {
+            let name = |path: &Path| {
+                let mut value = path.as_os_str().to_owned();
+                value.push(suffix);
+                PathBuf::from(value)
+            };
+            match fs::rename(name(&current), name(&aside)) {
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+        }
+        Ok(aside)
     }
 
     /// Apaga todas as cópias deste banco, inclusive os arquivos substituídos numa restauração.

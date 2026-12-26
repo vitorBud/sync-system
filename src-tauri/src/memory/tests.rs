@@ -1489,3 +1489,34 @@ impl Fixture {
             .unwrap();
     }
 }
+
+#[test]
+fn a_damaged_memory_without_copies_can_start_over_and_an_intact_one_cannot() {
+    let temp = tempfile::tempdir().unwrap();
+    let directory = temp.path().join("storage");
+    let service = MemoryService::new();
+    service.initialize(Ok(directory.clone())).unwrap();
+    service.enable(true, CONSENT_VERSION).unwrap();
+    assert!(service.start_over(&directory).is_err());
+    drop(service);
+    let path = directory.join("memory.sqlite3");
+    let mut bytes = fs::read(&path).unwrap();
+    bytes[..100].fill(0x5a);
+    fs::write(&path, &bytes).unwrap();
+
+    let service = MemoryService::new();
+    let status = service.initialize(Ok(directory.clone())).unwrap();
+    assert!(matches!(
+        status.database,
+        DatabaseStatus::Unavailable { .. }
+    ));
+    let status = service.start_over(&directory).unwrap();
+    assert!(matches!(status.database, DatabaseStatus::Available { .. }));
+    assert!(!status.enabled);
+    let kept = fs::read_dir(directory.join("backups"))
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap();
+    assert_eq!(fs::read(kept.path()).unwrap(), bytes);
+}

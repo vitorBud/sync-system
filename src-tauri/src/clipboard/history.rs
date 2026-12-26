@@ -41,9 +41,10 @@ fn unavailable() -> io::Error {
 impl History {
     pub(super) fn open(directory: Option<&Path>) -> Self {
         Self(directory.and_then(|path| {
-            database::open(path, &SOURCE, &[include_str!("schema.sql")])
-                .ok()
-                .map(|db| (Mutex::new(db), path.to_owned()))
+            let db = database::open(path, &SOURCE, &[include_str!("schema.sql")]).ok()?;
+            // Uma cópia guardaria o que foi copiado por mais tempo do que a pessoa escolheu.
+            let _ = SOURCE.purge(path);
+            Some((Mutex::new(db), path.to_owned()))
         }))
     }
 

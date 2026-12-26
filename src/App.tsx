@@ -24,6 +24,7 @@ import { actionCount, pendingActions } from './features/connect/pending';
 import { RemoteProvider } from './features/remote/useRemote';
 import { RemoteComputersProvider } from './features/controls/useRemoteComputers';
 import { CommandCenter } from './features/commands/CommandCenter';
+import { Restarted } from './features/recovery/Restarted';
 import { InitialSetup } from './features/setup/InitialSetup';
 import { isPaletteShortcut } from './features/commands/commands';
 
@@ -209,6 +210,7 @@ export function App() {
     <InitialSetup open={setupOpen} onOpen={openSetup} onClose={closeSetup} />
     <main className="app-content" data-view={view} ref={content} tabIndex={-1} aria-label={viewTitle(view)}>
       {error && <p className="control-feedback" role="alert">{error}</p>}
+      <Restarted />
       {route.visited.map(page => <Activity key={page} mode={page === view ? 'visible' : 'hidden'}>
         <div className="app-page" data-panel={page} data-enter={page === view ? route.direction : undefined}>
           <Page>{pages[page]}</Page>

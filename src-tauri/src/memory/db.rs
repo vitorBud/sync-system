@@ -174,6 +174,14 @@ pub(super) fn restore(directory: &Path, id: &str) -> MemoryResult<()> {
         .map_err(|_| MemoryError::RestoreFailed)
 }
 
+pub(super) fn is_damaged(directory: &Path) -> bool {
+    crate::core::database::is_damaged(directory, &COPIES)
+}
+
+pub(super) fn start_over(directory: &Path) -> MemoryResult<()> {
+    crate::core::database::start_over(directory, &COPIES).map_err(|_| MemoryError::RestoreFailed)
+}
+
 /// Dados apagados ou revogados não podem continuar nas cópias de segurança.
 pub(super) fn forget_copies(connection: &Connection) -> MemoryResult<()> {
     let directory = directory_of(connection).ok_or(MemoryError::StorageUnavailable)?;
