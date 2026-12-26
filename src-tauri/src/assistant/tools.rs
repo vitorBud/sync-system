@@ -54,12 +54,6 @@ a pessoa confirma ou recusa. Não peça confirmação por texto antes de chamar 
 - Se a pessoa recusar, aceite e não insista.
 - Se houver mais de um alvo possível, pergunte qual.";
 
-pub(super) const SYSTEM_WITHOUT_TOOLS: &str = "\
-Você é o Assistente do SYNC, um aplicativo que organiza os computadores de uma pessoa. Responda em \
-português do Brasil, de forma direta e curta. O modelo escolhido não usa ferramentas, então você \
-não tem acesso aos computadores, arquivos ou projetos. Se a pergunta depender deles, diga isso e \
-sugira escolher um modelo com suporte a ferramentas.";
-
 fn tool(name: &str, description: &str, properties: Value, required: &[&str]) -> Value {
     json!({
         "name": name,
@@ -169,12 +163,6 @@ pub(super) fn definitions() -> Value {
             &["device"],
         ),
         tool(
-            "open_remote_access",
-            "Abre o acesso remoto a um computador pelo RustDesk. Exige a confirmação da pessoa.",
-            json!({ "device": reference("Computador") }),
-            &["device"],
-        ),
-        tool(
             "launch_game",
             "Abre um jogo neste computador. Exige a confirmação da pessoa.",
             json!({ "game": reference("Jogo de search_games") }),
@@ -224,19 +212,18 @@ pub(super) fn definitions() -> Value {
 /// O que pode sair daqui nesta conversa. Lido de novo a cada consulta.
 #[derive(Clone, Default)]
 pub(super) struct Policy {
-    pub(super) external: bool,
     pub(super) categories: BTreeSet<Category>,
-    /// Computadores cujos donos permitem o uso das cópias com um provedor externo.
+    /// Computadores cujos donos permitem o uso das cópias pelo Assistente.
     pub(super) owners: HashSet<String>,
 }
 
 impl Policy {
     pub(super) fn allows(&self, category: Category) -> bool {
-        !self.external || self.categories.contains(&category)
+        self.categories.contains(&category)
     }
 
     pub(super) fn allows_owner(&self, fingerprint: &str) -> bool {
-        !self.external || self.owners.contains(fingerprint)
+        self.owners.contains(fingerprint)
     }
 }
 
@@ -679,7 +666,6 @@ impl Desk<'_> {
             insert(&mut map, "last_seen", time(computer.last_seen_at_utc_ms));
             insert(&mut map, "last_copy", time(computer.copied_at_utc_ms));
             if computer.reach != Reach::ThisComputer {
-                map.insert("remote_access".into(), computer.remote_access.into());
                 let others = relays - usize::from(computer.reach == Reach::Responding);
                 let wake = computer.wake_here || (computer.fingerprint.is_some() && others > 0);
                 map.insert("can_try_wake".into(), wake.into());
@@ -963,7 +949,6 @@ impl Desk<'_> {
                 self.require(Category::of(topic))?;
                 vec![Some(topic)]
             }
-            None if !self.policy.external => vec![None],
             None => [
                 Topic::Files,
                 Topic::Projects,
@@ -1145,24 +1130,6 @@ impl Desk<'_> {
                 )
             }
             "request_wake" => self.wake(&parse(input)?)?,
-            "open_remote_access" => {
-                let ByDevice { device } = parse(input)?;
-                let (computer, _) = self.computer(&device)?;
-                let device = computer
-                    .registered
-                    .filter(|_| computer.remote_access)
-                    .ok_or(
-                        "Este computador não tem o acesso remoto configurado em Dispositivos.",
-                    )?;
-                (
-                    Action::OpenRemoteAccess { device },
-                    card(
-                        "Abrir acesso remoto",
-                        computer.name,
-                        "Abre o RustDesk deste computador e pede a conexão. A sessão depende do outro lado.".into(),
-                    ),
-                )
-            }
             "launch_game" => {
                 let ByGame { game } = parse(input)?;
                 let (game, title) = self.game(&game)?;

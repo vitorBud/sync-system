@@ -9,7 +9,7 @@ import { AnswerText, Proposal, SourceRow, ToolStep, type Cited, type Places } fr
 import { assistantApi, type Problem, type Source, type Status } from './api';
 import { AssistantSetup } from './AssistantSetup';
 import { citedSources } from './markdown';
-import { needsEmergency, problems, runningText, tokensText, usedTokens, type ProblemAction } from './text';
+import { problems, runningText, tokensText, usedTokens, type ProblemAction } from './text';
 import { groupTurns, sourcesByName, type Turn } from './turns';
 import { useAssistant, type LiveNow } from './useAssistant';
 import './assistant.css';
@@ -24,21 +24,20 @@ const actionLabels: Record<ProblemAction, string> = {
   retry: 'Tentar de novo', settings: 'Abrir IA do Assistente', usage: 'Gerenciar uso', new: 'Nova conversa', raise: 'Liberar mais uma cota',
 };
 
-function ProblemNote({ problem, external, onAction, onEmergency }: {
-  problem: Problem; external: boolean; onAction: (action: ProblemAction) => void; onEmergency?: () => void;
+function ProblemNote({ problem, onAction }: {
+  problem: Problem; onAction: (action: ProblemAction) => void;
 }) {
   const { text, action } = problems[problem];
   return <div className="assistant-problem" role="status">
-    <Icon name="info" /><p>{problem === 'network' && !external ? 'O modelo deste computador parou de responder. Tente de novo.' : text}</p>
+    <Icon name="info" /><p>{text}</p>
     <div>
       {action && <button type="button" className="ui-button" onClick={() => onAction(action)}>{actionLabels[action]}</button>}
-      {onEmergency && <button type="button" className="ui-button" onClick={onEmergency}>Perguntar à IA de emergência</button>}
     </div>
   </div>;
 }
 
-function TurnView({ turn, sources, live, external, places, onDecide, children }: {
-  turn: Turn; sources: Map<string, Source>; live: LiveNow | null; external: boolean; places: Places;
+function TurnView({ turn, sources, live, places, onDecide, children }: {
+  turn: Turn; sources: Map<string, Source>; live: LiveNow | null; places: Places;
   onDecide: (id: string, approved: boolean) => Promise<void>; children?: React.ReactNode;
 }) {
   const prefix = useId();
@@ -59,7 +58,7 @@ function TurnView({ turn, sources, live, external, places, onDecide, children }:
       <time dateTime={new Date(turn.atUtcMs).toISOString()}>{formatDateTime(turn.atUtcMs)}</time></div>
     <div className="assistant-answer">
       {turn.parts.map(part => part.type === 'text' ? <AnswerText key={'t' + part.id} text={part.text} cited={cited} />
-        : <ToolStep key={part.id} result={part.result} external={external} />)}
+        : <ToolStep key={part.id} result={part.result} />)}
       {live?.text && <AnswerText text={live.text} cited={cited} />}
       {live?.proposal ? <Proposal key={live.proposal.id} live={live} onDecide={onDecide} />
         : live && <p className="motion-loading assistant-working" role="status">{live.tool ? runningText(live.tool) : live.text ? 'Escrevendo…' : 'Pensando…'}</p>}
@@ -79,7 +78,6 @@ function Composer({ blocked, live, status, conversation, onSend, onStop, onSetup
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
-  const local = conversation?.conversation.provider === 'ollama';
   const model = conversation?.conversation.model ?? status.chatgpt.model;
 
   useLayoutEffect(() => {
@@ -107,10 +105,10 @@ function Composer({ blocked, live, status, conversation, onSend, onStop, onSetup
     {live ? <button type="button" className="ui-button" onClick={onStop}>Parar</button>
       : <button type="submit" className="ui-button ui-button-primary" disabled={blocked || sending || !text.trim()}>Enviar</button>}
     <p className="assistant-using">
-      <span>{local ? 'IA de emergência, neste computador' : 'Usando o plano do ChatGPT'}</span>
+      <span>Usando o plano do ChatGPT</span>
       {model && <button type="button" className="text-link" title="IA do Assistente" onClick={onSetup}>{model}</button>}
-      {!!spent && <span>{tokensText(spent)}{local ? '' : ` de ${tokensText(conversation.conversation.tokenLimit)}`} tokens</span>}
-      {!local && <button type="button" className="text-link" onClick={onUsage}>Gerenciar uso</button>}
+      {!!spent && <span>{tokensText(spent)} de {tokensText(conversation.conversation.tokenLimit)} tokens</span>}
+      <button type="button" className="text-link" onClick={onUsage}>Gerenciar uso</button>
     </p>
   </form>;
 }
@@ -141,7 +139,6 @@ export function Assistant(places: Places) {
   const turns = useMemo(() => groupTurns(opened?.messages ?? []), [opened]);
   const sources = useMemo(() => sourcesByName(opened?.messages ?? []), [opened]);
   const liveHere = live && live.conversation === selected ? live : null;
-  const external = opened?.conversation.provider !== 'ollama';
   const ready = !!status?.chatgpt.signedIn && !!status.chatgpt.consent && !!status.chatgpt.model;
   const consent = status?.chatgpt.consent?.join();
 
@@ -161,11 +158,11 @@ export function Assistant(places: Places) {
   }, [turns, live]);
   useLayoutEffect(() => { follow.current = true; }, [selected]);
 
-  async function send(text: string, emergency = false) {
+  async function send(text: string) {
     follow.current = true;
     state.setError('');
     try {
-      const id = await assistantApi.send(emergency ? null : selected, text, emergency);
+      const id = await assistantApi.send(selected, text);
       select(id);
       await Promise.all([state.refresh(), state.read(), state.list()]);
       return true;
@@ -187,8 +184,6 @@ export function Assistant(places: Places) {
     });
   }
 
-  const askEmergency = (question: string) => status?.emergency ? void send(question, true) : setDialog('setup');
-
   if (!native) return <div className="module assistant-unavailable"><p>O Assistente funciona no aplicativo instalado.</p></div>;
   if (!status) return <div className="module assistant-unavailable">{state.error
     ? <p className="control-feedback" role="alert">{state.error}</p> : <p className="motion-loading" role="status">Abrindo o Assistente…</p>}</div>;
@@ -196,7 +191,7 @@ export function Assistant(places: Places) {
   const last = turns.at(-1);
   // Uma resposta que ficou aberta sem ninguém respondendo foi interrompida, como ao fechar o SYNC.
   const problem = last && !liveHere ? last.problem ?? (last.open ? 'cancelled' : null) : null;
-  const canAsk = selected ? !!opened && !blocked && !(external && !ready) : ready;
+  const canAsk = selected ? !!opened && !blocked && ready : ready;
   const showProblem = problem ?? (selected && !liveHere ? blocked : null);
 
   return <div className="assistant">
@@ -206,7 +201,7 @@ export function Assistant(places: Places) {
         value={state.term} onChange={event => state.setTerm(event.target.value)} />
       <ul>{conversations?.map(item => <li key={item.id}><button type="button" aria-current={item.id === selected || undefined} onClick={() => select(item.id)}>
         <span>{maskedText(item.title)}</span>
-        <small>{live?.conversation === item.id ? 'Respondendo…' : formatDateTime(item.updatedAtUtcMs)}{item.provider === 'ollama' ? ' · emergência' : ''}</small>
+        <small>{live?.conversation === item.id ? 'Respondendo…' : formatDateTime(item.updatedAtUtcMs)}</small>
       </button></li>)}</ul>
       {conversations && !conversations.length && <p>{state.term ? 'Nenhuma conversa encontrada.' : 'As conversas ficam só neste computador.'}</p>}
       <div className="assistant-list-footer">
@@ -239,9 +234,8 @@ export function Assistant(places: Places) {
         </div>}
         {selected && !opened && !state.error && <p className="motion-loading" role="status">Abrindo a conversa…</p>}
         {turns.map(turn => <TurnView key={turn.id} turn={turn} sources={sources} live={turn === last ? liveHere : null}
-          external={external} places={places} onDecide={async (id, approved) => { await assistantApi.decide(id, approved).catch(fail); }}>
-          {turn === last && showProblem && <ProblemNote problem={showProblem} external={external} onAction={act}
-            onEmergency={external && needsEmergency(showProblem) && !live ? () => askEmergency(turn.question) : undefined} />}
+          places={places} onDecide={async (id, approved) => { await assistantApi.decide(id, approved).catch(fail); }}>
+          {turn === last && showProblem && <ProblemNote problem={showProblem} onAction={act} />}
         </TurnView>)}
       </div>
       {state.error && <p className="control-feedback" role="alert">{state.error}</p>}

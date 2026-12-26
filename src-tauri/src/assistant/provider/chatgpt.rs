@@ -27,7 +27,7 @@ pub(super) struct Chatgpt {
 impl Chatgpt {
     pub(super) fn new(account: Arc<Account>) -> Result<Self, Problem> {
         Ok(Self {
-            client: http(false)?,
+            client: http()?,
             address: ADDRESS.into(),
             access: Box::new(move |renew, cancel| account.access(renew, cancel)),
         })
@@ -247,9 +247,6 @@ impl Provider for Chatgpt {
                 Some(Model {
                     id: id.into(),
                     name: model["display_name"].as_str().unwrap_or(id).into(),
-                    tools: None,
-                    bytes: None,
-                    heavy: false,
                 })
             })
             .collect())
@@ -258,12 +255,15 @@ impl Provider for Chatgpt {
 
 #[cfg(test)]
 mod tests {
-    use super::super::fixture::{exchange, serve, Exchange};
+    use super::super::{
+        fixture::{exchange, serve, Exchange},
+        plain_http,
+    };
     use super::*;
 
     fn client(address: String) -> Chatgpt {
         Chatgpt {
-            client: http(true).unwrap(),
+            client: plain_http(),
             address,
             access: Box::new(|renew, _| {
                 Ok(Zeroizing::new(if renew { "novo" } else { "atual" }.into()))

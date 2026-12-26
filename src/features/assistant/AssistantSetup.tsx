@@ -4,11 +4,11 @@ import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { formatDateTime } from '../memory/time';
 import { assistantApi, errorText, type Category, type Model, type Status } from './api';
-import { categories, categoryLabels, readable, sizeText, tokensText } from './text';
+import { categories, categoryLabels, readable, tokensText } from './text';
 
 const limits = [100_000, 200_000, 500_000, 1_000_000];
 
-function useModels(provider: 'chatgpt' | 'ollama', enabled: boolean) {
+function useModels(enabled: boolean) {
   const [models, setModels] = useState<Model[]>();
   const [error, setError] = useState('');
   const [round, setRound] = useState(0);
@@ -16,10 +16,10 @@ function useModels(provider: 'chatgpt' | 'ollama', enabled: boolean) {
     if (!enabled) return;
     let active = true;
     setError('');
-    assistantApi.models(provider).then(found => { if (active) setModels(found); })
+    assistantApi.models('chatgpt').then(found => { if (active) setModels(found); })
       .catch(cause => { if (active) { setModels(undefined); setError(errorText(cause)); } });
     return () => { active = false; };
-  }, [provider, enabled, round]);
+  }, [enabled, round]);
   return { models, error, again: () => setRound(value => value + 1) };
 }
 
@@ -33,8 +33,7 @@ export function AssistantSetup({ status, onStatus, onClose }: {
   const [error, setError] = useState('');
   const [wanted, setWanted] = useState<Category[]>(chatgpt.consent ?? []);
   const [preview, setPreview] = useState<{ category: Category; text?: string; error?: string }>();
-  const offered = useModels('chatgpt', chatgpt.signedIn);
-  const local = useModels('ollama', true);
+  const offered = useModels(chatgpt.signedIn);
   const changed = !chatgpt.consent || wanted.length !== chatgpt.consent.length || wanted.some(item => !chatgpt.consent!.includes(item));
 
   async function perform(operation: () => Promise<Status>, done = '') {
@@ -72,10 +71,6 @@ export function AssistantSetup({ status, onStatus, onClose }: {
       .then(text => ({ category, text }), cause => ({ category, error: errorText(cause) }));
     setPreview(current => current?.category === category ? next : current);
   }
-
-  const chosen = local.models?.find(model => model.id === status.emergency);
-  const light = local.models?.filter(model => !model.heavy && model.tools !== false)
-    .sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0))[0];
 
   return <Dialog title="IA do Assistente" className="assistant-setup" busy={busy} onCancel={() => {
     if (waiting) void assistantApi.cancelSignIn();
@@ -140,24 +135,6 @@ export function AssistantSetup({ status, onStatus, onClose }: {
           onClick={() => void perform(async () => { const next = await assistantApi.consent(null); setWanted([]); return next; }, 'Autorização retirada. O que já foi enviado não volta.')}>Retirar tudo</button>}
       </div>
     </section>}
-
-    <section aria-labelledby="assistant-emergency">
-      <h3 id="assistant-emergency">IA de emergência, neste computador</h3>
-      <p>Para quando o ChatGPT não puder responder. Usa um modelo do Ollama, só quando você pedir, e nada sai daqui. Ocupa bastante memória enquanto responde e é liberado cerca de um minuto depois.</p>
-      {local.error ? <p className="module-note" role="status">{local.error}{' '}
-        <button type="button" className="text-link" onClick={local.again}>Procurar de novo</button></p>
-        : !local.models ? <p className="motion-loading" role="status">Procurando modelos do Ollama…</p>
-        : !local.models.length ? <p className="module-note">O Ollama está aberto, mas sem modelos. Instale um pequeno, de 2 a 3 GB.</p>
-        : <label className="assistant-field">Modelo de emergência
-          <select className="orb-motion-select" value={status.emergency ?? ''} disabled={busy}
-            onChange={event => void perform(() => assistantApi.setModel('ollama', event.target.value))}>
-            {!chosen && <option value="">Escolha um modelo</option>}
-            {local.models.map(model => <option key={model.id} value={model.id}>
-              {model.name}{model.bytes ? ` · ${sizeText(model.bytes)}` : ''}{model.heavy ? ' · pesado para este computador' : model === light ? ' · recomendado' : ''}</option>)}
-          </select></label>}
-      {chosen?.heavy && <p className="control-feedback" role="status">Este modelo ocupa boa parte da memória deste computador e pode deixar tudo lento.{light ? ` Prefira o ${light.name}.` : ' Prefira um de até 3 GB.'}</p>}
-      {chosen?.tools === false && <p className="control-feedback" role="status">Este modelo não faz consultas. Ele conversa, mas não enxerga os dados do SYNC.</p>}
-    </section>
 
     <section aria-labelledby="assistant-limit">
       <h3 id="assistant-limit">Limite por conversa</h3>

@@ -100,7 +100,7 @@ function CardText({ card }: { card: Card }) {
   </>;
 }
 
-export function ToolStep({ result, external }: { result: ToolResult; external: boolean }) {
+export function ToolStep({ result }: { result: ToolResult }) {
   return <>
     {result.decided && <div className="assistant-card" data-failed={result.decided.failed || undefined}>
       <CardText card={result.decided.card} />
@@ -108,7 +108,7 @@ export function ToolStep({ result, external }: { result: ToolResult; external: b
     </div>}
     <details className="assistant-step">
       <summary><Icon name={result.error && !result.decided ? 'info' : 'search'} />{doneText(result)}</summary>
-      <p>{external ? 'Texto enviado ao ChatGPT:' : 'Texto entregue ao modelo deste computador:'}</p>
+      <p>Texto enviado ao ChatGPT:</p>
       <pre><PrivateText value={readable(result.content)} /></pre>
     </details>
   </>;

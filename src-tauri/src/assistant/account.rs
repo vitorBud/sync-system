@@ -169,7 +169,7 @@ impl Account {
         Ok(Self {
             store,
             vault: Box::new(SystemVault(directory)),
-            client: http(false)?,
+            client: http()?,
             endpoints: Endpoints {
                 authorize: format!("{ISSUER}/api/accounts/authorize"),
                 token: format!("{ISSUER}/api/accounts/oauth/token"),
@@ -694,7 +694,10 @@ fn understand(head: &str, port: u16, state: &str) -> Option<Result<Back, Refusal
 mod tests {
     use super::super::{
         model::{Category, ProviderId},
-        provider::fixture::{serve_with, Exchange, Seen},
+        provider::{
+            fixture::{serve_with, Exchange, Seen},
+            plain_http,
+        },
     };
     use super::*;
     use base64::engine::general_purpose::STANDARD;
@@ -824,7 +827,7 @@ mod tests {
             let account = Account {
                 store: store.clone(),
                 vault: Box::new(vault.clone()),
-                client: http(true).unwrap(),
+                client: plain_http(),
                 endpoints: Endpoints {
                     authorize: format!("{address}/authorize"),
                     token: format!("{address}/token"),

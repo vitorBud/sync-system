@@ -40,8 +40,6 @@ pub(crate) struct ChatgptView {
 pub(crate) struct Status {
     token_limit: i64,
     chatgpt: ChatgptView,
-    /// Modelo do Ollama escolhido para emergências.
-    emergency: Option<String>,
     signing_in: bool,
     live: Option<LiveView>,
 }
@@ -89,9 +87,6 @@ fn explain(problem: Problem) -> &'static str {
         }
         Problem::RateLimited => "O ChatGPT pediu para esperar. Tente de novo em instantes.",
         Problem::Overloaded => "O ChatGPT está indisponível agora. Tente de novo em instantes.",
-        Problem::LocalUnavailable => {
-            "O Ollama não respondeu neste computador. Abra o Ollama e tente de novo."
-        }
         _ => "O serviço não respondeu como esperado. Tente de novo.",
     }
 }
@@ -126,7 +121,6 @@ fn status(state: &Assistant) -> Result<Status, String> {
             consent_at_utc_ms: chatgpt.consent_at_utc_ms,
             retention: tools::RETENTION,
         },
-        emergency: store.provider(ProviderId::Ollama).map_err(storage)?.model,
         signing_in: state.signing().is_some(),
         live: state.view(),
     })
@@ -188,48 +182,23 @@ pub(crate) async fn assistant_read(window: WebviewWindow, id: String) -> Result<
     .await
 }
 
-fn create(state: &Assistant, store: &Store, text: &str, emergency: bool) -> Result<String, String> {
-    let id = if emergency {
-        ProviderId::Ollama
-    } else {
-        ProviderId::Chatgpt
-    };
-    if !emergency && !store.registration().map_err(storage)?.signed_in {
+fn create(store: &Store, text: &str) -> Result<String, String> {
+    if !store.registration().map_err(storage)?.signed_in {
         return Err("Entre com o ChatGPT primeiro.".into());
     }
     let model = store
-        .provider(id)
+        .provider(ProviderId::Chatgpt)
         .map_err(storage)?
         .model
-        .ok_or(if emergency {
-            "Escolha um modelo do Ollama para a IA de emergência."
-        } else {
-            "Escolha um modelo do ChatGPT."
-        })?;
-    // Só o Ollama informa se o modelo usa ferramentas. Sem suporte, a conversa segue sem elas.
-    let supported = !emergency
-        || state
-            .client(id)
-            .and_then(|client| client.models(&Cancel::default()))
-            .map_err(explain)?
-            .into_iter()
-            .find(|item| item.id == model)
-            .ok_or("O modelo escolhido não está mais instalado no Ollama. Escolha outro.")?
-            .tools
-            != Some(false);
-    let (system, tools) = if supported {
-        (tools::SYSTEM, tools::definitions())
-    } else {
-        (tools::SYSTEM_WITHOUT_TOOLS, Value::Array(Vec::new()))
-    };
+        .ok_or("Escolha um modelo do ChatGPT.")?;
     store
         .create(
             &NewConversation {
                 title: text,
-                provider: id,
+                provider: ProviderId::Chatgpt,
                 model: &model,
-                system,
-                tools: &tools,
+                system: tools::SYSTEM,
+                tools: &tools::definitions(),
             },
             now_ms(),
         )
@@ -238,15 +207,13 @@ fn create(state: &Assistant, store: &Store, text: &str, emergency: bool) -> Resu
 
 const BUSY: &str = "Espere a resposta atual terminar, ou pare-a, antes de perguntar de novo.";
 
-/// Envia uma pergunta. Sem `conversation`, começa uma com o ChatGPT, ou com o modelo daqui quando
-/// a pessoa pede a emergência.
+/// Envia uma pergunta. Sem `conversation`, começa uma.
 #[tauri::command]
 pub(crate) async fn assistant_send(
     window: WebviewWindow,
     conversation: Option<String>,
     text: String,
     offset_minutes: i32,
-    emergency: bool,
 ) -> Result<String, String> {
     run(window, move |app, state| {
         let text = text.trim().to_owned();
@@ -264,7 +231,7 @@ pub(crate) async fn assistant_send(
         let created = conversation.is_none();
         let id = match conversation {
             Some(id) => store.conversation(&id).map_err(storage)?.id,
-            None => create(state, &store, &text, emergency)?,
+            None => create(&store, &text)?,
         };
         let cancel = state.begin(&id).ok_or(BUSY).inspect_err(|_| {
             if created {
@@ -557,7 +524,6 @@ pub(crate) async fn assistant_preview(
 ) -> Result<String, String> {
     run(window, move |app, _| {
         let policy = Policy {
-            external: true,
             categories: categories.into_iter().chain([category]).collect(),
             owners: super::owners(app),
         };

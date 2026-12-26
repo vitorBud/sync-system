@@ -2,20 +2,18 @@
 
 > Fora da interface desde 24/12/2026, por decisão do usuário. O código, os testes e este documento continuam no repositório. Para trazer de volta, reverta o commit "deixa o Assistente fora da interface".
 
-Conversa sobre os dados que o SYNC já tem, no visual do SYNC. A IA principal é o ChatGPT, com a conta e o plano da própria pessoa. Um modelo do Ollama fica para emergência.
+Conversa sobre os dados que o SYNC já tem, no visual do SYNC. A IA é o ChatGPT, com a conta e o plano da própria pessoa.
 
-## Provedores
+A IA local de emergência, pelo Ollama, foi retirada em 26/12/2026. Para consultá-la, veja o histórico do Git.
 
-| | ChatGPT | IA de emergência |
-| --- | --- | --- |
-| Onde roda | OpenAI | Neste computador, pelo Ollama |
-| Quem paga | O plano ou os créditos da pessoa | Ninguém |
-| Quando responde | Sempre, depois de entrar e autorizar | Só quando a pessoa clica, depois de uma falha do ChatGPT |
-| Dados | Só as categorias autorizadas | Nada sai do computador |
+## Funcionamento
 
-O SYNC nunca troca de IA sozinho. A pergunta feita à IA de emergência começa uma conversa nova, sem o que já foi dito na anterior.
-
-**Memória.** O modelo de emergência sai da memória cerca de 60 segundos depois da última resposta. A tela marca como pesado o que passaria de um terço da memória do computador.
+| | ChatGPT |
+| --- | --- |
+| Onde roda | OpenAI |
+| Quem paga | O plano ou os créditos da pessoa |
+| Quando responde | Sempre, depois de entrar e autorizar |
+| Dados | Só as categorias autorizadas |
 
 ## Conta do ChatGPT
 

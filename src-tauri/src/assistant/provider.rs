@@ -3,7 +3,6 @@
 mod chatgpt;
 #[cfg(test)]
 pub(super) mod fixture;
-mod ollama;
 
 use std::{future::Future, pin::pin, sync::Arc, time::Duration};
 
@@ -48,12 +47,6 @@ pub(super) struct Reply {
 pub(crate) struct Model {
     pub(crate) id: String,
     pub(crate) name: String,
-    /// Vazio quando o provedor não informa.
-    pub(crate) tools: Option<bool>,
-    /// Tamanho no disco, próximo do que ocupa na memória. Só para modelos daqui.
-    pub(crate) bytes: Option<u64>,
-    /// Ocuparia boa parte da memória deste computador.
-    pub(crate) heavy: bool,
 }
 
 /// Quem chama fica bloqueado até o fim. O texto chega aos poucos por `on_text`.
@@ -70,10 +63,6 @@ pub(super) trait Provider: Send + Sync {
 
 pub(super) fn chatgpt(account: Arc<Account>) -> Result<Box<dyn Provider>, Problem> {
     Ok(Box::new(chatgpt::Chatgpt::new(account)?))
-}
-
-pub(super) fn ollama() -> Result<Box<dyn Provider>, Problem> {
-    Ok(Box::new(ollama::Ollama::new()?))
 }
 
 /// Roda até o fim, conferindo o cancelamento enquanto espera.
@@ -93,20 +82,26 @@ pub(super) async fn unless_cancelled<F: Future>(
     }
 }
 
-pub(super) fn http(local: bool) -> Result<reqwest::Client, Problem> {
-    let builder = reqwest::Client::builder()
+fn client() -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
         .user_agent("sync-system")
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(Duration::from_secs(10))
-        // O primeiro texto de um modelo local pode demorar enquanto ele é carregado.
-        .read_timeout(Duration::from_secs(300));
-    if local {
-        builder.no_proxy()
-    } else {
-        builder.https_only(true)
-    }
-    .build()
-    .map_err(|_| Problem::Failed)
+        // O primeiro texto pode demorar enquanto o modelo pensa.
+        .read_timeout(Duration::from_secs(300))
+}
+
+pub(super) fn http() -> Result<reqwest::Client, Problem> {
+    client()
+        .https_only(true)
+        .build()
+        .map_err(|_| Problem::Failed)
+}
+
+/// Para o servidor simulado, que responde sem TLS neste computador.
+#[cfg(test)]
+pub(super) fn plain_http() -> reqwest::Client {
+    client().no_proxy().build().unwrap()
 }
 
 /// Junta os pedaços da rede em linhas inteiras.

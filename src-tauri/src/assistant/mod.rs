@@ -1,6 +1,6 @@
 //! Assistente: conversas com um modelo escolhido pela pessoa, sobre os dados que o SYNC já tem.
 //! O principal é o ChatGPT, com a conta e o plano da pessoa, depois de entrar e autorizar o que
-//! pode sair. Um modelo do Ollama fica para emergência e só responde quando a pessoa pede.
+//! pode sair.
 
 mod account;
 pub(crate) mod commands;
@@ -152,7 +152,6 @@ impl Assistant {
     fn client(&self, provider: ProviderId) -> Result<Box<dyn provider::Provider>, Problem> {
         match provider {
             ProviderId::Chatgpt => provider::chatgpt(self.open().map_err(|_| Problem::Failed)?.1),
-            ProviderId::Ollama => provider::ollama(),
         }
     }
 
@@ -260,7 +259,7 @@ fn owners(app: &AppHandle) -> HashSet<String> {
 
 fn policy(app: &AppHandle, store: &Store, provider: ProviderId) -> Option<Policy> {
     let consent = store.provider(provider).ok()?.consent;
-    engine::policy(provider.external(), consent, || owners(app))
+    engine::policy(consent, || owners(app))
 }
 
 /// A janela principal acompanha por eventos e lê o estado completo quando precisa.

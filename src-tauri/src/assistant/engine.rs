@@ -107,15 +107,13 @@ impl Engine<'_> {
         for step in 0..=MAX_STEPS {
             let conversation = self.store.conversation(id)?;
             let messages = self.history(id)?;
-            let external = conversation.provider.external();
             let problem = match (self.policy)() {
                 _ if self.cancel.is_cancelled() => Some(Problem::Cancelled),
                 None => Some(Problem::NoConsent),
                 Some(policy) if revoked(&messages, &policy) => Some(Problem::ConsentChanged),
                 _ if step == MAX_STEPS => Some(Problem::TooManySteps),
-                _ if external
-                    && conversation.usage.input + conversation.usage.output
-                        >= conversation.token_limit =>
+                _ if conversation.usage.input + conversation.usage.output
+                    >= conversation.token_limit =>
                 {
                     Some(Problem::TokenLimit)
                 }
@@ -282,15 +280,10 @@ impl Engine<'_> {
 
 /// Autorização em vigor. Vazia quando o provedor externo não tem consentimento.
 pub(super) fn policy(
-    external: bool,
     consent: Option<Vec<Category>>,
     owners: impl FnOnce() -> HashSet<String>,
 ) -> Option<Policy> {
-    if !external {
-        return Some(Policy::default());
-    }
     consent.map(|categories| Policy {
-        external: true,
         categories: categories.into_iter().collect(),
         owners: owners(),
     })

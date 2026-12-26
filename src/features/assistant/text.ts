@@ -24,7 +24,6 @@ const tools: Record<string, [running: string, done: string]> = {
   search_games: ['Buscando jogos', 'Buscou jogos'],
   request_file: ['Preparando um pedido de arquivo', 'Propôs um pedido de arquivo'],
   request_wake: ['Preparando um pedido para ligar', 'Propôs ligar um computador'],
-  open_remote_access: ['Preparando o acesso remoto', 'Propôs abrir o acesso remoto'],
   launch_game: ['Preparando a abertura do jogo', 'Propôs abrir um jogo'],
   propose_automation: ['Preparando uma automação', 'Propôs uma automação'],
 };
@@ -53,14 +52,8 @@ export const problems: Record<Problem, { text: string; action?: ProblemAction }>
   tooManySteps: { text: 'O modelo fez consultas demais sem chegar a uma resposta. Faça uma pergunta mais específica.', action: 'retry' },
   noConsent: { text: 'Você ainda não autorizou o que o ChatGPT pode receber do SYNC.', action: 'settings' },
   consentChanged: { text: 'Esta conversa tem dados que você ou o dono de outro computador deixou de autorizar. Comece uma nova conversa.', action: 'new' },
-  localUnavailable: { text: 'O Ollama não respondeu neste computador. Abra o Ollama e tente de novo.', action: 'retry' },
   failed: { text: 'A resposta não chegou como esperado. Tente de novo.', action: 'retry' },
 };
-
-/** Falhas do ChatGPT em que a IA deste computador ainda consegue ajudar. */
-export const needsEmergency = (problem: Problem) => [
-  'signedOut', 'vaultLocked', 'notEligible', 'network', 'planLimit', 'rateLimited', 'overloaded',
-].includes(problem);
 
 export function decisionText({ decision, failed, message }: Decided) {
   if (decision === 'approved') return message ?? (failed ? 'O pedido não foi feito.' : 'Pedido enviado.');
@@ -88,9 +81,6 @@ export function countdown(ms: number) {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
-
-const gigabytes = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 });
-export const sizeText = (bytes: number) => `${gigabytes.format(bytes / 1e9)} GB`;
 
 /** Dados enviados ao modelo, com quebras de linha para leitura. */
 export function readable(content: string) {

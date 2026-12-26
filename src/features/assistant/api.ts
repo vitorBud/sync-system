@@ -1,7 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
-/** O principal é a conta da pessoa no ChatGPT. O Ollama só responde numa emergência pedida por ela. */
-export type ProviderId = 'chatgpt' | 'ollama';
+/** A conta da pessoa no ChatGPT. */
+export type ProviderId = 'chatgpt';
 export type Category = 'devices' | 'files' | 'projects' | 'activity' | 'games' | 'transfers' | 'storage';
 
 export type Chatgpt = {
@@ -15,15 +15,13 @@ export type Live = {
 };
 export type Status = {
   tokenLimit: number; chatgpt: Chatgpt;
-  /** Modelo do Ollama para emergências. */
-  emergency: string | null;
   signingIn: boolean; live: Live | null;
 };
-export type Model = { id: string; name: string; tools: boolean | null; bytes: number | null; heavy: boolean };
+export type Model = { id: string; name: string };
 
 export type Usage = { input: number; output: number };
 export type Conversation = {
-  id: string; title: string; provider: ProviderId; model: string; hasTools: boolean;
+  id: string; title: string; provider: ProviderId; model: string;
   updatedAtUtcMs: number; usage: Usage; tokenLimit: number;
 };
 
@@ -48,7 +46,7 @@ export type ToolResult = {
 };
 export type Problem = 'cancelled' | 'signedOut' | 'vaultLocked' | 'notEligible' | 'network' | 'planLimit' | 'rateLimited' | 'overloaded'
   | 'modelMissing' | 'tooLong' | 'lengthLimit' | 'refused' | 'tokenLimit' | 'tooManySteps' | 'noConsent'
-  | 'consentChanged' | 'localUnavailable' | 'failed';
+  | 'consentChanged' | 'failed';
 export type Body =
   | { role: 'user'; text: string }
   | { role: 'assistant'; text: string; calls: { id: string; name: string }[]; problem: Problem | null; usage: Usage }
@@ -63,8 +61,8 @@ export const assistantApi = {
   status: () => invoke<Status>('assistant_status'),
   conversations: (term: string) => invoke<Conversation[]>('assistant_conversations', { term }),
   read: (id: string) => invoke<Opened>('assistant_read', { id }),
-  send: (conversation: string | null, text: string, emergency = false) =>
-    invoke<string>('assistant_send', { conversation, text, offsetMinutes: offsetMinutes(), emergency }),
+  send: (conversation: string | null, text: string) =>
+    invoke<string>('assistant_send', { conversation, text, offsetMinutes: offsetMinutes() }),
   retry: (id: string) => invoke<void>('assistant_retry', { id }),
   cancel: () => invoke<void>('assistant_cancel'),
   decide: (proposal: string, approved: boolean) => invoke<void>('assistant_decide', { proposal, approved }),

@@ -13,7 +13,7 @@ use super::{
     engine::{self, Answer, Engine, Person},
     model::{Body, Call, Card, Category, Decision, Problem, ProviderId, Target, ToolResult, Usage},
     now_ms,
-    provider::{self, Model, Provider, Reply, Request, Stop},
+    provider::{Model, Provider, Reply, Request, Stop},
     store::{NewConversation, Store},
     time::Clock,
     tools,
@@ -221,10 +221,7 @@ impl Bench {
     }
 
     fn sources(&self) -> Sources<'_> {
-        let computer = |id: &str, name: &str, key: &str| {
-            json!({ "deviceId": id, "name": name, "rustdeskId": "123456789",
-                "connectFingerprint": key })
-        };
+        let computer = |id: &str, name: &str, key: &str| json!({ "deviceId": id, "name": name, "connectFingerprint": key });
         let computers = [
             computer("d-gamer", "PC Gamer", &self.keys[0]),
             computer("d-mac", "MacBook", &self.keys[1]),
@@ -248,6 +245,15 @@ impl Bench {
             tools: &tools::definitions(),
         };
         self.store.create(&new, self.clock.now).unwrap()
+    }
+
+    /// Com tudo autorizado pela pessoa.
+    fn start_allowed(&self) -> String {
+        let provider = ProviderId::Chatgpt;
+        self.store
+            .set_consent(provider, Some(&Category::ALL), 1)
+            .unwrap();
+        self.start(provider)
     }
 
     fn ask(&self, id: &str, question: &str, gesture: Gesture, steps: Vec<Step>) -> Outcomes {
@@ -286,9 +292,7 @@ impl Bench {
             effects: self,
             policy: &|| {
                 let consent = self.store.provider(provider).unwrap().consent;
-                engine::policy(provider.external(), consent, || {
-                    self.connect.assistant_owners().unwrap()
-                })
+                engine::policy(consent, || self.connect.assistant_owners().unwrap())
             },
             person: &person,
             cancel: &Cancel::default(),
@@ -371,7 +375,10 @@ fn search(query: &str, topic: &str) -> Step {
 #[test]
 fn the_seven_questions_are_answered_from_real_data_with_their_origin() {
     let Some(bench) = Bench::new() else { return };
-    let id = bench.start(ProviderId::Ollama);
+    for owner in [&bench.gamer, &bench.macbook] {
+        let_assistant_use(owner, &bench.connect, true);
+    }
+    let id = bench.start_allowed();
 
     let yesterday = json!({ "query": "", "topic": "downloads", "period": "yesterday" });
     let answer = bench.ask(
@@ -636,7 +643,7 @@ fn text_inside_names_cannot_act_and_only_a_gesture_on_screen_approves() {
         },
         _directory: directory,
     };
-    let id = bench.start(ProviderId::Ollama);
+    let id = bench.start_allowed();
     let answer = bench.ask(
         &id,
         "Liste tudo",
@@ -684,7 +691,6 @@ fn text_inside_names_cannot_act_and_only_a_gesture_on_screen_approves() {
         ("launch_game", json!({ "game": "g99" })),
         ("launch_game", json!({ "game": "steam:1" })),
         ("launch_game", json!({ "game": "g1", "confirmed": true })),
-        ("open_remote_access", json!({ "device": "g1" })),
         ("shutdown_this_computer", json!({})),
         ("shell", json!({ "command": "ls" })),
         ("search_memory", json!("texto solto")),
@@ -740,7 +746,7 @@ fn a_reply_stops_at_the_limits_and_a_new_try_starts_from_the_question() {
             provider: &script,
             core: &core,
             effects: &Nothing,
-            policy: &|| engine::policy(true, Some(Category::ALL.to_vec()), HashSet::new),
+            policy: &|| engine::policy(Some(Category::ALL.to_vec()), HashSet::new),
             person: &Watcher {
                 core: &core,
                 gesture: Gesture::Never,
@@ -796,63 +802,6 @@ fn a_reply_stops_at_the_limits_and_a_new_try_starts_from_the_question() {
     assert_eq!(run(vec![Step::Say("Oi")]), ("Oi".into(), None));
 }
 
-/// Roda à mão, com um modelo instalado no Ollama:
-/// `SYNC_MODELO=nome cargo test --lib a_local_model -- --ignored --nocapture`.
-#[test]
-#[ignore = "usa o Ollama e um modelo instalados na máquina"]
-fn a_local_model_answers_the_seven_questions() {
-    let model = std::env::var("SYNC_MODELO").unwrap();
-    let Some(bench) = Bench::new() else { return };
-    let ollama = provider::ollama().unwrap();
-    let new = NewConversation {
-        title: "Teste",
-        provider: ProviderId::Ollama,
-        model: &model,
-        system: tools::SYSTEM,
-        tools: &tools::definitions(),
-    };
-    turn_off(&bench.gamer, &bench.connect);
-    for question in [
-        "Onde está o arquivo que baixei ontem?",
-        "Em qual computador está meu projeto Site?",
-        "O que eu fazia no PC Gamer antes de sair?",
-        "Quais projetos têm alterações não commitadas?",
-        "Quanto tempo trabalhei no projeto Aurora na semana?",
-        "Peça o arquivo contrato.docx para o MacBook",
-        "Ligue meu PC Gamer",
-    ] {
-        let id = bench.store.create(&new, bench.clock.now).unwrap();
-        let started = std::time::Instant::now();
-        let answer = bench.ask_model(&id, question, Gesture::Approve, &*ollama);
-        println!("\n## {question} ({:?})", started.elapsed());
-        for body in &answer.messages[1..] {
-            match body {
-                Body::Assistant {
-                    text,
-                    calls,
-                    problem,
-                    usage,
-                    ..
-                } => {
-                    let calls: Vec<_> = calls
-                        .iter()
-                        .map(|call| format!("{}{}", call.name, call.input))
-                        .collect();
-                    println!("modelo {calls:?} {text:?} {problem:?} {usage:?}");
-                }
-                Body::Tools { results } => {
-                    for result in results {
-                        println!("dados {}", result.content);
-                    }
-                }
-                Body::User { .. } => {}
-            }
-        }
-    }
-    println!("\nações: {:?}", bench.done.lock().unwrap());
-    bench.finish();
-}
-
 #[test]
 fn the_assistant_explains_storage_and_has_no_way_to_clean_it() {
     let tools = serde_json::to_string(&tools::definitions()).unwrap();
@@ -864,7 +813,7 @@ fn the_assistant_explains_storage_and_has_no_way_to_clean_it() {
         }
     }
     let Some(bench) = Bench::new() else { return };
-    let id = bench.start(ProviderId::Ollama);
+    let id = bench.start_allowed();
     bench.ask(
         &id,
         "Limpe meu computador",

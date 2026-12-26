@@ -70,7 +70,6 @@ fn conversation(row: &Row<'_>) -> rusqlite::Result<Conversation> {
         provider: ProviderId::from_key(&row.get::<_, String>(2)?).ok_or_else(invalid)?,
         model: row.get(3)?,
         system: row.get(4)?,
-        has_tools: tools.as_array().is_some_and(|tools| !tools.is_empty()),
         tools,
         updated_at_utc_ms: row.get(6)?,
         usage: Usage {
@@ -537,11 +536,6 @@ mod tests {
             .set_consent(ProviderId::Chatgpt, Some(&[Category::Files]), 7)
             .unwrap();
         assert_eq!(read().consent, Some(vec![Category::Files]));
-        assert!(store
-            .provider(ProviderId::Ollama)
-            .unwrap()
-            .consent
-            .is_none());
         store
             .with(|db| db.execute("UPDATE provider SET consent_version=0", []))
             .unwrap();

@@ -8,29 +8,21 @@ use crate::core::actions::queries::Topic;
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum ProviderId {
-    /// A principal: a conta da pessoa no ChatGPT.
+    /// A conta da pessoa no ChatGPT.
     Chatgpt,
-    /// A de emergência: um modelo neste computador.
-    Ollama,
 }
 
 impl ProviderId {
-    pub(crate) const ALL: [Self; 2] = [Self::Chatgpt, Self::Ollama];
+    pub(crate) const ALL: [Self; 1] = [Self::Chatgpt];
 
     pub(crate) fn key(self) -> &'static str {
         match self {
-            Self::Ollama => "ollama",
             Self::Chatgpt => "chatgpt",
         }
     }
 
     pub(crate) fn from_key(key: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|provider| provider.key() == key)
-    }
-
-    /// Os dados saem deste computador.
-    pub(crate) fn external(self) -> bool {
-        self != Self::Ollama
     }
 }
 
@@ -48,6 +40,7 @@ pub(crate) enum Category {
 }
 
 impl Category {
+    #[cfg(test)]
     pub(crate) const ALL: [Self; 7] = [
         Self::Devices,
         Self::Files,
@@ -224,7 +217,6 @@ pub(crate) enum Problem {
     TooManySteps,
     NoConsent,
     ConsentChanged,
-    LocalUnavailable,
     Failed,
 }
 
@@ -281,7 +273,6 @@ pub(crate) struct Conversation {
     pub(crate) system: String,
     #[serde(skip)]
     pub(crate) tools: Value,
-    pub(crate) has_tools: bool,
     pub(crate) updated_at_utc_ms: i64,
     pub(crate) usage: Usage,
     pub(crate) token_limit: i64,
