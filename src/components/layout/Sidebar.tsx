@@ -22,7 +22,7 @@ export function Sidebar({ view, onNavigate, onOpenCommands, updateAvailable, pen
       <span>SYNC</span>
     </div>
     <button className="sidebar-commands ui-button" type="button" onClick={onOpenCommands}
-      aria-label="Comandos" aria-keyshortcuts={macTitlebar ? 'Meta+K' : 'Control+K'} title="Central de comandos">
+      aria-label={`Comandos, ${macTitlebar ? '⌘K' : 'Ctrl K'}`} title="Central de comandos">
       <Icon name="search" /><span>Comandos</span><kbd aria-hidden="true">{macTitlebar ? '⌘K' : 'Ctrl K'}</kbd>
     </button>
     <nav className="sidebar-nav" aria-label="Navegação principal" style={position}>

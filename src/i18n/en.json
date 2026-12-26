@@ -521,6 +521,7 @@
  "Com uma VPN sua ligada nos dois computadores, abra o computador pareado e escolha \"Usar fora de casa\". O SYNC encontra o endereço e a porta.": "With your own VPN on in both computers, open the paired computer and choose \"Use away from home\". SYNC finds the address and the port.",
  "Comando precisa partir de outro PC ligado (ex.: notebook) na mesma rede.": "The command must come from another PC that is on (such as a laptop) in the same network.",
  "Comandos": "Commands",
+ "Comandos, {0}": "Commands, {0}",
  "Comece por um modelo ou use Nova regra. Nada roda antes de você revisar e ativar.": "Start from a template or use New rule. Nothing runs before you review and turn it on.",
  "Começa quando for a vez dele e o outro computador responder.": "Starts when its turn comes and the other computer responds.",
  "Começar": "Start now",
