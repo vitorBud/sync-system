@@ -13,6 +13,7 @@ use serde::Serialize;
 
 use super::collectors::filesystem;
 
+pub(crate) mod remote;
 mod worktree;
 pub(crate) use worktree::Worktree;
 
@@ -26,6 +27,42 @@ pub(crate) struct GitCommit {
     pub(super) hash: String,
     pub(super) committed_at_utc_ms: i64,
     pub(super) subject: Option<String>,
+}
+
+/// O estado de um repositório em números, para comparar dois computadores.
+pub(crate) struct Glance {
+    pub(crate) branch: Option<String>,
+    /// Do mais novo ao mais antigo, com o título quando ele não parece ter uma credencial.
+    pub(crate) commits: Vec<(String, Option<String>)>,
+    pub(crate) pending: Option<u32>,
+    pub(crate) unsent: Option<u32>,
+    pub(crate) behind: Option<u32>,
+}
+
+/// `None` quando a pasta não é a raiz de um repositório ou o Git não respondeu.
+pub(crate) fn glance(root: &Path, home: &Path) -> Option<Glance> {
+    if detect(root, home) != "repository" {
+        return None;
+    }
+    let snapshot = snapshot(root, home, true, true);
+    if !matches!(snapshot.state, "ready" | "detached" | "unborn") {
+        return None;
+    }
+    let work = snapshot.worktree;
+    let count = |work: &Worktree| {
+        work.staged + work.unstaged + work.untracked + work.removed + work.renamed + work.conflicted
+    };
+    Some(Glance {
+        branch: snapshot.branch,
+        commits: snapshot
+            .commits
+            .into_iter()
+            .map(|commit| (commit.hash, commit.subject))
+            .collect(),
+        pending: work.as_ref().filter(|work| !work.incomplete).map(count),
+        unsent: work.as_ref().and_then(|work| work.ahead),
+        behind: work.as_ref().and_then(|work| work.behind),
+    })
 }
 
 pub(super) struct Snapshot {
@@ -183,14 +220,14 @@ fn git_directory(root: &Path, home: &Path) -> Option<PathBuf> {
     Some(dir)
 }
 
-pub(super) fn display_path(path: &Path) -> &str {
+pub(crate) fn display_path(path: &Path) -> &str {
     let text = path.to_str().unwrap_or_default();
     #[cfg(windows)]
     let text = text.trim_start_matches(r"\\?\");
     text
 }
 
-pub(super) fn git_executable() -> Option<PathBuf> {
+pub(crate) fn git_executable() -> Option<PathBuf> {
     #[cfg(windows)]
     {
         let bases = [

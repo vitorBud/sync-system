@@ -98,6 +98,9 @@ impl Audit {
                         || match action.as_str() {
                             // Fora do catálogo de propósito: só a tela pode limpar.
                             "clean_storage" => "Mandar itens para a Lixeira",
+                            // Fora do catálogo: só a tela busca ou envia, com confirmação.
+                            "git_fetch" => "Buscar commits do servidor",
+                            "git_push" => "Enviar commits ao servidor",
                             other => other,
                         },
                         |spec| spec.title,

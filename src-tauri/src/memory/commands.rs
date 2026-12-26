@@ -546,7 +546,7 @@ pub(crate) enum ProjectAction {
     OpenEditor,
 }
 
-fn vscode(app: &AppHandle, path: &std::path::Path) -> MemoryResult<()> {
+pub(crate) fn vscode(app: &AppHandle, path: &std::path::Path) -> MemoryResult<()> {
     #[cfg(windows)]
     {
         use std::{path::PathBuf, process::Command};

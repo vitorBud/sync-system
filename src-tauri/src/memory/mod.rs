@@ -10,7 +10,7 @@ mod migrations;
 pub(crate) mod models;
 mod personal_index;
 mod privacy;
-mod project_git;
+pub(crate) mod project_git;
 mod project_service;
 mod projects;
 mod repository;
