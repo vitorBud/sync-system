@@ -76,6 +76,8 @@ O Connect resolve candidatos de conexão em `connect/route.rs` e negocia o TLS e
 
 `remote` guarda o acesso remoto próprio. `host.rs` é o computador controlado: permissão, aceite, aviso, registro e fim. `viewer.rs` é quem vê. `desk.rs` separa os dois do sistema, com uma versão simulada nos testes, e `mac` e `win` trazem captura, codificação e gestos. `connect/service/remote.rs` liga tudo à conexão autenticada. A migração v10 guarda as permissões por par e as sessões. O aviso é uma janela própria, `indicator.html`, com acesso só aos comandos dela. [Decisão, segurança e medições](remote.md)
 
+`storage` analisa as pastas autorizadas e faz a limpeza. `place` decide onde a análise entra e, à parte e do zero, o que a limpeza pode tocar. A limpeza fica fora do catálogo de `core/actions`, então automações e Assistente não têm como pedi-la. O banco é próprio, e a migração v11 do Connect guarda quais pares podem ver os totais. [Regras e limites](storage.md)
+
 ## Validação
 
 - `npm test` verifica capacidades, confirmação, concorrência e tratamento de erros.

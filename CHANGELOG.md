@@ -51,6 +51,10 @@
 - Na sessão: escolha da tela, da resolução e dos quadros por segundo, indicador de latência, tela cheia, envio da área de transferência e de arquivos, e volta automática depois de uma queda curta.
 - "Entrar sem ninguém aceitar" é uma opção de cada computador, com confirmação e prazo. As sessões ficam registradas no computador que mostrou a tela.
 - Mostrar a tela de um Windows ainda é experimental. No Mac, é preciso o macOS 13 e permitir Gravação de Tela e, para o controle, Acessibilidade.
+- Nova tela Armazenamento: o que ocupa espaço nas pastas que você autorizar, por tipo, num mapa e ao longo do tempo, com pausa e cancelamento. A análise só começa quando você pede.
+- Os itens são separados em candidatos à limpeza, para revisar e não remover, cada um com o motivo. Cópias iguais são confirmadas pelo conteúdo inteiro, sem baixar nada da nuvem.
+- A limpeza mostra uma prévia, pede confirmação, confere cada item de novo e manda para a Lixeira. O que mudou depois da análise, a última cópia de um arquivo e lugares protegidos ficam onde estão. Nada é apagado de vez.
+- Um computador pareado pode ver os totais de armazenamento de outro, sem nomes, se o dono permitir.
 - Dependências de desenvolvimento atualizadas para corrigir duas falhas conhecidas.
 
 ## 0.2.3 · Central de comandos e vida em segundo plano · 21/12/2026

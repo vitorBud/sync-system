@@ -2,7 +2,7 @@
 
 Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia este arquivo, confira `git status` e `git log` e continue do "Ponto exato".
 
-- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051` e o `25b5d82`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
+- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82` e o `aeb28d9`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
 - **Ambiente desta execução:** MacBook com Apple Silicon. O código exclusivo do Windows tem os tipos conferidos por `scripts/check-windows.sh`, sem execução dos testes.
 
 ## Etapas
@@ -17,7 +17,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | 5 | Área de transferência | Concluída no código em 25/12/2026; validação física pendente (C1 a C5) |
 | 6 | Connect pela internet | Concluída no código em 25/12/2026; redes reais e servidor publicado pendentes (N1 a N4) |
 | 7 | Acesso remoto próprio | Concluída no código em 25/12/2026; Windows experimental; computadores reais pendentes (E1 a E5) |
-| 8 | Armazenamento | Não iniciada |
+| 8 | Armazenamento | Concluída no código em 25/12/2026; validação física pendente (L1 a L4) |
 | 9 | Workspace | Não iniciada |
 | 10 | Jogos | Não iniciada |
 | 11 | Qualidade | Não iniciada |
@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 7 concluída no código e só em commits locais. Falta pedir ao usuário um novo envio e ver o CI passar no Windows. Próximo: etapa 8, armazenamento, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 8 concluída no código e só em commits locais. Falta pedir ao usuário um novo envio e ver o CI passar, principalmente o teste da Lixeira de verdade, que só roda lá. Próximo: etapa 9, Workspace, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## CI do GitHub
 
@@ -36,6 +36,7 @@ Etapa 7 concluída no código e só em commits locais. Falta pedir ao usuário u
 | 25/12/2026, `86cc6f9` | Reprovado: 199 aprovados, 1 reprovado e 1 ignorado | Cancelado, sem resultado |
 | 25/12/2026, `a6c5051` | Aprovado | Aprovado |
 | 25/12/2026, `25b5d82` | Reprovado: 228 aprovados, 2 reprovados e 1 ignorado | Aprovado |
+| 25/12/2026, `aeb28d9` | Aprovado: 247 aprovados e 1 ignorado | Aprovado |
 
 As 11 primeiras falhas vinham da cópia feita antes de migrar um banco. O `8346dab` as corrigiu, e a execução seguinte confirmou no Windows.
 
@@ -48,7 +49,7 @@ As duas falhas do `25b5d82` foram esperas esgotadas de 12 segundos, com o servid
 - A busca entre os dois papéis pedia uma consulta uma única vez. Se outra estava em andamento, o pedido se perdia, e a próxima só viria em 13 segundos. O teste agora repete o pedido.
 - A volta para a internet depois de a rota privada cair podia somar mais do que a espera, só com os prazos do próprio Connect. O teste agora espera até 30 segundos. Esta causa é a mais provável, mas não foi reproduzida.
 
-As etapas 6 e 7 ainda não passaram pelo CI do Windows. Até lá, não instale esta parte num Windows com dados reais.
+O `aeb28d9`, com as etapas 6 e 7, passou nos dois sistemas. A etapa 8 ainda não passou pelo CI. Até lá, não use a limpeza num Windows com dados reais.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -181,6 +182,26 @@ As etapas 6 e 7 ainda não passaram pelo CI do Windows. Até lá, não instale e
 
 **Não executado:** a tela, o som, o mouse e o teclado reais em uma sessão, os pedidos de permissão do macOS, a decodificação no WebView2, uma sessão entre dois computadores e todo o código exclusivo do Windows.
 
+## Etapa 8. Armazenamento
+
+| Item | Situação |
+| --- | --- |
+| 1. Análise | Implementada, com andamento, pausa e cancelamento. Computador real: L1 |
+| 2. Duplicados | Implementados. Links físicos e clones do APFS testados em arquivos de verdade. Arquivos só na nuvem são reconhecidos pelos sinais do sistema, sem teste com iCloud ou OneDrive: L3 |
+| 3. Mapa, crescimento e estimativa | Implementados e conferidos na prévia |
+| 4. Três grupos com evidência | Implementados e testados |
+| 5. Limpeza | Implementada. Os testes usam uma pasta no lugar da Lixeira. A Lixeira do sistema só é usada no CI: L2 |
+| 6. Outros computadores | Implementado, com permissão própria e só totais. Testado entre dois pares em loopback: L4 |
+| 7. Assistente | Consulta só de totais, pronta no backend. Não existe ação de limpeza |
+
+**Pronto quando:** um arquivo alterado após a análise, antes ou depois da prévia, não é removido, e caminhos protegidos são recusados mesmo com um registro forjado no banco. Os dois têm teste próprio.
+
+**Verificações (25/12/2026, macOS ARM64):** `npm test` 103 aprovados; `npm run build` passou (pacote principal com 690,87 kB, com o aviso acima de 500 kB); `cargo check --locked` passou; `cargo test --locked --lib` 279 aprovados e 1 ignorado; `scripts/check-windows.sh` passou, somente tipos; `git diff --check` limpo. O teste da Lixeira do sistema aparece como aprovado neste Mac, mas sai sem fazer nada fora do CI. A compilação de depuração abriu por 12 segundos com identificador e pasta pessoal temporários, criou o banco novo e migrou o Connect da versão 10 para a 11. Uma pasta temporária com 100 mil arquivos pequenos e 1 GB de cópias foi analisada em cerca de 1 segundo, com os arquivos recém-criados ainda em memória; um disco real será mais lento. A tela foi conferida no Chrome, com dados simulados, em 760 × 540 com movimento reduzido e em 1160 × 760.
+
+**Corrigido no caminho:** textos só para leitor de tela ficavam presos à janela, e não à área que rola. O foco podia empurrar a tela inteira para cima. Agora a área de conteúdo os contém, em todos os módulos.
+
+**Não executado:** a Lixeira do macOS e do Windows, uma pasta pessoal real, iCloud e OneDrive, um segundo disco, os pedidos de permissão do macOS e todo o código exclusivo do Windows.
+
 ## Decisões
 
 | Etapa | Decisão | Motivo |
@@ -244,6 +265,14 @@ As etapas 6 e 7 ainda não passaram pelo CI do Windows. Até lá, não instale e
 | 7 | Permissões de acesso remoto não aumentam durante uma sessão com controle | O clique poderia ser de quem está controlando. |
 | 7 | Ver a tela do Windows fica marcado como experimental | Nenhum teste usou um PC com tela. A permissão começa desligada. |
 | 7 | Letras seguem como texto, e atalhos, pela posição | Acentos e layouts diferentes funcionam. "Teclas de jogo" envia tudo pela posição. |
+| 8 | A limpeza fica fora do catálogo de ações | Assim nem o Assistente nem uma automação conseguem pedi-la, por construção. |
+| 8 | Pastas próprias, separadas das da Memória | Autorizar a busca não é autorizar a limpeza. |
+| 8 | A limpeza decide pelo caminho, do zero | O que a análise guardou pode estar velho ou ter sido alterado. |
+| 8 | Uma pasta em que qualquer arquivo mudou fica inteira | Não há como saber se a mudança importa. |
+| 8 | Sem Lixeira, sem limpeza | O Windows apagaria de vez o que não cabe nela. O SYNC interrompe antes disso. |
+| 8 | Só análises pedidas pela pessoa | Ler o disco em segundo plano gastaria bateria e surpreenderia. |
+| 8 | No disco do sistema, só a pasta pessoal | O resto pertence ao sistema e aos programas. |
+| 8 | Outros computadores veem totais, sem nomes de discos ou pastas | É o suficiente para saber onde falta espaço. |
 
 ## Dependências
 
@@ -266,3 +295,5 @@ As etapas 6 e 7 ainda não passaram pelo CI do Windows. Até lá, não instale e
 | 6 | `iroh-relay` 1.7, só nos testes | Um servidor de passagem de verdade no endereço local. Não vai no aplicativo. |
 | 7 | `objc2-screen-capture-kit`, `objc2-video-toolbox`, `objc2-core-media`, `objc2-core-video`, `objc2-core-graphics`, `objc2-core-foundation`, `objc2-core-audio-types`, `block2` e `dispatch2` (MIT, Zlib ou Apache-2.0), só no macOS | Captura, codificação e gestos pelas APIs da Apple. As duas primeiras bibliotecas do sistema são ligadas de forma opcional, para o SYNC abrir em versões antigas. |
 | 7 | `windows` 0.62 (MIT ou Apache-2.0), só no Windows | Captura, Media Foundation e som usam COM, que o `windows-sys` não cobre com segurança. |
+| 8 | Recursos `NSError`, `NSFileManager` e `NSURL` do `objc2-foundation` | Mandar à Lixeira e reconhecer itens do iCloud pelas APIs da Apple. |
+| 8 | Recursos `Win32_System_Com` e `Win32_UI_Shell` do `windows`, e `windows-core` 0.62 (MIT ou Apache-2.0) direto, que já vinha com ele | Usar a Lixeira do Windows com um vigia que recusa a exclusão definitiva. |

@@ -239,6 +239,25 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 2. No PC Gamer, ligue "Pode enviar as cópias recebidas daqui a uma IA externa" para o Mac e repita. **Esperado:** o arquivo aparece.
 3. Desligue e repita na mesma conversa, com os dois conectados. **Esperado:** a conversa não continua.
 
+### L1. Análise do computador (os três)
+1. Em Armazenamento, autorize a pasta pessoal e analise. **Esperado:** no Mac, o sistema pode perguntar sobre Mesa, Documentos e Downloads, e sobre nada mais. Anote qualquer outro pedido.
+2. Pause, espere um minuto e continue. Depois cancele e analise de novo. **Esperado:** nada avança na pausa, e cancelar mantém o resultado anterior.
+3. Compare o total de duas pastas grandes com o Finder ou o Explorador. Anote a duração, o processador e a memória em "Uso do computador".
+
+### L2. Lixeira (Mac e um Windows)
+Use só arquivos criados para o teste. Copie um arquivo de 300 MB para Downloads e para outra pasta.
+1. Analise, escolha a cópia de Downloads e confirme. **Esperado:** ela aparece na Lixeira do sistema e volta para o lugar com "Restaurar" ou "Devolver".
+2. Escolha as duas cópias de outro par. **Esperado:** recusado, porque nenhuma ficaria.
+3. Escolha um arquivo, altere-o e só depois confirme. **Esperado:** ele fica onde está, com o motivo.
+4. No Windows, repita o item 1 num segundo disco com a Lixeira desligada nas propriedades dele. **Esperado:** o SYNC diz que o sistema não aceitou, e o arquivo continua lá.
+
+### L3. Nuvem (Mac com iCloud, Windows com OneDrive)
+1. Deixe um arquivo grande só na nuvem e analise a pasta. **Esperado:** ele continua sem baixar e entra na contagem da nuvem.
+2. Confira um arquivo sincronizado que já está no disco. **Esperado:** fica em "Para revisar", com o aviso sobre os outros aparelhos.
+
+### L4. Totais entre computadores (dois quaisquer)
+1. Peça os totais sem permissão, depois com ela, e depois de retirá-la. **Esperado:** recusa explicada, totais sem nenhum nome e recusa de novo.
+
 ## Resultados
 
 | Data | Roteiro | Versões | Computadores | Resultado |

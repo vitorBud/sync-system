@@ -22,7 +22,7 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 | 0.4.0 | Automation | Implementada na branch, sem publicação | Contratos do Assistant |
 | 0.5.0 | Clipboard | Implementada na branch, sem publicação | Connect estável |
 | 0.6.0 | Remote | Implementada na branch, sem publicação; Windows experimental | Transporte e permissões maduros |
-| 0.7.0 | Storage | Planejada | Personal Index ampliado |
+| 0.7.0 | Storage | Implementada na branch, sem publicação | Personal Index ampliado |
 | 0.8.0 | Workspace | Planejada | Memory, Connect e Git |
 | Contínua | Gaming | Parcial | APIs oficiais de cada plataforma |
 | 0.9.0 | Optimization | Planejada | Funcionalidades principais prontas |
@@ -149,6 +149,8 @@ Pesquisa prévia: APIs do Windows, ScreenCaptureKit, WebRTC, QUIC, travessia de 
 - Uso por disco e categoria, arquivos grandes, duplicados, downloads antigos, projetos esquecidos e histórico de crescimento.
 - Recomendações separadas em candidatos à limpeza, itens para revisar e itens que não devem ser removidos.
 - Prévia, confirmação, Lixeira e nova verificação antes de cada operação.
+
+**Estado:** implementado na `feat/sync-1.0`, com validação real pendente (L1 a L4). Funcionamento em [storage.md](storage.md).
 
 **Pronto quando:** nenhum arquivo é removido sem evidência e confirmação. O Assistant explica resultados e não apaga arquivos.
 
