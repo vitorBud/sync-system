@@ -349,8 +349,9 @@ fn unattended_access_is_a_separate_choice_with_a_deadline() {
         .is_err());
     let far = now + 400 * 24 * 60 * 60 * 1000;
     assert!(rig.b.set_unattended(&rig.a_key, Some(Some(far))).is_err());
+    // Contado daqui: uma máquina lenta não pode gastar o prazo antes de ele começar.
     rig.b
-        .set_unattended(&rig.a_key, Some(Some(now + 5_000)))
+        .set_unattended(&rig.a_key, Some(Some(now_ms() + 10_000)))
         .unwrap();
     assert!(rig.b.remote_peers().unwrap()[0].unattended);
 
