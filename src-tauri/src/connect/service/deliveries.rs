@@ -591,7 +591,9 @@ impl Connect {
             .partial(&partial)
             .map_err(|error| delivery::disk(&error))?;
         let kept = match &item.part {
-            Some((_, size)) => Kept::read(channel, id, &mut file, *size)?,
+            Some((_, size)) => Kept::read(channel, &mut file, *size, |channel| {
+                delivery::answer(channel, id, delivery::Answer::Checking)
+            })?,
             None => Kept::nothing(),
         };
         let present = file.metadata()?.len();

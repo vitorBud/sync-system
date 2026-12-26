@@ -367,7 +367,10 @@ fn only_verified_blocks_are_skipped() {
             .open(&kept_path)
             .unwrap();
         let size = data.len() as u64;
-        let kept = Kept::read(&mut server, &id, &mut kept_file, size).unwrap();
+        let kept = Kept::read(&mut server, &mut kept_file, size, |channel| {
+            delivery::answer(channel, &id, delivery::Answer::Checking)
+        })
+        .unwrap();
         assert_eq!(kept.blocks.len(), 3);
         let (blocks, source, sender_id) = (kept.blocks.clone(), path.clone(), id.clone());
         let sender = thread::spawn(move || {

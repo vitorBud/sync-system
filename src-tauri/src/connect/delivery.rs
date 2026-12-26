@@ -376,9 +376,9 @@ impl Kept {
 
     pub(super) fn read(
         channel: &mut Channel,
-        id: &str,
         file: &mut File,
         size: u64,
+        signal: impl FnMut(&mut Channel) -> io::Result<()>,
     ) -> io::Result<Self> {
         let block = block_size(size);
         let mut kept = Self {
@@ -390,7 +390,7 @@ impl Kept {
         let mut alive = Alive {
             channel,
             last: Instant::now(),
-            signal: |channel| answer(channel, id, Answer::Checking),
+            signal,
         };
         let mut buffer = vec![0; MIB as usize];
         let mut state = Context::new(&SHA256);

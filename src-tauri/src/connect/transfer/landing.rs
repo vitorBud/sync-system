@@ -107,6 +107,59 @@ impl Landing {
         }
         Err(io::Error::other("too many files with the same name"))
     }
+
+    fn reach(&self, folders: &[&str]) -> io::Result<File> {
+        let mut current = self.directory.try_clone()?;
+        for name in folders {
+            current = macos::open_at(&current, &text(name)?, libc::O_RDONLY | libc::O_DIRECTORY)?;
+        }
+        Ok(current)
+    }
+
+    /// Move um arquivo dentro desta pasta, sem seguir links e sem substituir nada. As pastas do
+    /// destino são criadas.
+    pub(crate) fn relocate(&self, from: (&[&str], &str), to: (&[&str], &str)) -> io::Result<()> {
+        let source = self.reach(from.0)?;
+        let target = self.descend(to.0)?;
+        macos::publish(&source, &text(from.1)?, &target, &text(to.1)?)
+    }
+
+    /// Muda só as maiúsculas ou a forma dos acentos de um nome.
+    pub(crate) fn recase(&self, folders: &[&str], from: &str, to: &str) -> io::Result<()> {
+        use std::os::fd::AsRawFd;
+        let folder = self.reach(folders)?;
+        let (from, to) = (text(from)?, text(to)?);
+        let identity = |name: &std::ffi::CString| -> io::Result<(i32, u64)> {
+            let mut found = std::mem::MaybeUninit::<libc::stat>::uninit();
+            let result = unsafe {
+                libc::fstatat(
+                    folder.as_raw_fd(),
+                    name.as_ptr(),
+                    found.as_mut_ptr(),
+                    libc::AT_SYMLINK_NOFOLLOW,
+                )
+            };
+            if result != 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let found = unsafe { found.assume_init() };
+            Ok((found.st_dev, found.st_ino))
+        };
+        match identity(&to) {
+            // Num disco que diferencia maiúsculas, o outro nome pode ser outro arquivo.
+            Ok(other) if other != identity(&from)? => {
+                return Err(io::ErrorKind::AlreadyExists.into())
+            }
+            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+            _ => {}
+        }
+        let fd = folder.as_raw_fd();
+        if unsafe { libc::renameat(fd, from.as_ptr(), fd, to.as_ptr()) } == 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
 }
 
 #[cfg(target_os = "macos")]
@@ -223,35 +276,58 @@ impl Landing {
         folders: &[&str],
         name: &str,
     ) -> io::Result<PathBuf> {
-        use std::os::windows::ffi::OsStrExt;
-        use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_WRITE_THROUGH};
-        let wide = |path: &Path| {
-            path.as_os_str()
-                .encode_wide()
-                .chain([0])
-                .collect::<Vec<u16>>()
-        };
-        let source = wide(&scoped(&self.child(&[], partial)?, false)?);
+        let source = scoped(&self.child(&[], partial)?, false)?;
         let (directory, _held) = self.descend(folders)?;
         for name in collision_names(name)? {
             let destination = directory.join(name);
-            // Sem MOVEFILE_REPLACE_EXISTING, um arquivo com o mesmo nome é mantido.
-            if unsafe {
-                MoveFileExW(
-                    source.as_ptr(),
-                    wide(&destination).as_ptr(),
-                    MOVEFILE_WRITE_THROUGH,
-                )
-            } != 0
-            {
-                return Ok(destination);
-            }
-            let error = io::Error::last_os_error();
-            if error.kind() != io::ErrorKind::AlreadyExists {
-                return Err(error);
+            match move_exclusively(&source, &destination) {
+                Ok(()) => return Ok(destination),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
             }
         }
         Err(io::Error::other("too many files with the same name"))
+    }
+
+    /// Move um arquivo dentro desta pasta, sem seguir links e sem substituir nada. As pastas do
+    /// destino são criadas.
+    pub(crate) fn relocate(&self, from: (&[&str], &str), to: (&[&str], &str)) -> io::Result<()> {
+        let source = scoped(&self.child(from.0, from.1)?, false)?;
+        let (directory, _held) = self.descend(to.0)?;
+        move_exclusively(
+            &source,
+            &self.child(&[], to.1).map(|_| directory.join(to.1))?,
+        )
+    }
+
+    /// Muda só as maiúsculas ou a forma dos acentos de um nome.
+    pub(crate) fn recase(&self, folders: &[&str], from: &str, to: &str) -> io::Result<()> {
+        let path = self.child(folders, from)?;
+        if super::redirected(&std::fs::symlink_metadata(&path)?) {
+            return Err(invalid());
+        }
+        let parent = path.parent().ok_or_else(invalid)?.to_owned();
+        let _held = super::destination::protect_ancestors(&parent)?;
+        move_exclusively(&path, &self.child(folders, to)?)
+    }
+}
+
+/// Sem `MOVEFILE_REPLACE_EXISTING`, um arquivo com o mesmo nome é mantido.
+#[cfg(windows)]
+fn move_exclusively(from: &Path, to: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_WRITE_THROUGH};
+    let wide = |path: &Path| {
+        path.as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect::<Vec<u16>>()
+    };
+    let (from, to) = (wide(from), wide(to));
+    if unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_WRITE_THROUGH) } != 0 {
+        Ok(())
+    } else {
+        Err(io::Error::last_os_error())
     }
 }
 
@@ -275,6 +351,12 @@ impl Landing {
         Err(io::ErrorKind::Unsupported.into())
     }
     pub(crate) fn publish(&self, _: &str, _: &File, _: &[&str], _: &str) -> io::Result<PathBuf> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    pub(crate) fn relocate(&self, _: (&[&str], &str), _: (&[&str], &str)) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+    pub(crate) fn recase(&self, _: &[&str], _: &str, _: &str) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
     }
 }
@@ -304,6 +386,41 @@ mod tests {
         assert!(!root.join(".sync-partial-x").exists());
         assert!(landing.folder(&["Fotos", ".."]).is_err());
         assert!(landing.partial("../fora").is_err());
+    }
+
+    #[test]
+    fn moving_inside_the_folder_never_replaces_and_can_change_only_the_case() {
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().canonicalize().unwrap();
+        let names = |folder: &Path| {
+            let mut names: Vec<_> = fs::read_dir(folder)
+                .unwrap()
+                .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+                .collect();
+            names.sort();
+            names
+        };
+        fs::write(root.join("Nota.txt"), b"um").unwrap();
+        fs::write(root.join("outra.txt"), b"dois").unwrap();
+        let landing = Landing::open(&root).unwrap();
+        assert_eq!(
+            landing
+                .relocate((&[], "Nota.txt"), (&[], "outra.txt"))
+                .unwrap_err()
+                .kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        landing.recase(&[], "Nota.txt", "nota.TXT").unwrap();
+        assert_eq!(names(&root), ["nota.TXT", "outra.txt"]);
+        assert!(landing.recase(&[], "nota.TXT", "outra.txt").is_err());
+        landing
+            .relocate((&[], "nota.TXT"), (&["a", "b"], "c.txt"))
+            .unwrap();
+        assert_eq!(fs::read(root.join("a/b/c.txt")).unwrap(), b"um");
+        assert!(landing
+            .relocate((&["a", "b"], "c.txt"), (&[".."], "c.txt"))
+            .is_err());
+        assert_eq!(names(&root), ["a", "outra.txt"]);
     }
 
     #[cfg(target_os = "macos")]

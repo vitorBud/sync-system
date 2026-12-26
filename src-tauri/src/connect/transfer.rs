@@ -24,7 +24,7 @@ use crate::core::events::TransferResult;
 mod destination;
 mod landing;
 pub(super) use destination::Incoming;
-pub(super) use landing::Landing;
+pub(crate) use landing::Landing;
 
 pub(super) const LIMIT: u64 = 512 * 1024 * 1024;
 pub(super) const WAIT: Duration = Duration::from_secs(75);
