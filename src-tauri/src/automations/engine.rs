@@ -25,6 +25,12 @@ use crate::core::actions::{
 const HOUR_MS: i64 = 3_600_000;
 /// Por quanto tempo um evento ainda pode ser efeito de uma execução que terminou.
 const TRACE_MS: i64 = 2 * 60_000;
+
+/// Um horário no futuro ficou de um relógio que estava adiantado e não conta: senão a regra ficaria
+/// bloqueada até aquela data chegar.
+fn recent(at: i64, now: i64, window: i64) -> bool {
+    at > now - window && at <= now
+}
 /// Uma regra pode reaparecer na própria cadeia uma vez, já que a pessoa pode ter repetido o gesto.
 const MAX_REPEATS: usize = 2;
 const MAX_CHAIN: usize = 8;
@@ -340,9 +346,11 @@ impl Engine {
         let now = self.host.now_ms();
         let chain = {
             let mut state = self.state();
-            state
-                .traces
-                .retain(|trace| trace.until.is_none_or(|until| until > now));
+            state.traces.retain(|trace| {
+                trace
+                    .until
+                    .is_none_or(|until| recent(until - TRACE_MS, now, TRACE_MS))
+            });
             state
                 .traces
                 .iter()
@@ -375,7 +383,7 @@ impl Engine {
         }
         let recorded = self
             .history
-            .started_since(&rule.id, now - HOUR_MS)
+            .started_between(&rule.id, now - HOUR_MS, now)
             .unwrap_or(0) as usize;
         let mut state = self.state();
         if state.active.contains_key(&rule.id) {
@@ -389,9 +397,7 @@ impl Engine {
             return;
         }
         let starts = state.starts.entry(rule.id.clone()).or_default();
-        while starts.front().is_some_and(|at| *at <= now - HOUR_MS) {
-            starts.pop_front();
-        }
+        starts.retain(|at| recent(*at, now, HOUR_MS));
         if starts.len().max(recorded) >= usize::from(rule.per_hour) {
             drop(state);
             return self.refuse(&rule, RunState::Limited, now);

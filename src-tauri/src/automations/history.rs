@@ -204,12 +204,12 @@ impl History {
     }
 
     /// Execuções automáticas e manuais que começaram de fato desde um instante.
-    pub(super) fn started_since(&self, rule: &str, since: i64) -> io::Result<u32> {
+    pub(super) fn started_between(&self, rule: &str, after: i64, until: i64) -> io::Result<u32> {
         self.with(|db| {
             db.query_row(
-                "SELECT count(*) FROM run WHERE rule=?1 AND started_at_utc_ms>?2
+                "SELECT count(*) FROM run WHERE rule=?1 AND started_at_utc_ms>?2 AND started_at_utc_ms<=?3
                  AND state NOT IN ('loop','limited','unauthorized')",
-                params![rule, since],
+                params![rule, after, until],
                 |row| row.get(0),
             )
         })
@@ -305,8 +305,11 @@ mod tests {
         history
             .begin(&run("c", 20 * DAY_MS, RunState::Loop))
             .unwrap();
-        assert_eq!(history.started_since("r", 0).unwrap(), 2);
-        assert_eq!(history.started_since("r", 10 * DAY_MS).unwrap(), 1);
+        assert_eq!(history.started_between("r", 0, i64::MAX).unwrap(), 2);
+        assert_eq!(
+            history.started_between("r", 10 * DAY_MS, i64::MAX).unwrap(),
+            1
+        );
 
         // O aplicativo fechou no meio da execução "b".
         drop(history);

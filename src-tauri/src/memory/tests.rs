@@ -1520,3 +1520,35 @@ fn a_damaged_memory_without_copies_can_start_over_and_an_intact_one_cannot() {
         .unwrap();
     assert_eq!(fs::read(kept.path()).unwrap(), bytes);
 }
+
+#[test]
+fn ninety_days_without_closing_the_app_stay_within_the_retention() {
+    let (temporary, service) = setup();
+    let device = service.identity().unwrap().id;
+    service.enable(true, CONSENT_VERSION).unwrap();
+    service.set_retention(Some(30)).unwrap();
+    // A pausa não suspende o prazo.
+    service.set_paused(true).unwrap();
+    let start = db::utc_now_ms().unwrap();
+    let mut sizes = Vec::new();
+    for day in 0..90 {
+        let connection = sqlite(temporary.path());
+        connection.execute_batch("BEGIN").unwrap();
+        for number in 0..400 {
+            add_event(&connection, &device, start + day * DAY_MS + number * 60_000);
+        }
+        connection.execute_batch("COMMIT").unwrap();
+        drop(connection);
+        service
+            .maintain_retention(start + (day + 1) * DAY_MS)
+            .unwrap();
+        sizes.push(
+            fs::metadata(temporary.path().join("memory.sqlite3"))
+                .unwrap()
+                .len(),
+        );
+    }
+    assert_eq!(service.counts().unwrap().activity_events, 30 * 400);
+    // Depois de encher o prazo, o arquivo reaproveita o próprio espaço.
+    assert!(sizes[89] <= sizes[35] + sizes[35] / 10, "{sizes:?}");
+}

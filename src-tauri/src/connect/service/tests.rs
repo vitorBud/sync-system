@@ -1072,6 +1072,57 @@ fn an_unpaired_computer_cannot_exchange_features() {
     assert!(a.state().unwrap().features.is_empty());
 }
 
+/// Uma rede que cai e volta não acumula conexões nem muda o que foi autorizado.
+#[test]
+fn an_unstable_network_leaves_one_connection_and_the_same_permissions() {
+    let directory = tempfile::tempdir().unwrap();
+    let a = isolated_peer(&directory.path().join("a"), "PC Gamer");
+    let b = isolated_peer(&directory.path().join("b"), "Avell");
+    pair(&a, &b);
+    let (a_key, b_key) = (key_of(&a), key_of(&b));
+    let up = || {
+        wait_for(|| {
+            probe_soon(&b, &a_key);
+            probe_soon(&a, &b_key);
+            (b.responding(&a_key) && a.responding(&b_key)).then_some(())
+        })
+    };
+    let view_only = crate::remote::wire::Permission {
+        view: true,
+        ..Default::default()
+    };
+    store::set_remote(&a.state().unwrap().db, &b_key, view_only).unwrap();
+    let standing = || {
+        let state = a.state().unwrap();
+        let found = store::remote_standing(&state.db, &b_key, now_ms())
+            .unwrap()
+            .unwrap();
+        let allowed = found.permission;
+        (
+            allowed.view,
+            allowed.control,
+            allowed.audio,
+            found.unattended,
+        )
+    };
+    for _ in 0..15 {
+        up();
+        for side in [&a, &b] {
+            let live = side.state().unwrap().running.clone().unwrap();
+            live.disconnect(None);
+        }
+    }
+    up();
+    assert_eq!(standing(), (true, false, false, false));
+    for side in [&a, &b] {
+        let live = side.state().unwrap().running.clone().unwrap();
+        wait_for(|| (live.sockets.lock().unwrap().len() <= 4).then_some(()));
+        assert_eq!(store::peers(&side.state().unwrap().db).unwrap().len(), 1);
+    }
+    close(&a);
+    close(&b);
+}
+
 #[test]
 fn other_modules_learn_about_presence_requests_and_transfers() {
     use crate::core::events::{Received, Topic, TransferResult};

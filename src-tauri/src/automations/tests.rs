@@ -301,6 +301,12 @@ fn the_hourly_limit_holds_and_then_frees() {
     bench.world(|world| world.now += 61 * 60_000);
     bench.fire(&limited);
     assert_eq!(bench.done().len(), 3);
+
+    // O relógio estava um ano adiantado e foi corrigido: a regra não espera um ano.
+    bench.fire(&limited);
+    bench.world(|world| world.now -= 365 * 24 * 60 * 60_000);
+    bench.fire(&limited);
+    assert_eq!(bench.done().len(), 5);
 }
 
 #[test]

@@ -154,7 +154,19 @@ fn run(app: AppHandle, service: MemoryService) {
         let policy = match service.policy(epoch) {
             Ok(Some(policy)) => policy,
             _ => {
-                control.wait(epoch, None);
+                // Pausada ou desligada, a Memória continua obedecendo ao tempo de retenção.
+                let left = retention_due.saturating_duration_since(Instant::now());
+                if left.is_zero() {
+                    retention_due = Instant::now() + Duration::from_secs(3600);
+                    let removed = db::utc_now_ms()
+                        .and_then(|now| service.maintain_retention(now))
+                        .unwrap_or(false);
+                    if removed {
+                        let _ = app.emit("memory:changed", true);
+                    }
+                } else {
+                    control.wait(epoch, Some(left));
+                }
                 continue;
             }
         };

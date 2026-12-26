@@ -93,6 +93,8 @@ impl History {
 
     pub(super) fn expire(&self, now: i64, keep_hours: u16) -> io::Result<()> {
         self.with(|db| {
+            // Copiado com o relógio adiantado: o prazo passa a contar de agora.
+            db.execute("UPDATE item SET at_utc_ms=?1 WHERE at_utc_ms>?1", [now])?;
             db.execute(
                 "DELETE FROM item WHERE pinned=0 AND at_utc_ms<=?1",
                 [now - i64::from(keep_hours) * HOUR_MS],
@@ -223,6 +225,15 @@ mod tests {
         assert!(history.list("").unwrap().is_empty());
         assert!(history.read(id).unwrap().is_none());
         assert!(!history.pin(id, true).unwrap());
+
+        // Copiado com o relógio um ano adiantado: some no prazo contado da correção.
+        history
+            .add(&text("do futuro"), None, 9_000 * HOUR_MS, 24)
+            .unwrap();
+        history.expire(HOUR_MS, 24).unwrap();
+        assert_eq!(history.list("").unwrap()[0].at_utc_ms, HOUR_MS);
+        history.expire(25 * HOUR_MS, 24).unwrap();
+        assert!(history.list("").unwrap().is_empty());
     }
 
     #[test]
