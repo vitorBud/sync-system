@@ -47,6 +47,10 @@ Os valores ficam em `src/styles/tokens.css`. Uma tela nova usa os tokens, sem co
 
 O valor efetivo respeita `prefers-reduced-motion` mesmo quando **Completo** foi escolhido. O CSS consulta a mídia desde o primeiro paint e o React acompanha mudanças em tempo de execução. A preferência continua em `sync.orb.motion`. O valor legado `system` passa a **Automático**, `reduced` continua como **Reduzido**, e `off` mantém a seleção antiga sem movimento até que o usuário escolha outro modo. Valores ausentes ou desconhecidos usam **Automático**.
 
+### Descanso
+
+Depois de 20 segundos sem mouse, teclado ou rolagem, os efeitos de ambiente desaceleram e param: esfera, brilho de fundo e pulsos. Voltam na primeira interação. Indicadores de carregamento e de estado nunca param, e o modo **Completo** mantém o movimento. Um efeito novo de ambiente deve seguir a mesma regra, por `src/design-system/motion/rest.ts`.
+
 ## Padrões de componentes
 
 - **Navegação**. Anime a entrada do conteúdo com direção ligada à ordem do menu. Os primeiros blocos do módulo entram em sequência de 35 ms, sem atraso em Reduzido. Fundo e menu permanecem montados. Apenas um módulo fica visível por vez e a transição pode ser interrompida sem fila. Use `Activity` do React para preservar os estados das páginas já abertas e liberar efeitos do módulo invisível. Restaure a rolagem ao voltar.

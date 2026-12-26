@@ -30,14 +30,16 @@ Os bancos do SYNC não são cifrados. Quem entra na conta da pessoa no sistema c
 
 ## Comandos da interface
 
-Os 245 comandos registrados foram revistos em 26/12/2026.
+Os 251 comandos registrados foram revistos em 26/12/2026. Os últimos seis tratam do idioma, do reinício e de bancos danificados, e nenhum recebe caminho ou texto livre.
 
-- `desktop::may_call` decide antes de qualquer comando. A janela principal usa todos. O aviso de acesso remoto usa três: consultar, mover e encerrar. Qualquer outra janela não usa nenhum. Antes, oito comandos sem essa conferência, entre eles o de salvar ajustes, aceitavam qualquer janela do aplicativo.
+- `desktop::may_call` decide antes de qualquer comando. A janela principal usa todos. O aviso de acesso remoto usa quatro: consultar, mover, encerrar e ler o idioma. Qualquer outra janela não usa nenhum. Antes, oito comandos sem essa conferência, entre eles o de salvar ajustes, aceitavam qualquer janela do aplicativo.
 - Nenhum comando recebe SQL, um programa ou uma linha de comando para o terminal. Caminhos vêm da janela do sistema ou de um item que o SYNC já conhece.
 - Uma chave relativa de arquivo do Workspace, um endereço de rede ou uma página recebem validação no Rust.
 - Os argumentos de um jogo adicionado à mão vão direto ao programa escolhido, sem passar por um terminal.
 
 A janela principal tem só as permissões do Tauri que usa: ouvir eventos, saber se está visível, minimizada ou maximizada, mover, chamar atenção, ler a versão e atualizar. A leitura de imagens por caminho, menus e bandeja, que vinham no conjunto padrão, saíram.
+
+As notas de uma versão nova vêm da internet e aparecem como texto simples, sem links nem HTML.
 
 ## Entrada malformada
 

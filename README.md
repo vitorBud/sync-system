@@ -68,13 +68,15 @@ npm run build
 cargo test --manifest-path src-tauri/Cargo.toml --lib
 ~~~
 
+No Mac, `sh scripts/check-windows.sh` e `sh scripts/check-linux.sh` conferem os tipos para os outros sistemas, sem executar nada. Metas e medições estão em [docs/performance.md](docs/performance.md), o modelo de ameaças em [docs/security.md](docs/security.md) e as traduções em [docs/i18n.md](docs/i18n.md).
+
 ## Publicar uma versão
 
-Atualize o número da versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, mantenha os lockfiles atualizados e faça o commit. Envie uma tag que corresponda à versão do app, como `v0.1.3`. O GitHub Actions testa e publica juntos os instaladores para Windows x64 e Apple Silicon e o manifesto de atualização. A assinatura do atualizador usa os segredos `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` do repositório.
+Atualize o número da versão em `package.json`, `src-tauri/Cargo.toml` e `src-tauri/tauri.conf.json`, mantenha os lockfiles atualizados e faça o commit. Envie uma tag que corresponda à versão do app, como `v0.1.3`. O `CHANGELOG.md` precisa ter uma seção para essa versão, porque ela vira as notas mostradas no aplicativo. O GitHub Actions testa e publica juntos os instaladores para Windows x64 e Apple Silicon e o manifesto de atualização. A assinatura do atualizador usa os segredos `TAURI_SIGNING_PRIVATE_KEY` e `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` do repositório.
 
 ## Limites do protótipo
 
-Os pacotes de atualização têm assinatura do Tauri. A assinatura de editor do Windows e a notarização da Apple são processos distintos. O desligamento local e a detecção da maioria das plataformas de jogos são voltados ao Windows. No Mac, a Biblioteca encontra a Steam e os aplicativos de jogos.
+Os pacotes de atualização têm assinatura do Tauri. A assinatura de editor do Windows e a notarização da Apple são processos distintos. O desligamento local e a detecção da maioria das plataformas de jogos são voltados ao Windows. No Mac, a Biblioteca encontra a Steam e os aplicativos de jogos. Não há versão para Linux ou SteamOS. A avaliação está em [docs/linux.md](docs/linux.md).
 
 ## Tutoriais no aplicativo
 

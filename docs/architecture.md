@@ -35,6 +35,14 @@ A aprovação vale para uma ação exata, por 120 segundos, e é consumida mesmo
 
 Para criar uma ação: acrescente a variante em `Action`, a entrada em `CATALOG` e o efeito em `effects.rs`. A autorização do domínio continua no serviço.
 
+## Idioma
+
+Os textos ficam em português no código. O plugin `scripts/texts.mjs` os troca na compilação por consultas ao catálogo de `src/i18n`. `src/platform/invoke.ts` traduz as frases que o Rust devolve à tela, e `core/language.rs` cuida das que o sistema mostra: avisos, bandeja e janelas de escolha. Como acrescentar um texto: [i18n.md](i18n.md).
+
+## Módulos e atualização
+
+Cada tela é um arquivo próprio, carregado ao abrir, com uma proteção contra falhas só dela. `features/updates/updates.ts` guarda as fases da atualização: procurar, baixar, instalar e reiniciar. Uma falha volta para a fase que pode ser repetida. O pacote só é aceito com a assinatura do projeto.
+
 ## Eventos internos
 
 `core/events.rs` leva eventos tipados entre módulos, dentro do processo. Cada assinante tem uma fila limitada: quem fica para trás recebe `Missed` e relê o estado. Quem publica nunca espera.
@@ -81,6 +89,10 @@ O Connect resolve candidatos de conexão em `connect/route.rs` e negocia o TLS e
 `workspace` divide projetos. `rules` decide o que pode sair, `scan` lê a pasta, `merge` compara versões, `ground` é o único que toca a pasta, `sync` faz a troca com um diário que termina ou desfaz cada passo depois de uma queda, e `wire` valida o que chega. O outro computador só responde perguntas: não existe mensagem para gravar, excluir ou abrir. `memory/project_git/remote.rs` busca e envia pelo Git com o destino confirmado, sem os comandos que um projeto pode definir. O banco é próprio, e a migração v12 do Connect guarda a permissão por par. [Funcionamento e limites](workspace.md)
 
 `games` monta a Biblioteca. Cada leitor de `readers` roda isolado, e um pânico ou arquivo ilegível vira um aviso daquela plataforma. `library` junta cópias pelo nome, `ledger` guarda coleções, tempos e listas de outros computadores, `tracker` mede o tempo pelo caminho dos programas abertos, `account` fala com a Steam só depois de um clique, e `trip` conduz o percurso até outro computador, com uma evidência por fase. `wire` limita e valida o que chega. O Connect só troca a lista: não existe mensagem para abrir um jogo. A migração v13 guarda a permissão por par. `core/registry` e `core/bundle` leem o registro do Windows e os pacotes do macOS para a Biblioteca e a Memória. [Plataformas e limites](games.md)
+
+### Banco danificado
+
+Um banco que não abre por dano vai para `backups/` por 30 dias, e o módulo recomeça vazio, com as permissões desligadas e um aviso na tela. O histórico da área de transferência é a exceção: o arquivo danificado é apagado, para respeitar o prazo escolhido. Na Memória e no Connect, a pessoa confirma antes. Disco cheio, permissão negada ou versão mais nova não contam como dano.
 
 ## Validação
 

@@ -183,6 +183,9 @@ O SYNC não estima conquistas, horas ou disponibilidade que a plataforma não in
 - Revisão de dependências e licenças.
 - Avaliação de Linux e SteamOS.
 
+- **Existe hoje, em `feat/sync-1.0`:** [modelo de ameaças](security.md), [metas de desempenho](performance.md) medidas num MacBook M1, recuperação de banco danificado, interface em [inglês](i18n.md), atualização com notas e reinício, e a [avaliação de Linux](linux.md), sem versão para ele.
+- **Falta:** medir no Windows e numa instalação em uso, testar com leitores de tela e atualizar um aplicativo instalado (Q1 a Q5).
+
 ## 1.0.0 · SYNC System
 
 - Instalação simples e configuração inicial guiada.

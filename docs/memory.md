@@ -173,6 +173,10 @@ O scanner trabalha com atributos e valida confinamento, exclusões e caminhos no
 
 Pausar ou cancelar preserva os metadados já coletados. Revogar uma fonte apaga suas entradas e os vínculos derivados, sem afetar os arquivos originais. A retenção escolhida em Privacidade controla o histórico. O índice mantém itens disponíveis enquanto a fonte estiver autorizada e descarta entradas marcadas como ausentes depois de 30 dias ou ao ultrapassar as 2 mil ausências mais recentes, na próxima atualização dessa fonte.
 
+Com 100 mil arquivos sintéticos em SSD, num MacBook M1, a primeira leitura levou 21,6 s, a busca, de 0,04 a 0,09 s, e um arquivo alterado, 0,06 s. O banco ficou com 112 MiB. Uma pasta que chega inteira é lida sozinha até 512 itens. Depois de um excesso de avisos do sistema, a releitura completa espera pelo menos dois minutos.
+
+Limitação conhecida: se o SYNC abrir com o relógio do computador muito adiantado, a retenção entende que os registros venceram e os apaga antes da hora.
+
 ### Git, contextos e pesquisa
 
 O Git roda somente nos projetos autorizados. O primeiro retrato estabelece uma linha de base silenciosa. **Consultar novamente** atualiza a observação salva quando a coleta está ativa. A leitura valida o HEAD antes e depois das consultas, informa estados como Git ausente, repositório sem commits, HEAD separado ou metadados inacessíveis, e registra apenas observações novas no histórico. A contagem de alterações locais cobre arquivos preparados no índice do Git. A leitura de assuntos dos commits exige autorização separada.

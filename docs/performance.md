@@ -10,7 +10,7 @@ O SYNC fica aberto o dia inteiro. Por isso as metas valem primeiro para o comput
 | Processador com a janela visível, 20 s depois do último uso | Até 1% de um núcleo | 0,05% (era 41,6%) | `ps`, 60 s, soma do SYNC e do WebKit |
 | Memória do processo principal | Até 80 MB | 31 MB | `footprint` |
 | Memória da parte que desenha a interface | Até 250 MB | 177 MB | `footprint`, processos do WebKit |
-| Primeira tela carregada | Até 450 kB de JavaScript | 420 kB (era 771 kB) | `npm run build` |
+| Primeira tela carregada | Até 450 kB de JavaScript | 431 kB (era 771 kB) | `npm run build` |
 | Busca com 100 mil arquivos | Até 0,5 s | 0,04 a 0,09 s | teste `cem_mil` |
 | Um arquivo alterado com 100 mil no índice | Até 0,25 s | 0,06 s | teste `cem_mil` |
 | Primeira leitura de 100 mil arquivos | Até 60 s | 21,6 s | teste `cem_mil` |

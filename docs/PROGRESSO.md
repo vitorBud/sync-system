@@ -20,12 +20,14 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | 8 | Armazenamento | Concluída no código em 25/12/2026; validação física pendente (L1 a L5) |
 | 9 | Workspace | Concluída no código em 25/12/2026; validação física pendente (W1 a W6) |
 | 10 | Jogos | Concluída no código em 26/12/2026; validação física pendente (G1 a G5) |
-| 11 | Qualidade | Não iniciada |
+| 11 | Qualidade | Concluída no código em 26/12/2026; Windows e aplicativo instalado pendentes (Q1 a Q5) |
 | 12 | Preparação da 1.0 | Não iniciada |
 
 ## Ponto exato
 
-Etapa 10 enviada até o `bf64e87`, sem versão nova. A procura por disco, pedida antes da etapa 11, está em commits locais. A última versão publicada é a 0.7.1. Novos envios, tags ou publicações precisam de um novo pedido. Próximo: etapa 11, Qualidade, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 11 concluída em commits locais, junto com a procura por disco pedida antes dela. O GitHub está no `bf64e87`. A última versão publicada é a 0.7.1. Novos envios, tags ou publicações precisam de um novo pedido. Próximo: etapa 12, Preparação da 1.0, item 1.
+
+Ao testar neste Mac: limite as compilações (`CARGO_BUILD_JOBS=2`), não rode modelos locais grandes e mantenha a tela ligada durante os testes (`caffeinate -u -i`). Na bateria e sem uso, o Mac suspende no meio e derruba os testes de conexão.
 
 ## CI do GitHub
 
@@ -264,6 +266,28 @@ Pedido do usuário antes da etapa 11: analisar cada HD e SSD e separar o que é 
 
 **Não executado:** launchers reais no Windows, conta Steam real, medição com um jogo aberto, despertar de um computador, dois computadores reais, WKWebView e WebView2 instalados e leitor de tela.
 
+## Etapa 11. Qualidade
+
+| Item | Situação |
+| --- | --- |
+| 1. Segurança | [Modelo de ameaças](security.md), 251 comandos revistos, menos permissões, CSP mais fechada, 22 mil mensagens malformadas e atualização de quatro bibliotecas com falhas conhecidas |
+| 2. Desempenho | [Metas escritas e medidas](performance.md) num MacBook M1. Módulos separados, busca mais rápida, menos releituras e efeitos que descansam. As listas mostram uma parte por vez, e os jogos fora da tela não são desenhados, no lugar de uma biblioteca de virtualização |
+| 3. Robustez | Disco cheio, banco danificado, queda na migração, relógio alterado, rede instável, 100 mil arquivos e 90 dias de uso, todos simulados em testes |
+| 4. Acessibilidade | 10 telas e 19 janelas conferidas com o axe em 1160 × 760 e 760 × 540, sem achados. Leitor de tela real: Q4 |
+| 5. Idiomas | Português como padrão e inglês completo: 2.962 textos da interface e 519 do Rust. Um teste falha se faltar tradução. O Assistente ficou de fora, como na interface |
+| 6. Atualizador | Notas, reinício em um clique, motivo da falha e nova tentativa. O fluxo foi testado com respostas simuladas. Aplicativo instalado: Q1 |
+| 7. Linux e SteamOS | Os tipos conferem. Nada foi executado. O que falta está em [linux.md](linux.md) |
+
+**Pronto quando:** as metas estão escritas. No macOS, foram medidas numa instalação nova; no Windows, ainda não. Nenhum problema P0, P1 ou de segurança conhecido está aberto.
+
+**Verificações (26/12/2026, macOS ARM64):** `cargo test --locked --lib` 382 aprovados e 2 ignorados, que exigem um modelo local e a medição de 100 mil arquivos; `npm test` 139 aprovados; `npm run build` passou, com 431 kB na primeira tela; `scripts/check-windows.sh` e `scripts/check-linux.sh` passaram, somente tipos; `scripts/check-dependencies.mjs` sem vulnerabilidade conhecida em 728 pacotes do Cargo e 136 do npm; `git diff --check` limpo. Numa rodada anterior, um teste da área de transferência falhou porque o Mac suspendia no meio. Com o Mac acordado, ele passou em cinco rodadas seguidas, sem mudança no teste.
+
+**Verificado no Chromium, com dados simulados:** a interface em inglês, a troca de idioma, a retomada da configuração inicial e o percurso da atualização, com falha, nova tentativa e reinício, em 1160 × 760 e 760 × 540.
+
+**Não executado:** qualquer medição no Windows, o consumo com Connect, Memória e área de transferência ligados, a atualização de um aplicativo instalado, leitores de tela reais e qualquer execução no Linux.
+
+**Limitação conhecida:** se o SYNC abrir com o relógio muito adiantado, a retenção da Memória apaga registros antes da hora.
+
 ## Redesenho da interface
 
 Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel escuro com brilho laranja e esfera em malha, e um mapa em constelação com nós azuis e violeta. Elas serviram de direção, sem copiar telas, textos ou marcas.
@@ -371,6 +395,12 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | 10 | O mesmo jogo é reconhecido pelo nome, com a opção de separar | Não existe um número comum às plataformas. A pessoa corrige quando o nome engana. |
 | 10 | O outro computador só recebe a lista, sem um pedido para abrir jogos | Abrir programas de longe já tem um caminho com consentimento: o acesso remoto. |
 | 10 | O percurso não abre o acesso remoto sozinho | O pedido tem as próprias escolhas, e o outro lado precisa aceitar. |
+| 11 | Um banco danificado recomeça vazio, com o arquivo guardado por 30 dias | Um módulo parado para sempre é pior, e a pessoa ainda pode tentar recuperar o arquivo. Memória e Connect pedem confirmação. |
+| 11 | Os textos continuam em português no código, e a compilação os troca | O código fica legível, e um teste acusa o que faltar traduzir. |
+| 11 | As notas da versão aparecem como texto simples | Vêm da internet, e um link ali poderia enganar. |
+| 11 | Trocar o idioma recarrega a janela | Evita uma tela com os dois idiomas. O que está em andamento no Rust continua. |
+| 11 | No Linux, o Connect não liga sem um cofre do sistema | Gravar a chave privada em arquivo comum seria menos seguro que nos outros sistemas. |
+| 11 | O CI do Linux não reprova a verificação | É uma avaliação, e não um sistema com suporte. |
 | UI | Laranja para a ação da pessoa, azul e violeta para dados e conexão | Uma cor por significado deixa claro onde clicar. |
 | UI | Azul e violeta nunca separam estados sozinhos | São próximos para quem não distingue bem as cores. Forma, traço e texto também mudam. |
 | UI | O mapa só mostra o que o SYNC confirmou | Um mapa bonito com ligações inventadas enganaria. |
@@ -402,3 +432,5 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | 8 | Recursos `Win32_System_Com` e `Win32_UI_Shell` do `windows`, e `windows-core` 0.62 (MIT ou Apache-2.0) direto, que já vinha com ele | Usar a Lixeira do Windows com um vigia que recusa a exclusão definitiva. |
 | 9 | `icu_normalizer` 2 (Unicode-3.0) direto, que já vinha com o Tauri | Comparar nomes com acentos, que o macOS e o Windows podem gravar de formas diferentes. |
 | UI | `@fontsource-variable/figtree` 6.0.0 (OFL-1.1) | Fonte da interface, embutida no aplicativo. Nada é baixado de fora ao abrir. |
+| 11 | `rusqlite` 0.44, com o recurso `fallible_uint`, `quick-xml` 0.43, `serde_json` e `cookie` atualizados | Versões anteriores tinham falhas conhecidas. O recurso mantém a gravação de números sem sinal com conferência de limite. |
+| 11 | `tauri-plugin-dialog`, `tauri-plugin-global-shortcut` e `libc` valem também para Linux | Já faziam parte do projeto. Nada muda no Windows e no macOS. |

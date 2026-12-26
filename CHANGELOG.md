@@ -2,6 +2,16 @@
 
 ## Não publicado
 
+- **English:** a interface inteira em inglês, com avisos, erros e bandeja. O português continua como padrão. A escolha está em Configurações e no primeiro passo da configuração inicial.
+- A atualização mostra o que muda antes de instalar e reinicia com um clique. Se o download ou a instalação falhar, a tela diz o motivo e permite tentar de novo.
+- O SYNC abre mais rápido: cada módulo é carregado quando você entra nele. Uma falha numa tela não derruba mais as outras.
+- Com a janela aberta e sem uso por 20 segundos, os efeitos de fundo param e o processador descansa. Eles voltam na primeira interação.
+- A busca da Memória ficou mais rápida em pastas grandes, e o índice relê menos o disco quando muitos arquivos mudam.
+- Uma biblioteca com milhares de jogos rola com mais fluidez.
+- Um banco de dados danificado não impede mais o módulo de abrir. O arquivo é guardado por 30 dias, com exceção do histórico da área de transferência, e o módulo recomeça vazio, com as permissões desligadas e um aviso.
+- Corrigir o relógio do computador não bloqueia mais as automações. A Memória pausada continua apagando o que venceu.
+- Nomes, listas e regiões das telas revisados para leitores de tela.
+- **Segurança:** atualização de quatro bibliotecas com falhas conhecidas, menos permissões para a janela e conferência única de quem pode chamar cada comando.
 - **Liberar espaço:** o Armazenamento lista cada HD e SSD fixo e procura o que só ocupa espaço. O que é seguro apagar, como caches, temporários e registros antigos, fica separado do que você precisa conferir. Tudo passa pela prévia e vai para a Lixeira.
 - A tela mostra quanto há na Lixeira de cada disco, na versão anterior do Windows e no Windows Update, e abre o lugar certo para você limpar.
 - Biblioteca refeita: além de Steam, Epic Games e Xbox, encontra jogos da GOG, Ubisoft Connect, EA App e Battle.net no Windows. No Mac, encontra a Steam e os aplicativos marcados como jogos. Se uma plataforma falhar, a tela diz qual e as outras continuam.

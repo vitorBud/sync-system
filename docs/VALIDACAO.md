@@ -326,6 +326,28 @@ Use uma pasta criada para o teste até o W4 passar.
 5. No Windows, ligue um tema de contraste. **Esperado:** o item escolhido aparece com contorno e os textos continuam legíveis.
 6. Deixe a Visão Geral aberta por 5 minutos e anote processador e memória em "Uso do computador".
 
+### Q1. Atualizar um aplicativo instalado (Mac e um Windows)
+1. Com uma versão anterior instalada, abra Configurações quando houver uma versão nova. **Esperado:** as mudanças aparecem antes do botão de instalar.
+2. Desligue a rede no meio do download. **Esperado:** a tela diz o que houve e oferece "Tentar de novo". Ligue a rede e repita.
+3. Use "Reiniciar agora". **Esperado:** o SYNC fecha e abre sozinho na versão nova, com os ajustes e pareamentos no lugar.
+
+### Q2. Inglês (Mac e um Windows)
+1. Troque para English em Configurações. **Esperado:** telas, erros, bandeja, avisos do sistema e janelas de escolha em inglês. Só os nomes que você escreveu continuam iguais.
+2. Peça uma sessão remota. **Esperado:** o aviso flutuante também em inglês.
+3. Volte para o português.
+
+### Q3. Consumo numa instalação em uso (os três)
+1. Com Connect, Memória e área de transferência ligados, deixe a Visão Geral aberta e visível por 5 minutos sem tocar em nada. Anote o processador e a memória do SYNC no Monitor de Atividade ou no Gerenciador de Tarefas, somando os processos do WebView.
+2. Minimize por mais 5 minutos e anote de novo.
+3. **Esperado:** perto das metas de [performance.md](performance.md). Mexa o mouse: os efeitos voltam na hora.
+
+### Q4. Leitor de tela (VoiceOver no Mac, Narrador no Windows)
+1. Percorra o menu, a Visão Geral, um diálogo e uma lista. **Esperado:** cada item tem nome, e o foco volta ao botão quando o diálogo fecha.
+
+### Q5. Pasta grande no Windows (um HD ou SSD)
+1. Autorize na Memória uma pasta com dezenas de milhares de arquivos e anote o tempo da primeira leitura.
+2. Busque um nome e altere um arquivo. **Esperado:** a busca responde na hora e a mudança aparece em segundos.
+
 ## Resultados
 
 | Data | Roteiro | Versões | Computadores | Resultado |
