@@ -155,7 +155,7 @@ fn an_old_installer_goes_to_the_trash_after_preview_and_confirmation() {
     let entry = lab.entry("programa.dmg");
     assert_eq!(entry.group, Group::Candidate);
     assert!(matches!(entry.reasons[0], Reason::Installer { days } if days >= 39));
-    assert_eq!(entry.place, "home › Downloads");
+    assert_eq!(entry.place, "Pasta pessoal › Downloads");
     assert_eq!(lab.all().len(), 1);
 
     let preview = lab.storage.preview(&[entry.id]).unwrap();

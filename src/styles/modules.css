@@ -163,7 +163,7 @@
 .check-label input, .preferences-updates progress { accent-color: var(--color-lavender); }
 
 .device-settings :is(input:not([type="checkbox"]), select),
-.clipboard-view :is(input[type="search"], select),
+.clipboard-view :is(input[type="search"], select), .storage-field select,
 .search-input, .inline-interval input, .orb-motion-select {
   width: 100%;
   min-width: 0;

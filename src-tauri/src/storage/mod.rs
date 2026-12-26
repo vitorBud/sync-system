@@ -206,12 +206,21 @@ fn label(path: &Path) -> String {
         .into_owned()
 }
 
-fn entry(item: Item, roots: &[Root]) -> Entry {
+/// A pasta pessoal costuma ter o nome da pessoa, então ele não aparece.
+fn title(root: &Root, home: &Home) -> String {
+    if root.path == home.path {
+        "Pasta pessoal".into()
+    } else {
+        label(&root.path)
+    }
+}
+
+fn entry(item: Item, roots: &[Root], home: &Home) -> Entry {
     let relative = Path::new(&item.relative);
     let top = roots
         .iter()
         .find(|root| root.id == item.root)
-        .map(|root| label(&root.path))
+        .map(|root| title(root, home))
         .unwrap_or_default();
     let place = relative
         .parent()
@@ -303,7 +312,7 @@ impl Storage {
             let last = store::last(&db, &root.id).map_err(sql)?;
             folders.push(Folder {
                 id: root.id.clone(),
-                label: label(&root.path),
+                label: title(root, home),
                 path: root
                     .path
                     .to_string_lossy()
@@ -502,9 +511,13 @@ impl Storage {
     }
 
     pub(crate) fn items(&self, group: Group, offset: u32) -> Result<Vec<Entry>, Problem> {
+        let home = self.home()?;
         let roots = self.roots()?;
         let items = store::page(&*self.db()?, group, offset).map_err(|_| Problem::Unavailable)?;
-        Ok(items.into_iter().map(|item| entry(item, &roots)).collect())
+        Ok(items
+            .into_iter()
+            .map(|item| entry(item, &roots, home))
+            .collect())
     }
 
     pub(crate) fn map(&self, folder: &str) -> Result<Vec<Spot>, Problem> {
@@ -565,7 +578,7 @@ impl Storage {
                 clean::verify(&item, &roots, home, &mut |_| Ok(())).err()
             };
             match problem {
-                None => items.push(entry(item, &roots)),
+                None => items.push(entry(item, &roots, home)),
                 refused_by => refused.push(Verdict {
                     id: item.id,
                     name: label(Path::new(&item.relative)),

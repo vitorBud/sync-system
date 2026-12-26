@@ -15,12 +15,14 @@ import { remoteApi } from '../remote/api';
 import { useRemote } from '../remote/useRemote';
 import { useRemoteComputers } from '../controls/useRemoteComputers';
 import type { GuideTopic } from '../guides/Guides';
+import type { StorageEntry } from '../storage/Storage';
 import { CommandPalette, type PaletteCommand } from './CommandPalette';
 
 const keywords: Partial<Record<PanelView, readonly string[]>> = {
   devices: ['computadores', 'connect', 'pareamento', 'acesso remoto'],
   memory: ['histórico', 'arquivos', 'projetos', 'busca compartilhada'],
   clipboard: ['copiar e colar', 'clipboard', 'ctrl c'],
+  storage: ['disco', 'espaço', 'limpeza', 'duplicados', 'lixeira'],
   games: ['jogos', 'steam', 'epic', 'xbox'],
   automations: ['rotinas', 'agendamento', 'horário'],
   guides: ['ajuda', 'tutorial'],
@@ -29,12 +31,13 @@ const keywords: Partial<Record<PanelView, readonly string[]>> = {
 
 /** Monta os comandos com o estado atual do app. Os computadores usam o nome de exibição
  * revisado, o mesmo rótulo da lista de Dispositivos. */
-export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenGuide, onSearchGames, onOpenSetup }: {
+export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenStorage, onOpenGuide, onSearchGames, onOpenSetup }: {
   onClose: () => void;
   onNavigate: (view: PanelView) => void;
   onOpenDevices: (entry?: DeviceEntry) => void;
   onOpenAutomations: (entry: AutomationEntry) => void;
   onOpenClipboard: (entry: ClipboardEntry) => void;
+  onOpenStorage: (entry: StorageEntry) => void;
   onOpenGuide: (topic: GuideTopic) => void;
   onSearchGames: (query: string) => void;
   onOpenSetup: () => void;
@@ -89,6 +92,9 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
         keywords: ['primeiros passos', 'começar', 'assistente de configuração'], run: onOpenSetup }] : []),
       ...(native ? [{ id: 'action:automation', label: 'Nova automação', group: 'Ações' as const, icon: 'automations' as const,
         keywords: ['regra', 'rotina', 'gatilho'], run: () => onOpenAutomations({ type: 'create' }) }] : []),
+      // Só lê. A limpeza fica na tela, com a prévia e a confirmação.
+      ...(native ? [{ id: 'action:storage', label: 'Analisar o armazenamento', group: 'Ações' as const, icon: 'storage' as const,
+        keywords: ['disco cheio', 'espaço', 'duplicados', 'limpar'], run: () => onOpenStorage({ type: 'analyze' }) }] : []),
       // Só as que a pessoa criou para pedir. As sensíveis abrem a confirmação na tela de Automações.
       ...rules.filter(rule => rule.trigger.type === 'manual').map(rule => ({
         id: 'automation:' + rule.id, label: 'Executar ' + maskedText(rule.name), group: 'Ações' as const, icon: 'automations' as const,
@@ -106,7 +112,7 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
       { id: 'guide:games', label: 'Configurar a biblioteca de jogos', group: 'Tutoriais', icon: 'guides', keywords: ['jogos'],
         run: () => onOpenGuide('games') },
     ];
-  }, [remote, status, pending, rules, clipboard, access, choose, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenGuide, onOpenSetup]);
+  }, [remote, status, pending, rules, clipboard, access, choose, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenStorage, onOpenGuide, onOpenSetup]);
 
   const extra = useCallback((query: string): PaletteCommand[] => [
     { id: 'search:games', label: `Buscar jogos por “${query}”`, group: 'Ações', icon: 'games', run: () => onSearchGames(query) },

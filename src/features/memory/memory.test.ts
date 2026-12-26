@@ -11,8 +11,8 @@ import { applicationNodes, categoryForRecord, contextNode, findRecordPath, group
 import { formatDuration, historyForDay, localDay } from './time.ts';
 import type { HistoryCursor, HistoryRecord } from './types.ts';
 
-test('a área de transferência e a memória vêm depois de dispositivos no dock', () => {
-  assert.deepEqual(navigation.map(item => item.id), ['overview', 'devices', 'clipboard', 'memory', 'games', 'automations', 'guides', 'settings']);
+test('a área de transferência, a memória e o armazenamento vêm depois de dispositivos no dock', () => {
+  assert.deepEqual(navigation.map(item => item.id), ['overview', 'devices', 'clipboard', 'memory', 'storage', 'games', 'automations', 'guides', 'settings']);
 });
 
 test('dias locais navegam por viradas de mês e ano', () => {

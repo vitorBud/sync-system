@@ -192,6 +192,8 @@ html[data-runtime="native"] { background: transparent; }
 
 .app-content {
   --scroll-fade: clamp(10px, 2dvh, 18px);
+  /* Prende aqui os textos só para leitor de tela. Soltos, eles davam à janela uma sobra que o foco podia rolar. */
+  position: relative;
   min-width: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
