@@ -2,7 +2,7 @@
 
 Roteiros que dependem de equipamento físico. Uma função só passa a "validada" depois de testada aqui, no ambiente correspondente. Anote data, versão e resultado na tabela ao final.
 
-Antes de começar, use a mesma versão nos três computadores e copie a pasta de dados do SYNC, com o aplicativo fechado: `%LOCALAPPDATA%\com.sync.desktop` no Windows e `~/Library/Application Support/com.sync.desktop` no macOS. Use pastas e arquivos de teste, sem dados pessoais.
+Antes de começar, use a mesma versão nos três computadores e copie a pasta de dados do SYNC, com o aplicativo fechado: `%LOCALAPPDATA%\com.sync.desktop` no Windows e `~/Library/Application Support/com.sync.desktop` no macOS. Use pastas e arquivos de teste, sem dados pessoais. Para testar uma versão que ainda não saiu, use o [instalador de teste](RELEASE.md#instalador-de-teste).
 
 ## PC Gamer (Windows, cabo)
 

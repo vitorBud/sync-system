@@ -1,21 +1,23 @@
 # Changelog
 
-## Não publicado
+## 0.8.0 · Workspace, jogos e espaço em disco · 26/12/2026
 
-- Configurações ganhou **Enviar uma opinião**, que abre a página do projeto no GitHub, e **Licenças de terceiros**, com os avisos dos programas livres usados pelo SYNC.
-- Tutoriais refeitos: 14 assuntos, um para cada função, com atalho para a tela certa e uma página para resolver problemas. Todos aparecem na central de comandos.
-- **English:** a interface inteira em inglês, com avisos, erros e bandeja. O português continua como padrão. A escolha está em Configurações e no primeiro passo da configuração inicial.
-- A atualização mostra o que muda antes de instalar e reinicia com um clique. Se o download ou a instalação falhar, a tela diz o motivo e permite tentar de novo.
-- O SYNC abre mais rápido: cada módulo é carregado quando você entra nele. Uma falha numa tela não derruba mais as outras.
-- Com a janela aberta e sem uso por 20 segundos, os efeitos de fundo param e o processador descansa. Eles voltam na primeira interação.
-- A busca da Memória ficou mais rápida em pastas grandes, e o índice relê menos o disco quando muitos arquivos mudam.
-- Uma biblioteca com milhares de jogos rola com mais fluidez.
-- Um banco de dados danificado não impede mais o módulo de abrir. O arquivo é guardado por 30 dias, com exceção do histórico da área de transferência, e o módulo recomeça vazio, com as permissões desligadas e um aviso.
-- Corrigir o relógio do computador não bloqueia mais as automações. A Memória pausada continua apagando o que venceu.
-- Nomes, listas e regiões das telas revisados para leitores de tela.
-- **Segurança:** atualização de quatro bibliotecas com falhas conhecidas, menos permissões para a janela e conferência única de quem pode chamar cada comando.
+### Workspace
+
+- Escolha a pasta de um projeto e com quem dividir. O outro computador mostra em "Continuar aqui" onde você parou, a branch, as alterações pendentes, a sua anotação e o que falta para continuar. A Visão Geral mostra o projeto mais recente.
+- "Reabrir sessão" abre a pasta, no VS Code se você quiser, e os aplicativos e páginas escolhidos neste computador. Nenhum computador abre algo no outro.
+- Sincronização de pastas em um ou dois sentidos, desligada no começo, com prévia da primeira cópia, pausa, escolha de subpastas, limite de tamanho e histórico.
+- Se um arquivo muda nos dois lados, as duas versões ficam guardadas e você escolhe. O que sai ou é trocado fica 30 dias numa área recuperável, dentro da pasta do projeto. Muitas exclusões de uma vez param tudo e pedem confirmação.
+- Chaves, senhas, `.env`, a pasta `.git` e ajustes do editor nunca são enviados, e a tela mostra o que ficou de fora. Um arquivo que parece ter uma credencial só sai se você liberar, e dá para bloquear de novo.
+- O Git compara branches e commits entre computadores e avisa sobre trabalho não enviado. Buscar e enviar pedem confirmação, com a branch e o servidor à vista.
+
+### Armazenamento
+
 - **Liberar espaço:** o Armazenamento lista cada HD e SSD fixo e procura o que só ocupa espaço. O que é seguro apagar, como caches, temporários e registros antigos, fica separado do que você precisa conferir. Tudo passa pela prévia e vai para a Lixeira.
 - A tela mostra quanto há na Lixeira de cada disco, na versão anterior do Windows e no Windows Update, e abre o lugar certo para você limpar.
+
+### Biblioteca de jogos
+
 - Biblioteca refeita: além de Steam, Epic Games e Xbox, encontra jogos da GOG, Ubisoft Connect, EA App e Battle.net no Windows. No Mac, encontra a Steam e os aplicativos marcados como jogos. Se uma plataforma falhar, a tela diz qual e as outras continuam.
 - Os jogos do Xbox passam a ser encontrados. A versão anterior lia o arquivo das pastas do Xbox no formato errado.
 - Um jogo em várias plataformas ou computadores aparece uma vez, com as cópias nos detalhes. Dá para separar quando não é o mesmo.
@@ -24,12 +26,24 @@
 - Horas e conquistas da Steam pela interface oficial, com a sua chave, guardada no cofre do sistema. O SYNC só consulta quando você pede, e desconectar apaga tudo.
 - Tempo de jogo medido pelo SYNC, desligado no começo e separado das horas da Steam.
 - Coleções, filtros por plataforma e computador, ordem por atividade, tempo ou espaço, e um resumo com o espaço em disco.
-- Workspace: escolha a pasta de um projeto e com quem dividir. O outro computador mostra em "Continuar aqui" onde você parou, a branch, as alterações pendentes, a sua anotação e o que falta para continuar. A Visão Geral mostra o projeto mais recente.
-- "Reabrir sessão" abre a pasta, no VS Code se você quiser, e os aplicativos e páginas escolhidos neste computador. Nenhum computador abre algo no outro.
-- Sincronização de pastas em um ou dois sentidos, desligada no começo, com prévia da primeira cópia, pausa, escolha de subpastas, limite de tamanho e histórico.
-- Se um arquivo muda nos dois lados, as duas versões ficam guardadas e você escolhe. O que sai ou é trocado fica 30 dias numa área recuperável, dentro da pasta do projeto. Muitas exclusões de uma vez param tudo e pedem confirmação.
-- Chaves, senhas, `.env`, a pasta `.git` e ajustes do editor nunca são enviados, e a tela mostra o que ficou de fora. Um arquivo que parece ter uma credencial só sai se você liberar, e dá para bloquear de novo.
-- O Git compara branches e commits entre computadores e avisa sobre trabalho não enviado. Buscar e enviar pedem confirmação, com a branch e o servidor à vista.
+- Uma biblioteca com milhares de jogos rola com mais fluidez.
+
+### Idioma e ajuda
+
+- **English:** a interface inteira em inglês, com avisos, erros e bandeja. O português continua como padrão. A escolha está em Configurações e no primeiro passo da configuração inicial.
+- Tutoriais refeitos: 14 assuntos, um para cada função, com atalho para a tela certa e uma página para resolver problemas. Todos aparecem na central de comandos.
+- Configurações ganhou **Enviar uma opinião**, que abre a página do projeto no GitHub, e **Licenças de terceiros**, com os avisos dos programas livres usados pelo SYNC.
+- Nomes, listas e regiões das telas revisados para leitores de tela.
+
+### Segurança, desempenho e correções
+
+- **Segurança:** atualização de quatro bibliotecas com falhas conhecidas, menos permissões para a janela e conferência única de quem pode chamar cada comando.
+- Um banco de dados danificado não impede mais o módulo de abrir. O arquivo é guardado por 30 dias, com exceção do histórico da área de transferência, e o módulo recomeça vazio, com as permissões desligadas e um aviso.
+- A atualização mostra o que muda antes de instalar e reinicia com um clique. Se o download ou a instalação falhar, a tela diz o motivo e permite tentar de novo.
+- O SYNC abre mais rápido: cada módulo é carregado quando você entra nele. Uma falha numa tela não derruba mais as outras.
+- Com a janela aberta e sem uso por 20 segundos, os efeitos de fundo param e o processador descansa. Eles voltam na primeira interação.
+- A busca da Memória ficou mais rápida em pastas grandes, e o índice relê menos o disco quando muitos arquivos mudam.
+- Corrigir o relógio do computador não bloqueia mais as automações. A Memória pausada continua apagando o que venceu.
 
 ## 0.7.1 · Interface nova · 25/12/2026
 

@@ -8,7 +8,7 @@ Não há conta nem servidor do projeto. Os dados ficam nos seus computadores, e 
 
 ![Visão Geral do SYNC: este computador no centro, com as funções de um lado e os outros computadores do outro](site/images/visao-geral.webp)
 
-*As imagens mostram a próxima versão, com dados de exemplo.*
+*As imagens usam dados de exemplo.*
 
 ## O que dá para fazer
 
@@ -23,7 +23,7 @@ Não há conta nem servidor do projeto. Os dados ficam nos seus computadores, e 
 | **Biblioteca de jogos** | Reúne os jogos de várias lojas e diz em qual computador cada um está |
 | **Automações** | Faz tarefas por horário, programa, rede ou arquivo novo |
 
-O Workspace, a procura por disco, a Biblioteca completa e a interface em inglês chegam na próxima versão. O [changelog](CHANGELOG.md) mostra o que já saiu.
+O [changelog](CHANGELOG.md) mostra o que mudou em cada versão.
 
 ![Armazenamento, com o que é seguro apagar separado do que precisa de conferência](site/images/armazenamento.webp)
 
@@ -84,4 +84,4 @@ O projeto ainda não tem uma licença. O código pode ser lido, e a permissão p
 
 ---
 
-**English:** SYNC System makes your Windows PCs and Macs work together: file transfers, clipboard, remote view, wake on LAN, projects, storage and games. No account and no telemetry; data stays on your computers and every sharing feature starts turned off. The next version includes an English interface, under Settings.
+**English:** SYNC System makes your Windows PCs and Macs work together: file transfers, clipboard, remote view, wake on LAN, projects, storage and games. No account and no telemetry; data stays on your computers and every sharing feature starts turned off. The interface is available in English, under Settings.

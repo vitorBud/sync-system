@@ -2,7 +2,7 @@
 
 Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia este arquivo, confira `git status` e `git log` e continue do "Ponto exato".
 
-- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82`, o `aeb28d9`, o `d6d3387`, o `f451641` e, em 26/12/2026, o `712d645`, o `bf64e87` e o `404cb64`. As versões 0.7.0 e 0.7.1, com as tags, foram autorizadas uma a uma. Novos envios, tags e versões precisam de um novo pedido. Sem merge na `main`.
+- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82`, o `aeb28d9`, o `d6d3387`, o `f451641` e, em 26/12/2026, o `712d645`, o `bf64e87`, o `404cb64` e o `94c94e1`. As versões 0.7.0 e 0.7.1, com as tags, foram autorizadas uma a uma. Novos envios, tags e versões precisam de um novo pedido. Sem merge na `main`.
 - **Ambiente desta execução:** MacBook com Apple Silicon. O código exclusivo do Windows tem os tipos conferidos por `scripts/check-windows.sh`, sem execução dos testes.
 
 ## Etapas
@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-As doze etapas estão no código e nos documentos. A etapa 12 está em commits locais. O GitHub está no `404cb64`. A última versão publicada é a 0.7.1. Novos envios, tags ou publicações precisam de um novo pedido. Próximo: os critérios da 0.8.0 em [RELEASE.md](RELEASE.md), que começam pelos testes nos computadores do usuário.
+As doze etapas estão no código e nos documentos, e o GitHub está no `94c94e1`. A 0.8.0 está preparada em commits locais, a pedido do usuário: número, notas e um instalador de teste gerado só por pedido no CI. Ela não tem tag e não foi publicada. A última versão pública é a 0.7.1. Próximo: gerar o instalador de teste, fazer os roteiros da 0.8.0 em [RELEASE.md](RELEASE.md) e pedir a publicação. Novos envios, tags ou publicações precisam de um novo pedido.
 
 Ao testar neste Mac: limite as compilações (`CARGO_BUILD_JOBS=2`), não rode modelos locais grandes e mantenha a tela ligada durante os testes (`caffeinate -u -i`). Na bateria e sem uso, o Mac suspende no meio e derruba os testes de conexão.
 
@@ -45,8 +45,9 @@ Ao testar neste Mac: limite as compilações (`CARGO_BUILD_JOBS=2`), não rode m
 | 26/12/2026, `712d645` | Aprovado: 317 aprovados e 1 ignorado | Aprovado: 326 aprovados e 1 ignorado, na segunda tentativa |
 | 26/12/2026, `bf64e87` | Aprovado: 352 aprovados e 1 ignorado | Aprovado: 362 aprovados e 1 ignorado |
 | 26/12/2026, `404cb64` | Aprovado: 372 aprovados e 2 ignorados | Aprovado: 382 aprovados e 2 ignorados |
+| 26/12/2026, `94c94e1` | Aprovado: 372 aprovados e 2 ignorados | Cancelado sem executar nenhum teste |
 
-O trabalho de Linux, que não reprova a verificação, rodou pela primeira vez no `404cb64`: 270 aprovados e 26 reprovados. A causa é uma só: a pasta do Workspace é recusada porque o SYNC não reconhece um disco fixo no Linux. Esses testes passaram a rodar só onde o recurso existe. A conferência no Linux depende do próximo envio.
+O trabalho de Linux, que não reprova a verificação, rodou pela primeira vez no `404cb64`: 270 aprovados e 26 reprovados. A causa é uma só: a pasta do Workspace é recusada porque o SYNC não reconhece um disco fixo no Linux. Esses testes passaram a rodar só onde o recurso existe. No envio seguinte, o Linux passou.
 
 No `83925bf`, os dois testes falharam só em uma das duas execuções. A limpeza recusou uma pasta como alterada. A causa mais provável é a data atrasada que a listagem do Windows pode trazer, e a conferência agora consulta cada item diretamente. O pareamento não concluiu em 12 segundos, sem causa confirmada: não se repetiu em 16 rodadas com carga no macOS. O teste agora espera 40 segundos, dentro do prazo real de 75, e mostra o motivo de cada lado.
 
@@ -429,6 +430,7 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | 12 | A opinião vai para as issues do GitHub | Não cria conta nova, servidor nem coleta dentro do aplicativo. |
 | 12 | Os contatos não mostram e-mail | O repositório é público. Falhas e conduta usam o canal privado do GitHub, que o usuário precisa ligar. |
 | 12 | O site não usa script, cookie nem arquivo de fora | Combina com a política de privacidade e dispensa aviso de cookies. |
+| 12 | O instalador de teste se chama `0.8.0-teste` | Vem antes da 0.8.0, então a versão pública aparece como atualização para quem testou. |
 | 12 | A próxima versão sugerida é a 0.8.0, com o que era da 0.9 | Foi tudo feito sobre a mesma base. Separar exigiria desfazer trabalho testado. |
 | UI | Laranja para a ação da pessoa, azul e violeta para dados e conexão | Uma cor por significado deixa claro onde clicar. |
 | UI | Azul e violeta nunca separam estados sozinhos | São próximos para quem não distingue bem as cores. Forma, traço e texto também mudam. |

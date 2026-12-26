@@ -10,7 +10,7 @@ As versões 0.3 a 0.7 do plano saíram juntas. A 0.7.0 trouxe automações, áre
 | --- | --- | --- | --- |
 | — | 0.3 a 0.6 | Assistente, automações, área de transferência e acesso remoto | Dentro da 0.7.0. O Assistente está fora da interface |
 | — | 0.7.0 e 0.7.1 | Armazenamento e interface nova | Publicadas em 25/12/2026 |
-| 1 | 0.8.0 | Workspace, Biblioteca nova, procura por disco, inglês, tutoriais e melhorias de segurança e desempenho | Código pronto |
+| 1 | 0.8.0 | Workspace, Biblioteca nova, procura por disco, inglês, tutoriais e melhorias de segurança e desempenho | Número e notas prontos em 26/12/2026. Faltam os testes abaixo e a tag |
 | 2 | 0.8.x | Correções do que os testes físicos mostrarem, e a primeira versão assinada | Depende dos testes e dos certificados |
 | 3 | 0.9.0 | Candidata à 1.0: nenhuma função nova, só correções | Depende da 0.8.x |
 | 4 | 1.0.0 | A mesma 0.9, depois de uso real sem problema grave | Depende do tempo de uso |
@@ -83,12 +83,23 @@ Uma função que não passar fica marcada como experimental ou sai da tela até 
 
 A `main` ainda está na 0.2.3. O README, os modelos de issue, a política de vulnerabilidades e os links do site só aparecem para o público depois que a `feat/sync-1.0` for juntada a ela.
 
+## Instalador de teste
+
+Serve para fazer os roteiros antes de publicar. Ninguém recebe esse instalador como atualização.
+
+1. Copie a pasta de dados do SYNC em cada computador, com o aplicativo fechado. O instalador de teste **substitui o SYNC instalado e usa os mesmos dados**. Um banco já atualizado pode não abrir na versão anterior, e a cópia é o caminho de volta.
+2. No GitHub, abra **Actions → Verificar Sync System → Run workflow** e escolha a branch. Os testes rodam primeiro.
+3. No fim da execução, baixe `sync-teste-nsis` para o Windows e `sync-teste-dmg` para o Mac. Eles ficam disponíveis por 14 dias, para quem tem conta no GitHub.
+4. O número aparece como `0.8.0-teste`. Quando a 0.8.0 sair, ela aparece como atualização, o que já serve para o Q1.
+
+Não envie outro commit enquanto a execução roda: ela é cancelada.
+
 ## Passo a passo de uma versão
 
 1. Confira os critérios acima e o CI do commit.
-2. No `CHANGELOG.md`, troque **Não publicado** pela versão, com título e data. Esse texto vira as notas mostradas no aplicativo.
+2. No `CHANGELOG.md`, troque **Não publicado** pela versão, com título e a data da publicação. Esse texto vira as notas mostradas no aplicativo.
 3. Mude o número em `package.json`, `package-lock.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` e `src-tauri/tauri.conf.json`.
-4. No `README.md`, atualize a frase que diz o que chega na próxima versão.
+4. Confira se o `README.md` e as capturas mostram o que a versão traz.
 5. Rode as verificações do [guia para desenvolvedores](desenvolvimento.md), faça o commit e envie.
 6. Com o CI aprovado, crie e envie a tag, como `v0.8.0`. O workflow testa, monta os instaladores, confere e publica nos dois sistemas.
 7. Baixe os dois instaladores pela página pública e abra cada um.
