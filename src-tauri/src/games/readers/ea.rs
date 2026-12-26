@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use quick_xml::{events::Event, Reader};
+use quick_xml::{events::Event, Reader, XmlVersion};
 
 use super::{main_process, programs::Program, read_text, Found, Game, Launch, Reading};
 use crate::games::GameSource;
@@ -30,15 +30,15 @@ fn data(xml: &str) -> Option<Data> {
             Event::Start(tag) => {
                 let name = tag.local_name();
                 if depth == 0 {
-                    root = matches!(name.as_ref(), b"DiPManifest" | b"game");
+                    root = matches!(name.as_ref(), "DiPManifest" | "game");
                 }
                 match name.as_ref() {
-                    b"contentIDs" => listed = true,
-                    b"gameTitle" | b"localeInfo" => {
+                    "contentIDs" => listed = true,
+                    "gameTitle" | "localeInfo" => {
                         locale = tag
                             .try_get_attribute("locale")
                             .ok()?
-                            .and_then(|value| value.unescape_value().ok())
+                            .and_then(|value| value.normalized_value(XmlVersion::Implicit1_0).ok())
                             .unwrap_or_default()
                             .into_owned();
                     }
@@ -47,26 +47,25 @@ fn data(xml: &str) -> Option<Data> {
                 depth += 1;
                 text.clear();
             }
-            Event::Text(part) => text.push_str(&part.decode().ok()?),
+            Event::Text(part) => text.push_str(&part),
             Event::GeneralRef(part) => {
-                let name = part.decode().ok()?;
                 let char = part
                     .resolve_char_ref()
                     .ok()?
                     .map(String::from)
                     .or_else(|| {
-                        quick_xml::escape::resolve_predefined_entity(&name).map(str::to_owned)
+                        quick_xml::escape::resolve_predefined_entity(&part).map(str::to_owned)
                     })?;
                 text.push_str(&char);
             }
-            Event::CData(part) => text.push_str(&String::from_utf8_lossy(&part)),
+            Event::CData(part) => text.push_str(&part),
             Event::End(tag) => {
                 depth = depth.checked_sub(1)?;
                 let value = text.trim().to_owned();
                 match tag.local_name().as_ref() {
-                    b"contentIDs" => listed = false,
-                    b"contentID" if listed && !value.is_empty() => data.contents.push(value),
-                    b"gameTitle" | b"title" if !value.is_empty() => {
+                    "contentIDs" => listed = false,
+                    "contentID" if listed && !value.is_empty() => data.contents.push(value),
+                    "gameTitle" | "title" if !value.is_empty() => {
                         data.titles.push((locale.clone(), value));
                     }
                     _ => {}

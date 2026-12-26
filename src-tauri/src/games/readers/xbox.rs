@@ -48,18 +48,22 @@ fn config(xml: &str) -> Option<Config> {
     let mut reader = Reader::from_str(xml);
     let attribute = |tag: &BytesStart<'_>, name: &str| -> Option<String> {
         let value = tag.try_get_attribute(name).ok()??;
-        let value = value.unescape_value().ok()?.trim().to_owned();
+        let value = value
+            .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+            .ok()?
+            .trim()
+            .to_owned();
         (!value.is_empty()).then_some(value)
     };
     loop {
         match reader.read_event().ok()? {
             Event::Start(tag) | Event::Empty(tag) => match tag.local_name().as_ref() {
-                b"Identity" => config.identity = attribute(&tag, "Name"),
+                "Identity" => config.identity = attribute(&tag, "Name"),
                 // O primeiro programa é o jogo.
-                b"Executable" if config.program.is_none() => {
+                "Executable" if config.program.is_none() => {
                     config.program = attribute(&tag, "Name");
                 }
-                b"ShellVisuals" => {
+                "ShellVisuals" => {
                     config.name = attribute(&tag, "DefaultDisplayName");
                     config.logos = ["Square480x480Logo", "Square150x150Logo", "StoreLogo"]
                         .into_iter()
