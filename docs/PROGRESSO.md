@@ -2,7 +2,7 @@
 
 Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia este arquivo, confira `git status` e `git log` e continue do "Ponto exato".
 
-- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82` e o `aeb28d9`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
+- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82`, o `aeb28d9` e o `d6d3387`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
 - **Ambiente desta execução:** MacBook com Apple Silicon. O código exclusivo do Windows tem os tipos conferidos por `scripts/check-windows.sh`, sem execução dos testes.
 
 ## Etapas
@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 8 concluída no código e só em commits locais. Falta pedir ao usuário um novo envio e ver o CI passar, principalmente o teste da Lixeira de verdade, que só roda lá. Próximo: etapa 9, Workspace, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 8 concluída no código, enviada até o `d6d3387` e aprovada no CI dos dois sistemas. Um novo envio precisa de nova autorização. Próximo: etapa 9, Workspace, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## CI do GitHub
 
@@ -37,6 +37,7 @@ Etapa 8 concluída no código e só em commits locais. Falta pedir ao usuário u
 | 25/12/2026, `a6c5051` | Aprovado | Aprovado |
 | 25/12/2026, `25b5d82` | Reprovado: 228 aprovados, 2 reprovados e 1 ignorado | Aprovado |
 | 25/12/2026, `aeb28d9` | Aprovado: 247 aprovados e 1 ignorado | Aprovado |
+| 25/12/2026, `d6d3387` | Aprovado: 271 aprovados e 1 ignorado | Aprovado: 279 aprovados e 1 ignorado |
 
 As 11 primeiras falhas vinham da cópia feita antes de migrar um banco. O `8346dab` as corrigiu, e a execução seguinte confirmou no Windows.
 
@@ -49,7 +50,7 @@ As duas falhas do `25b5d82` foram esperas esgotadas de 12 segundos, com o servid
 - A busca entre os dois papéis pedia uma consulta uma única vez. Se outra estava em andamento, o pedido se perdia, e a próxima só viria em 13 segundos. O teste agora repete o pedido.
 - A volta para a internet depois de a rota privada cair podia somar mais do que a espera, só com os prazos do próprio Connect. O teste agora espera até 30 segundos. Esta causa é a mais provável, mas não foi reproduzida.
 
-O `aeb28d9`, com as etapas 6 e 7, passou nos dois sistemas. A etapa 8 ainda não passou pelo CI. Até lá, não use a limpeza num Windows com dados reais.
+O `aeb28d9`, com as etapas 6 e 7, passou nos dois sistemas. O `d6d3387`, com a etapa 8, também passou nos dois. Lá, o teste da Lixeira do sistema enviou um arquivo e uma pasta, que saíram do lugar. Ele não abre a Lixeira para conferir nem restaura os itens: isso fica para o L2, com arquivos criados para o teste, antes de usar a limpeza com dados reais.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -190,7 +191,7 @@ O `aeb28d9`, com as etapas 6 e 7, passou nos dois sistemas. A etapa 8 ainda não
 | 2. Duplicados | Implementados. Links físicos e clones do APFS testados em arquivos de verdade. Arquivos só na nuvem são reconhecidos pelos sinais do sistema, sem teste com iCloud ou OneDrive: L3 |
 | 3. Mapa, crescimento e estimativa | Implementados e conferidos na prévia |
 | 4. Três grupos com evidência | Implementados e testados |
-| 5. Limpeza | Implementada. Os testes usam uma pasta no lugar da Lixeira. A Lixeira do sistema só é usada no CI: L2 |
+| 5. Limpeza | Implementada. Os testes usam uma pasta no lugar da Lixeira. A Lixeira do sistema só é usada no CI, onde passou nos dois sistemas. Restaurar: L2 |
 | 6. Outros computadores | Implementado, com permissão própria e só totais. Testado entre dois pares em loopback: L4 |
 | 7. Assistente | Consulta só de totais, pronta no backend. Não existe ação de limpeza |
 
@@ -200,7 +201,7 @@ O `aeb28d9`, com as etapas 6 e 7, passou nos dois sistemas. A etapa 8 ainda não
 
 **Corrigido no caminho:** textos só para leitor de tela ficavam presos à janela, e não à área que rola. O foco podia empurrar a tela inteira para cima. Agora a área de conteúdo os contém, em todos os módulos.
 
-**Não executado:** a Lixeira do macOS e do Windows, uma pasta pessoal real, iCloud e OneDrive, um segundo disco, os pedidos de permissão do macOS e todo o código exclusivo do Windows.
+**Não executado:** restaurar itens da Lixeira, uma pasta pessoal real, iCloud e OneDrive, um segundo disco, os pedidos de permissão do macOS e a tela num Windows real.
 
 ## Decisões
 
