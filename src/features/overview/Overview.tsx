@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { hideSensitiveValues } from '../../design-system/privacy/visibility';
 import { maskedText } from '../../design-system/privacy/textPatterns';
 import { Dialog, DialogDismiss, type CloseDialog } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
-import { deviceAvailability, projectDevices, rustdeskConfigured, type ConnectionAttempt } from '../../core/connectivity';
-import { SyncOrb, type OrbFrame } from '../../components/SyncOrb/SyncOrb';
-import { BASE_RADIUS, SHELL_ASPECT } from '../../components/SyncOrb/fieldMotion';
+import type { PanelView } from '../../components/layout/navigation';
+import { deviceAvailability, projectDevices, rustdeskConfigured } from '../../core/connectivity';
 import { native } from '../../platform/window';
 import { type RemoteComputer } from '../controls/api';
 import { useRemoteComputers } from '../controls/useRemoteComputers';
@@ -14,38 +13,27 @@ import { useControlCenter } from '../controls/useControlCenter';
 import type { DeviceEntry } from '../controls/Controls';
 import { RemoveComputerDialog } from '../controls/RemoveComputerDialog';
 import { useLocalSetup, saveLocalSetup, setups, SetupIcon, SetupPicker, type Setup } from './LocalSetup';
-import { peerLabels, type Peer } from '../connect/api';
+import { peerLabels } from '../connect/api';
+import { actionCount, pendingActions } from '../connect/pending';
 import { useConnect } from '../connect/useConnect';
+import { useRemote } from '../remote/useRemote';
+import { Constellation, type MapDevice } from './DeviceMap';
+import { deviceLinks } from './constellation';
+import { moduleStates, useHomeFacts } from './useHomeFacts';
 import './overview.css';
 
-const localPosition = { x: 12, y: 47 };
-const remotePositions = [{ x: 87, y: 22 }, { x: 88, y: 72 }, { x: 13, y: 16 }, { x: 13, y: 80 }];
+type ListedDevice = Pick<MapDevice, 'label' | 'setup' | 'peer' | 'successor' | 'attempt'> & { id: string | null };
 
-type DiagramDevice = {
-  id: string | null;
-  setup?: Setup;
-  peer?: Peer;
-  successor?: Peer;
-  label: string;
-  attempt?: ConnectionAttempt;
-};
-
-function DeviceButton({ device, selected, detailsId, onSelect, position, buttonRef }: {
-  device: DiagramDevice;
-  buttonRef?: Ref<HTMLButtonElement>;
+function DeviceRow({ device, selected, detailsId, onSelect }: {
+  device: ListedDevice | { id: null; label: string; setup?: Setup };
   selected: boolean;
   detailsId: string;
   onSelect: () => void;
-  position?: { x: number; y: number };
 }) {
   const local = device.id === null;
-  const current = deviceAvailability({ ...device, id: device.id ?? 'local' }, device.attempt);
-  const style = position ? { '--device-x': `${position.x}%`, '--device-y': `${position.y}%` } as CSSProperties : undefined;
-
-  return <button className="ecosystem-device glass-surface" type="button" style={style} ref={buttonRef} data-local={local || undefined}
-    data-availability={local ? undefined : current.state}
-    data-anchor={position ? (position.x < 50 ? 'right' : 'left') : undefined}
-    aria-pressed={selected} aria-controls={selected ? detailsId : undefined} onClick={onSelect}>
+  const current = deviceAvailability({ ...device, id: device.id ?? 'local' }, 'attempt' in device ? device.attempt : undefined);
+  return <button className="ecosystem-device glass-surface" type="button" data-local={local || undefined}
+    data-state={local ? undefined : current.state} aria-pressed={selected} aria-controls={selected ? detailsId : undefined} onClick={onSelect}>
     <SetupIcon setup={device.setup} />
     <span className="ecosystem-device-copy">
       <strong>{device.label}</strong>
@@ -54,174 +42,17 @@ function DeviceButton({ device, selected, detailsId, onSelect, position, buttonR
   </button>;
 }
 
-type Anchor = { x: number; y: number; left: boolean };
-type DiagramLayout = { orb: { left: number; top: number; width: number; height: number }; anchors: Map<string, Anchor> };
-
-// Antes do primeiro quadro (ou sem WebGL) a esfera está em repouso no centro.
-const restingFrame: OrbFrame = { count: 1, bodies: [{ x: 0.5, y: 0.5, r: BASE_RADIUS }] };
-
-function Diagram({ local, computers, selected, detailsId, onSelect }: {
-  local: DiagramDevice;
-  computers: DiagramDevice[];
-  selected: string | null | undefined;
-  detailsId: string;
-  onSelect: (id: string | null) => void;
-}) {
-  const orbit = computers.slice(0, remotePositions.length);
-  const nodes = [
-    { device: local, position: localPosition },
-    ...orbit.map((device, index) => ({ device, position: remotePositions[index] })),
-  ];
-  const keys = nodes.map(({ device }) => device.id ?? 'local');
-  const order = useRef(keys);
-  order.current = keys;
-  const diagramRef = useRef<HTMLDivElement>(null);
-  const orbRef = useRef<HTMLDivElement>(null);
-  const nodeRefs = useRef(new Map<string, HTMLButtonElement>());
-  const cableRefs = useRef(new Map<string, SVGPathElement>());
-  const flowRefs = useRef(new Map<string, SVGPathElement>());
-  const plugRefs = useRef(new Map<string, SVGPathElement>());
-  const frame = useRef(restingFrame);
-  const layout = useRef<DiagramLayout | null>(null);
-  const tethered = useRef(new Map<string, number>());
-  const [size, setSize] = useState({ width: 0, height: 0 });
-
-  // Cada computador fica preso à borda da esfera mais próxima. Este computador tem uma esfera só dele,
-  // e os outros dividem as demais. Chamado a cada quadro, altera só os atributos das linhas, sem renderizar o React.
-  const drawCables = useCallback(() => {
-    const current = layout.current;
-    if (!current) return;
-    const { bodies } = frame.current;
-    const centers = bodies.map(body => ({
-      x: current.orb.left + body.x * current.orb.width, y: current.orb.top + body.y * current.orb.height,
-    }));
-    const distance = (key: string, index: number) => {
-      const anchor = current.anchors.get(key)!;
-      return Math.hypot(anchor.x - centers[index].x, anchor.y - centers[index].y);
-    };
-    const keys = order.current.filter(key => current.anchors.has(key));
-    const cost = (mapping: Map<string, number>) => keys.reduce((sum, key) => sum + distance(key, mapping.get(key)!), 0);
-    const closest = (key: string, options: number[]) =>
-      options.reduce((best, index) => distance(key, index) < distance(key, best) ? index : best, options[0]);
-    const all = centers.map((_, index) => index);
-    const nearest = new Map<string, number>();
-    const localBody = keys.includes('local') ? closest('local', all) : -1;
-    if (localBody >= 0) nearest.set('local', localBody);
-    // Este computador não divide a esfera dele. Os outros preferem uma esfera livre e só repetem quando faltam.
-    const shared = all.length > 1 ? all.filter(index => index !== localBody) : all;
-    const used = new Set<number>();
-    for (const key of keys) {
-      if (key === 'local') continue;
-      const free = shared.filter(index => !used.has(index));
-      const body = closest(key, free.length ? free : shared);
-      nearest.set(key, body);
-      used.add(body);
-    }
-    // Histerese: só troca de esfera quando a nova ligação fica claramente mais curta.
-    const previous = tethered.current;
-    const valid = keys.every(key => (previous.get(key) ?? centers.length) < centers.length);
-    if (!valid || cost(nearest) < cost(previous) * 0.85) tethered.current = nearest;
-
-    for (const key of keys) {
-      const anchor = current.anchors.get(key)!;
-      const cable = cableRefs.current.get(key);
-      if (!cable) continue;
-      const index = tethered.current.get(key) ?? 0;
-      const body = bodies[index];
-      const cx = centers[index].x;
-      const cy = centers[index].y;
-      const length = Math.hypot(anchor.x - cx, anchor.y - cy) || 1;
-      const ux = (anchor.x - cx) / length;
-      const uy = (anchor.y - cy) / length;
-      // A casca é um pouco mais estreita do que alta: o cabo termina na borda da elipse.
-      const ry = body.r * current.orb.height * 0.9;
-      const rx = ry * SHELL_ASPECT;
-      const radius = 1 / Math.hypot(ux / rx, uy / ry);
-      const ex = cx + ux * radius;
-      const ey = cy + uy * radius;
-      const reach = Math.max(0, length - radius);
-      const c1x = anchor.x + (anchor.left ? 1 : -1) * reach * 0.45;
-      const c2x = ex + ux * reach * 0.35;
-      const c2y = ey + uy * reach * 0.35;
-      const f = (value: number) => value.toFixed(1);
-      const path = `M ${f(anchor.x)} ${f(anchor.y)} C ${f(c1x)} ${f(anchor.y)}, ${f(c2x)} ${f(c2y)}, ${f(ex)} ${f(ey)}`;
-      cable.setAttribute('d', path);
-      flowRefs.current.get(key)?.setAttribute('d', path);
-      plugRefs.current.get(key)?.setAttribute('d', `M ${f(ex)} ${f(ey)} h .01`);
-    }
-  }, []);
-
-  const onFrame = useCallback((next: OrbFrame) => {
-    frame.current = next;
-    drawCables();
-  }, [drawCables]);
-
-  const keyList = keys.join('|');
-  useLayoutEffect(() => {
-    const diagram = diagramRef.current;
-    const orb = orbRef.current;
-    if (!diagram || !orb) return;
-    // Medidas de layout (offset*), que ignoram as animações de entrada em transform.
-    const measure = () => {
-      const width = orb.offsetWidth;
-      const height = orb.offsetHeight;
-      const anchors = new Map<string, Anchor>();
-      for (const [key, node] of nodeRefs.current) {
-        const left = node.offsetLeft < diagram.clientWidth / 2;
-        anchors.set(key, { x: node.offsetLeft + (left ? 1 : -1) * node.offsetWidth / 2, y: node.offsetTop, left });
-      }
-      layout.current = { orb: { left: orb.offsetLeft - width / 2, top: orb.offsetTop - height / 2, width, height }, anchors };
-      setSize(current => current.width === diagram.clientWidth && current.height === diagram.clientHeight
-        ? current : { width: diagram.clientWidth, height: diagram.clientHeight });
-      drawCables();
-    };
-    measure();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
-    observer?.observe(diagram);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, [drawCables, keyList]);
-
-  const register = <T,>(map: Map<string, T>, key: string) => (element: T | null) => {
-    if (element) map.set(key, element);
-    else map.delete(key);
-  };
-
-  return <div className="ecosystem-diagram" ref={diagramRef} role="group" aria-label="Mapa dos dispositivos cadastrados">
-    <div className="ecosystem-orb" ref={orbRef}><SyncOrb onFrame={onFrame} /></div>
-    <svg className="ecosystem-links" aria-hidden="true" focusable="false"
-      viewBox={size.width ? `0 0 ${size.width} ${size.height}` : undefined}>
-      {nodes.map(({ device }) => {
-        const key = device.id ?? 'local';
-        // Pulsos só com comunicação confirmada pelo Connect. Este computador pulsa quando algum outro responde.
-        const flowing = device.id === null ? computers.some(other => other.peer?.state === 'online') : device.peer?.state === 'online';
-        return <g key={key} className="ecosystem-link" data-local={device.id === null || undefined}
-          data-connect-state={device.peer?.state} data-syncing={device.peer?.syncing || undefined}
-          data-flow={flowing || undefined} data-selected={device.id === selected || undefined}>
-          <path ref={register(cableRefs.current, key)} />
-          {flowing && <path className="ecosystem-link-flow" ref={register(flowRefs.current, key)} />}
-          <path className="ecosystem-link-knot" ref={register(plugRefs.current, key)} />
-        </g>;
-      })}
-    </svg>
-    {nodes.map(({ device, position }) => (
-      <DeviceButton key={device.id ?? 'local'} device={device} position={position} buttonRef={register(nodeRefs.current, device.id ?? 'local')}
-        selected={device.id === selected} detailsId={detailsId} onSelect={() => onSelect(device.id)} />
-    ))}
-  </div>;
-}
-
-export function Overview({ onOpenDevices }: {
+export function Overview({ onOpenDevices, onNavigate }: {
   onOpenDevices: (entry?: DeviceEntry) => void;
+  onNavigate: (view: PanelView) => void;
 }) {
   const setup = useLocalSetup();
   const { status: connect } = useConnect();
   const [editingSetup, setEditingSetup] = useState(false);
   const { remote, loading, error: loadError, busy, attempts, refresh, connect: openRustDesk, remove } = useRemoteComputers();
   const power = useControlCenter();
+  const { overview: access } = useRemote();
+  const home = useHomeFacts();
   const [mode, setMode] = useState<'map' | 'list'>('map');
   // null is the local computer. undefined leaves the map without a selection.
   const [selectedId, setSelectedId] = useState<string | null>();
@@ -234,15 +65,31 @@ export function Overview({ onOpenDevices }: {
   const computers = remote?.settings.computers ?? [];
   const peers = connect?.peers ?? [];
   const devices = projectDevices(computers, peers);
-  const diagram = devices.map(device => ({
-    ...device, setup: setups.find(setup => setup.id === device.computer?.kind), attempt: attempts[device.id],
-  }));
+  const diagram: MapDevice[] = devices.map(device => {
+    const fingerprint = device.peer?.fingerprint;
+    const same = (item: { fingerprint: string }) => item.fingerprint === fingerprint;
+    return {
+      ...device, setup: setups.find(setup => setup.id === device.computer?.kind), attempt: attempts[device.id],
+      links: deviceLinks(device, {
+        clipboard: home.clipboard?.enabled ? home.clipboard.peers.find(same) : undefined, remote: access?.peers.find(same),
+        storage: home.storagePeers?.find(same)?.allowed, rustdesk: rustdeskConfigured(device.computer, remote?.localId),
+        wake: !!device.computer && power.settings?.wakeTarget?.deviceId === device.computer.deviceId,
+      }),
+    };
+  });
+  const online = peers.filter(peer => peer.state === 'online').length;
+  const known = (value: number | undefined) => value === undefined ? '—' : value.toLocaleString('pt-BR');
+  const facts = [
+    { icon: 'devices', label: 'Cadastrados', value: known(remote && computers.length) },
+    { icon: 'connect', label: 'Responderam', value: known(connect && online) },
+    { icon: 'info', label: 'Aguardando você', value: known(connect && actionCount(pendingActions(connect))) },
+    { icon: 'send', label: 'Transferências', value: known(connect?.transfers.length) },
+  ] as const;
   const selectedDevice = diagram.find(device => device.id === selectedId);
   const selected = selectedDevice?.computer;
   const selectedPeer = selectedDevice?.peer;
   const lastAttempt = selectedDevice?.attempt;
   const local = { id: null, label: setup?.label || 'Este computador', setup };
-  const hasOverflow = diagram.length > remotePositions.length;
   const showDetails = selectedId === null || selectedDevice !== undefined;
   const wakeLinked = selected !== undefined && power.settings?.wakeTarget?.deviceId === selected.deviceId;
   const wakeTarget = wakeLinked
@@ -261,7 +108,7 @@ export function Overview({ onOpenDevices }: {
   }, [wakeRequest]);
 
   useEffect(() => {
-    if (showDetails) detailRef.current?.scrollIntoView({ block: 'nearest' });
+    if (showDetails && mode === 'list') detailRef.current?.scrollIntoView({ block: 'nearest' });
   }, [mode, selectedId, showDetails]);
 
   function select(id: string | null) {
@@ -333,6 +180,9 @@ export function Overview({ onOpenDevices }: {
         {setup ? 'Alterar dispositivo' : 'Identificar dispositivo'}
       </button>}
     </div>
+    {!!selectedDevice?.links.length && <ul className="ecosystem-links" aria-label="Ligado entre este computador e o escolhido">
+      {selectedDevice.links.map(link => <li key={link.id}><Icon name={link.icon} />{link.text}</li>)}
+    </ul>}
     {lastAttempt && <p role={lastAttempt.state === 'failed' ? 'alert' : 'status'}
       className={'control-feedback' + (lastAttempt.state === 'starting' ? ' motion-loading' : '')}>{lastAttempt.message}</p>}
     {wakeLinked && !wakeAction?.enabled && <p className="control-feedback">
@@ -350,15 +200,14 @@ export function Overview({ onOpenDevices }: {
     {feedback.text}
   </p>;
 
-  return <section className="ecosystem" aria-labelledby="ecosystem-title"
-    data-map-context={mode === 'map' && showDetails || undefined} data-map-overflow={mode === 'map' && hasOverflow || undefined}>
+  return <section className="ecosystem" aria-labelledby="ecosystem-title" data-mode={mode}>
     <header className="ecosystem-header">
       <div>
         <h1 id="ecosystem-title">Seus dispositivos</h1>
         <div className="ecosystem-count">
           {loading && <span role="status">Carregando cadastros…</span>}
           {remote && <span>{computers.length === 1 ? '1 computador cadastrado' : `${computers.length} computadores cadastrados`}</span>}
-          {!!peers.length && <span>{peers.filter(peer => peer.state === 'online').length} com comunicação no Connect</span>}
+          {!!peers.length && <span>{online} com comunicação no Connect</span>}
           {!native && <span>Cadastros disponíveis no aplicativo desktop</span>}
         </div>
       </div>
@@ -386,15 +235,14 @@ export function Overview({ onOpenDevices }: {
     </div>}
 
     {mode === 'map' ? <>
-      <Diagram local={local} computers={diagram} selected={selectedId} detailsId={detailsId} onSelect={select} />
-      {hasOverflow && <button className="text-link ecosystem-overflow" type="button" onClick={() => setMode('list')}>
-        Ver todos os {diagram.length} computadores
-      </button>}
+      <Constellation local={local} computers={diagram} modules={moduleStates(home)} selected={selectedId} detailsId={detailsId}
+        facts={[...facts]} onSelect={select} onNavigate={onNavigate} onShowList={() => setMode('list')}
+        onAdd={native && remote ? () => onOpenDevices({ type: 'connect' }) : undefined} />
       {details}
       {message}
     </> : <ul className="ecosystem-list">
       {[local, ...diagram].map(device => <li key={device.id ?? 'local'}>
-        <DeviceButton device={device} selected={device.id === selectedId} detailsId={detailsId} onSelect={() => select(device.id)} />
+        <DeviceRow device={device} selected={device.id === selectedId} detailsId={detailsId} onSelect={() => select(device.id)} />
         {device.id === selectedId && <>{details}{message}</>}
       </li>)}
     </ul>}

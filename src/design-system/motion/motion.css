@@ -139,7 +139,7 @@
   position: absolute;
   inset: 0;
   content: '';
-  background: linear-gradient(90deg, transparent, #c9e6fd18, transparent);
+  background: linear-gradient(90deg, transparent, #dee1e818, transparent);
   animation: motion-sheen var(--motion-skeleton-cycle) var(--ease-standard) infinite;
 }
 @keyframes motion-spin { to { transform: rotate(360deg); } }

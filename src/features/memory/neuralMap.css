@@ -1,4 +1,4 @@
-.neural-map { --branch-color: #b2f3f2; min-width: 0; }
+.neural-map { --branch-color: #b2a1f7; min-width: 0; }
 .neural-map-header, .neural-map-tools, .neural-map-footer {
   display: flex;
   flex-wrap: wrap;
@@ -25,7 +25,7 @@
   position: relative;
   isolation: isolate;
   height: clamp(202px, calc(55dvh - 108px), 420px);
-  background: radial-gradient(ellipse at 50% 48%, #3d727224, transparent 68%);
+  background: radial-gradient(ellipse at 50% 48%, #3d424f24, transparent 68%);
 }
 .neural-diagram::before, .neural-diagram::after {
   content: '';
@@ -35,7 +35,7 @@
 }
 .neural-diagram::before {
   inset: 0;
-  background: radial-gradient(circle, #add5f942 .7px, transparent 1.1px) 0 0 / 19px 19px;
+  background: radial-gradient(circle, #abcefb42 .7px, transparent 1.1px) 0 0 / 19px 19px;
   mask-image: radial-gradient(ellipse, #000 10%, transparent 70%);
 }
 .neural-diagram::after {
@@ -43,7 +43,7 @@
   top: 48%;
   width: 40%;
   height: 61%;
-  border: 1px solid #b3ebea21;
+  border: 1px solid #b6a8f021;
   border-radius: 50%;
   transform: translate(-50%, -50%) rotate(-13deg);
   transition: opacity var(--motion-fast);
@@ -83,8 +83,8 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 3px 7px;
-  background: #132332f5;
-  border: 1px solid #a8e5e347;
+  background: #181a1ff5;
+  border: 1px solid #b8aaee47;
   border-radius: var(--radius-float);
   color: var(--color-text);
   min-height: 39px;
@@ -100,7 +100,7 @@
 .neural-node:hover, .neural-node[aria-pressed="true"], .neural-node:focus-visible {
   z-index: 1;
   border-color: var(--branch-color);
-  background-color: #213649;
+  background-color: #252830;
   opacity: 1;
 }
 .neural-node:active { scale: var(--motion-press-scale); }
@@ -126,12 +126,12 @@
   background: transparent;
   transition: border-color var(--motion-fast), background-color var(--motion-fast);
 }
-.neural-mind-reset:hover { border-color: #a6efee5c; background-color: #baeceb13; }
+.neural-mind-reset:hover { border-color: #b3a2f65c; background-color: #b7a9ef13; }
 .neural-mind-reset:focus-visible { outline-width: 4px; }
 .neural-category {
   width: clamp(105px, 13.3vw, 147px);
-  border-color: #a8e5e333;
-  background: #0e202fec;
+  border-color: #b8aaee33;
+  background: #15171cec;
 }
 .neural-category > .ui-icon { grid-row: 1 / 3; }
 .neural-category[data-has-content] > .ui-icon { filter: drop-shadow(0 0 5px var(--branch-color)); }
@@ -162,7 +162,7 @@
   border: 1px solid var(--glass-edge);
   border-radius: var(--radius-control);
   color: var(--color-text);
-  background-color: #152334;
+  background-color: #191c21;
 }
 .neural-map-footer { min-height: 30px; }
 .neural-pages { display: flex; align-items: center; gap: 4px; font-size: 11px; color: var(--color-muted); }
@@ -172,16 +172,16 @@
   align-self: start;
   min-width: 0;
   border-radius: var(--radius-float);
-  --glass-tint: #152534ee;
+  --glass-tint: #191c21ee;
   padding: 14px 15px;
   animation: surface-enter var(--motion-normal) var(--ease-enter) backwards;
 }
 .neural-details header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
-.neural-details:focus { outline: 1px solid #adeae998; outline-offset: 2px; }
+.neural-details:focus { outline: 1px solid #b6a8f098; outline-offset: 2px; }
 .memory-module .neural-details h3 { font-size: clamp(16px, 1.8vw, 21px); overflow-wrap: anywhere; }
 .neural-details p { margin: 6px 0; font-size: 12px; color: var(--color-muted); }
 .neural-details .neural-details-relation { margin: 0 0 4px; color: var(--color-lavender); font-size: 11px; }
-.neural-details .neural-details-relation[data-relation="suggested"] { color: #cae9ea; }
+.neural-details .neural-details-relation[data-relation="suggested"] { color: #d3d8e1; }
 .neural-details .memory-details { margin-block: 12px; }
 .neural-details .ui-button { font-size: 11px; }
 
@@ -203,14 +203,14 @@
 .neural-diagram[data-list] .neural-category small { display: block; }
 .neural-list-results { display: grid; gap: 5px; grid-column: 1 / -1; }
 
-@media (min-width: 1080px) {
+@container content (min-width: 1001px) {
   .neural-map-layout[data-details] { grid-template-columns: minmax(0, 1fr) minmax(242px, 27%); }
   .neural-map-layout[data-search] { grid-template-columns: minmax(0, 1fr) minmax(325px, 34%); }
 }
-@media (max-width: 1079px) {
+@container content (max-width: 1000px) {
   .neural-map-layout[data-search] .memory-search-panel { grid-row: 1; }
 }
-@media (min-width: 750px) and (max-width: 1079px) {
+@container content (min-width: 695px) and (max-width: 1000px) {
   .neural-map-layout[data-details] { grid-template-columns: minmax(0, 1fr) minmax(208px, 31%); }
   .neural-map-layout[data-details] .neural-diagram[data-expanded]:not([data-list]) .neural-category { width: 100px; }
   .neural-map-layout[data-details] .neural-parent { width: 19%; }
@@ -218,7 +218,7 @@
   .neural-details .memory-details > div { grid-template-columns: minmax(70px, 35%) minmax(0, 1fr); }
 }
 .neural-details { scroll-margin-block: 8px; }
-@media (max-width: 800px) {
+@container content (max-width: 742px) {
   .neural-diagram { height: clamp(210px, 41dvh, 315px); }
   .neural-node span { font-size: 11px; }
 }

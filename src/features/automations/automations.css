@@ -29,7 +29,7 @@
   height: 6px;
   border-radius: 50%;
   background: var(--color-lavender);
-  box-shadow: 0 0 7px #a2f4f182;
+  box-shadow: 0 0 7px #b09efa82;
 }
 .automation-flow > li:not(:last-child)::after {
   content: '';
@@ -38,10 +38,10 @@
   top: 22px;
   height: calc(100% + 3px);
   width: 1px;
-  background: #a2e5e565;
+  background: #b7a9ef65;
 }
 .automation-flow > li:is([data-open], [data-running]) { border-color: var(--glass-edge-active); }
-.automation-flow > li[data-running]::before { background: var(--color-accent-hover); box-shadow: 0 0 10px 3px #a2f4f18c; }
+.automation-flow > li[data-running]::before { background: var(--color-accent-hover); box-shadow: 0 0 10px 3px #b09efa8c; }
 
 .automation-editor > h2:focus { outline: none; }
 .automation-editor form { display: grid; gap: 12px; margin-top: 12px; }

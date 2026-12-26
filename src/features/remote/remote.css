@@ -7,14 +7,14 @@
   padding: 0;
   border: 0;
   color: var(--color-text);
-  background: #02060a;
+  background: #040505;
 }
 .remote-screen[open] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   animation: motion-backdrop-in var(--motion-enter) var(--ease-enter);
 }
-.remote-screen::backdrop { background: #02060a; }
+.remote-screen::backdrop { background: #040505; }
 .remote-bar {
   z-index: 2;
   display: flex;

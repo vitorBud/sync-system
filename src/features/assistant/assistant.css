@@ -115,7 +115,7 @@
   vertical-align: 1px;
   transition: background-color var(--motion-fast);
 }
-.assistant-cite:hover { background: #8fd0ef38; }
+.assistant-cite:hover { background: #8cb8f238; }
 
 .assistant-step { color: var(--color-muted); font-size: 12px; }
 .assistant-step > summary .ui-icon { width: 14px; height: 14px; }
@@ -148,7 +148,7 @@
 .assistant-card[data-failed] .assistant-card-result { color: var(--color-danger); }
 .assistant-card-actions { display: flex; justify-content: end; gap: var(--space-2); }
 .assistant-countdown { display: grid; gap: 4px; }
-.assistant-countdown > span { height: 3px; overflow: hidden; border-radius: var(--radius-pill); background: #daedfd14; }
+.assistant-countdown > span { height: 3px; overflow: hidden; border-radius: var(--radius-round); background: #e8eaef14; }
 .assistant-countdown i { display: block; height: 100%; background: var(--color-accent); transform-origin: left; transition: transform 1s linear; }
 .app-window:is([data-motion="reduced"], [data-motion="off"]) .assistant-countdown i { transition: none; }
 .assistant-problem { grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: 10px; }

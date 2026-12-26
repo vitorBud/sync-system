@@ -63,7 +63,7 @@ const guides: GuideDefinition[] = [
     steps: [
       {
         title: '1. Abra a Biblioteca de jogos',
-        detail: 'Abra a Biblioteca pelo dock. No Windows, o Sync procura os jogos instalados da Steam, Epic Games e Xbox. Se acabou de instalar um jogo, clique em Atualizar biblioteca.',
+        detail: 'Abra a Biblioteca pelo menu lateral. No Windows, o Sync procura os jogos instalados da Steam, Epic Games e Xbox. Se acabou de instalar um jogo, clique em Atualizar biblioteca.',
       },
       {
         title: '2. Adicione um jogo que ficou de fora',

@@ -1,7 +1,7 @@
 import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { hideSensitiveValues, usePrivacyLifecycle } from './design-system/privacy/visibility';
 import { flushSync } from 'react-dom';
-import { NavigationDock } from './components/layout/NavigationDock';
+import { Sidebar } from './components/layout/Sidebar';
 import { SpatialBackground } from './components/layout/SpatialBackground';
 import { TopBar } from './components/layout/TopBar';
 import { navigation, viewTitle, type PanelView } from './components/layout/navigation';
@@ -16,7 +16,7 @@ import { Settings } from './features/settings/Settings';
 import { Memory } from './features/memory/Memory';
 import { Storage, type StorageEntry } from './features/storage/Storage';
 import { AppUpdates } from './features/updates/AppUpdates';
-import { macTitlebar, native } from './platform/window';
+import { dragWindow, macTitlebar, native } from './platform/window';
 import { ConnectProvider, useConnect } from './features/connect/useConnect';
 import { DropSend } from './features/connect/DropSend';
 import { PendingActions } from './features/connect/PendingActions';
@@ -27,9 +27,9 @@ import { CommandCenter } from './features/commands/CommandCenter';
 import { InitialSetup } from './features/setup/InitialSetup';
 import { isPaletteShortcut } from './features/commands/commands';
 
-function Dock(props: Omit<Parameters<typeof NavigationDock>[0], 'pending'>) {
+function Navigation(props: Omit<Parameters<typeof Sidebar>[0], 'pending'>) {
   const { status } = useConnect();
-  return <NavigationDock {...props} pending={actionCount(pendingActions(status))} />;
+  return <Sidebar {...props} pending={actionCount(pendingActions(status))} />;
 }
 
 export function App() {
@@ -146,7 +146,7 @@ export function App() {
   }
 
   const pages = {
-    overview: <Overview onOpenDevices={openDevices} />,
+    overview: <Overview onOpenDevices={openDevices} onNavigate={navigate} />,
     devices: <Controls onOpenGuide={openGuide} entry={deviceEntry} />,
     clipboard: <Clipboard entry={clipboardEntry} onOpenDevices={() => navigate('devices')} />,
     memory: <Memory onNavigate={navigate} />,
@@ -158,10 +158,17 @@ export function App() {
   };
 
   return <ConnectProvider><RemoteComputersProvider><RemoteProvider><div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={motion.mode}
-    data-window-hidden={!motion.window.visible || undefined}>
+    data-window-hidden={!motion.window.visible || undefined} onPointerDown={event => {
+      if (!native || event.button !== 0 || !(event.target instanceof Element)) return;
+      if (!event.target.closest('.topbar, .sidebar') || event.target.closest('form, button, .window-actions')) return;
+      setError('');
+      void dragWindow().catch(() => setError('Não foi possível mover a janela.'));
+    }}>
     <SpatialBackground />
+    <Navigation view={view} onNavigate={navigate} onOpenCommands={() => setPaletteOpen(true)} updateAvailable={updateAvailable} />
     <TopBar title={viewTitle(view)} showSearch={view !== 'games' && view !== 'memory'} query={searchQuery}
-      onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError} onOpenCommands={() => setPaletteOpen(true)} />
+      onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError}
+      onHome={view === 'overview' ? undefined : () => navigate('overview')} />
     {paletteOpen && <CommandCenter onClose={closePalette} onNavigate={navigate} onOpenDevices={openDevices} onOpenAutomations={openAutomations} onOpenClipboard={openClipboard} onOpenStorage={openStorage}
       onOpenGuide={openGuide} onSearchGames={searchGames} onOpenSetup={openSetup} />}
     <InitialSetup open={setupOpen} onOpen={openSetup} onClose={closeSetup} />
@@ -175,9 +182,8 @@ export function App() {
       <AppUpdates visible={view === 'settings'} onAvailability={setUpdateAvailable} />
     </main>
     <DropSend />
-    <footer className="dock-area">
+    <div className="pending-area">
       <PendingActions compact={view === 'devices'} onReview={() => openDevices({ type: 'connect' })} />
-      <Dock view={view} onNavigate={navigate} updateAvailable={updateAvailable} />
-    </footer>
+    </div>
   </div></RemoteProvider></RemoteComputersProvider></ConnectProvider>;
 }

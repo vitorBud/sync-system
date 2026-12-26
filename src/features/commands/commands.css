@@ -1,38 +1,15 @@
 /* Central de comandos. Usa o diálogo comum (entrada e saída com os tokens de movimento)
    e só transições curtas de cor e opacidade, mantidas no modo Reduzido. */
 
-.topbar-commands {
-  --glass-tint: #14212fad;
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  gap: 7px;
-  min-height: 33px;
-  padding: 0 8px 0 11px;
-  border-radius: var(--radius-pill);
-  color: var(--color-muted);
-  font-size: 13px;
-  cursor: pointer;
-  transition: border-color var(--motion-fast), background-color var(--motion-fast), color var(--motion-fast);
-}
-.topbar-commands:hover, .topbar-commands:focus-visible {
-  border-color: var(--glass-edge-active);
-  background-color: #172b39d6;
-  color: var(--color-text);
-}
-.topbar-commands .ui-icon { width: 15px; height: 15px; }
-.topbar-commands kbd, .command-palette kbd {
+.command-palette kbd {
   padding: 1px 6px;
-  border: 1px solid #daedfd26;
+  border: 1px solid #e8eaef26;
   border-radius: 5px;
-  background: #d6ebfd0d;
+  background: #e6e8ed0d;
   color: var(--color-muted);
   font: inherit;
   font-size: 11px;
   line-height: 1.5;
-}
-@media (max-width: 760px) {
-  .topbar-commands span, .topbar-commands kbd { display: none; }
 }
 
 .sync-dialog.command-palette {
@@ -56,7 +33,7 @@
   align-items: center;
   gap: 10px;
   padding: 14px 16px;
-  border-bottom: 1px solid #daedfd1a;
+  border-bottom: 1px solid #e8eaef1a;
 }
 .command-palette-field .ui-icon { flex: none; width: 18px; height: 18px; color: var(--color-accent); }
 .command-palette-field input {
@@ -103,7 +80,7 @@
 .command-palette-option > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .command-palette-option small { flex: none; color: var(--color-muted); font-size: 12px; }
 .command-palette-option[aria-selected="true"] {
-  border-color: #8fd0ef3d;
+  border-color: #8cb8f23d;
   background: var(--color-accent-surface);
   color: var(--color-text);
 }
@@ -116,7 +93,7 @@
   gap: 14px;
   margin: 0;
   padding: 10px 16px;
-  border-top: 1px solid #daedfd1a;
+  border-top: 1px solid #e8eaef1a;
   color: var(--color-muted);
   font-size: 12px;
 }

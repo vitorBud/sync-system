@@ -12,6 +12,7 @@
     "test": "node --experimental-strip-types --test \"src/**/*.test.ts\""
   },
   "dependencies": {
+    "@fontsource-variable/figtree": "^6.0.0",
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-updater": "^2.14.1",
     "react": "^19.0.0",

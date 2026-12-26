@@ -231,7 +231,7 @@ export function Games({ search, onOpenGuide }: { search?: { query: string }; onO
               <h2><PrivateText value={game.name} /></h2>
               <span className="source-tag">{sourceLabels[game.source]}</span>
               <div className="game-row-actions">
-                <button type="button" className="ui-button ui-button-primary" aria-label={'Jogar ' + maskedText(game.name)}
+                <button type="button" className="ui-button game-play" aria-label={'Jogar ' + maskedText(game.name)}
                   disabled={busy} onClick={() => void play(game)}>Jogar</button>
                 {managingFolders && game.source === 'manual' && (
                   <button type="button" className="icon-button ui-button-danger" aria-label={'Remover atalho: ' + maskedText(game.name)} disabled={busy}

@@ -1,7 +1,7 @@
 .sync-dialog.setup-dialog { width: min(620px, calc(100% - 32px)); }
 
 .setup-steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; padding: 0; margin: var(--space-4) 0; list-style: none; }
-.setup-steps > li { position: relative; height: 4px; border-radius: var(--radius-pill); background: var(--glass-edge); transition: background-color var(--motion-fast); }
+.setup-steps > li { position: relative; height: 4px; border-radius: var(--radius-round); background: var(--glass-edge); transition: background-color var(--motion-fast); }
 .setup-steps > li[data-passed] { background: var(--color-lavender); }
 .setup-steps > li[aria-current] { background: var(--color-accent); }
 /* O nome do passo atual aparece no título; os demais ficam para leitores de tela. */

@@ -1,14 +1,14 @@
 .glass-surface {
   border: 1px solid var(--glass-edge);
-  background-color: var(--glass-tint, #0f1e29e8);
+  background-color: var(--glass-tint, #121419e8);
   background-image: var(--glass-sheen);
   box-shadow: var(--glass-reflection);
 }
 
 .glass-floating {
-  --glass-tint: #12222ef5;
+  --glass-tint: #181b20f5;
   border-radius: var(--radius-float);
-  box-shadow: inset 0 1px 6px #d5eafd16, var(--shadow-float);
+  box-shadow: var(--glass-reflection), var(--shadow-float);
 }
 
 .segmented-control {
@@ -17,7 +17,7 @@
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
   position: relative;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-panel);
   padding: var(--segment-inset);
   isolation: isolate;
 }
@@ -29,12 +29,9 @@
   inset-block: var(--segment-inset);
   inset-inline-start: var(--segment-inset);
   width: calc((100% - 2 * var(--segment-inset)) / 2);
-  border: 1px solid var(--glass-edge-active);
-  border-radius: var(--radius-pill);
-  background:
-    radial-gradient(ellipse at 26% 0%, #bde0fc44, transparent 72%),
-    linear-gradient(150deg, #384957, #25323d);
-  box-shadow: inset 0 1px 6px #d6ebfd27, inset 0 -2px 7px #93b6dc33;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-control);
+  background: #2a2e36;
   transform: translateX(var(--segment-offset, 0%));
   transition: transform var(--motion-slide);
   pointer-events: none;
@@ -43,14 +40,14 @@
 
 .segmented-control > button {
   min-width: clamp(62px, 7.3vw, 102px);
-  min-height: 30px;
+  min-height: 28px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 6px;
   padding: 3px 8px;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-control);
   background-color: transparent;
   color: var(--color-muted);
   font-size: 12px;
