@@ -198,8 +198,12 @@ pub(crate) async fn workspace_allow(
     window: WebviewWindow,
     id: String,
     path: String,
+    allowed: bool,
 ) -> Result<(), String> {
-    call(&window, move |workspace, _| workspace.allow(&id, &path)).await
+    call(&window, move |workspace, _| {
+        workspace.allow(&id, &path, allowed)
+    })
+    .await
 }
 
 #[tauri::command]

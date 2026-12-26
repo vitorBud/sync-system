@@ -487,17 +487,26 @@ impl Workspace {
         Ok(())
     }
 
-    /// Libera um arquivo que parece ter uma credencial. Chaves e `.env` não podem ser liberados.
-    pub(crate) fn allow(&self, id: &str, path: &str) -> Result<(), Problem> {
+    /// Libera um arquivo que parece ter uma credencial, ou volta a bloquear. Chaves e `.env` não
+    /// podem ser liberados.
+    pub(crate) fn allow(&self, id: &str, path: &str, on: bool) -> Result<(), Problem> {
         let db = self.db()?;
-        let suspect = store::skipped(&db, id)?
-            .iter()
-            .any(|(known, reason)| known == path && *reason == rules::Skip::Suspect);
-        if !suspect {
+        let key = key(path);
+        let known = if on {
+            store::skipped(&db, id)?
+                .iter()
+                .any(|(known, reason)| known == path && *reason == rules::Skip::Suspect)
+        } else {
+            store::choices(&db, id, Choice::Allowed)?
+                .iter()
+                .any(|(known, _)| *known == key)
+        };
+        if !known {
             return Err(Problem::NotFound);
         }
-        store::choose(&db, id, Choice::Allowed, (&key(path), path), true)?;
-        store::note(&db, id, None, "allowed", Some(path), now())?;
+        store::choose(&db, id, Choice::Allowed, (&key, path), on)?;
+        let kind = if on { "allowed" } else { "blocked" };
+        store::note(&db, id, None, kind, Some(path), now())?;
         drop(db);
         (self.0.changed)();
         self.hurry(id);

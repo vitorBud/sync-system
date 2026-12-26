@@ -690,12 +690,20 @@ fn secrets_git_and_editor_settings_never_leave_and_are_reported() {
     assert_eq!((count(Skip::Generated), count(Skip::Suspect)), (1, 1));
 
     // Só o que pode ser um engano pode ser liberado, e um por um.
-    assert!(a.workspace.allow(&id, ".env").is_err());
-    assert!(a.workspace.allow(&id, "chave.txt").is_err());
-    a.workspace.allow(&id, "exemplo.ts").unwrap();
+    assert!(a.workspace.allow(&id, ".env", true).is_err());
+    assert!(a.workspace.allow(&id, "chave.txt", true).is_err());
+    a.workspace.allow(&id, "exemplo.ts", true).unwrap();
     sync(&id, &a, &b);
     assert!(b.text("exemplo.ts").is_some());
     assert_eq!(b.tree().len(), 2);
+
+    // Bloquear de novo para os próximos envios. A cópia que já saiu fica.
+    a.workspace.allow(&id, "exemplo.ts", false).unwrap();
+    assert!(a.workspace.allow(&id, "exemplo.ts", false).is_err());
+    a.write("exemplo.ts", &format!("const t = \"{token}\" // outro"));
+    let before = b.text("exemplo.ts");
+    sync(&id, &a, &b);
+    assert_eq!(b.text("exemplo.ts"), before);
 }
 
 #[test]
