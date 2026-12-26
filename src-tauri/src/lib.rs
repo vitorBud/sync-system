@@ -322,6 +322,8 @@ pub fn run() {
             desktop::toggle_maximize_window,
             desktop::quit_app,
             desktop::restart_app,
+            desktop::open_feedback,
+            desktop::open_notices,
         ]);
     let builder = builder.invoke_handler(move |invoke| {
         let message = &invoke.message;

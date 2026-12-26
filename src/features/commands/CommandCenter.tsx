@@ -3,6 +3,7 @@ import { navigation, type PanelView } from '../../components/layout/navigation';
 import { deviceAvailability, projectDevices } from '../../core/connectivity';
 import { hideSensitiveValues } from '../../design-system/privacy/visibility';
 import { maskedText } from '../../design-system/privacy/textPatterns';
+import { invoke } from '../../platform/invoke.ts';
 import { native } from '../../platform/window';
 import { automationsApi, type RuleView } from '../automations/api';
 import type { AutomationEntry } from '../automations/Automations';
@@ -126,6 +127,8 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
         run: hideSensitiveValues },
       { id: 'action:updates', label: 'Verificar atualizações', group: 'Ações', icon: 'updates', keywords: ['nova versão'],
         run: () => onNavigate('settings') },
+      ...(native ? [{ id: 'action:feedback', label: 'Enviar uma opinião', group: 'Ações' as const, icon: 'info' as const,
+        keywords: ['problema', 'sugestão', 'erro'], run: () => void invoke('open_feedback').catch(() => onNavigate('settings')) }] : []),
       ...guideTopics.map(topic => ({ id: 'guide:' + topic.id, label: topic.title, group: 'Tutoriais' as const, icon: 'guides' as const,
         keywords: topic.keywords, run: () => onOpenGuide(topic.id) })),
     ];

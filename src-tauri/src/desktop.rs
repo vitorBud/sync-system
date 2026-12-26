@@ -191,6 +191,34 @@ pub fn restart_app(app: AppHandle) {
     app.request_restart();
 }
 
+/// Os endereços são fixos. A interface só diz qual quer abrir.
+#[tauri::command]
+pub fn open_feedback(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    app.opener()
+        .open_url(
+            "https://github.com/vitorBud/sync-system/issues/new/choose",
+            None::<&str>,
+        )
+        .map_err(|_| "Não foi possível abrir a página do projeto.".into())
+}
+
+/// O arquivo é criado na publicação e vai dentro do instalador.
+#[tauri::command]
+pub fn open_notices(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    let notices = app
+        .path()
+        .resource_dir()
+        .map(|folder| folder.join("THIRD-PARTY.txt"))
+        .ok()
+        .filter(|file| file.is_file())
+        .ok_or("O arquivo de licenças acompanha só a versão instalada.")?;
+    app.opener()
+        .open_path(notices.to_string_lossy(), None::<&str>)
+        .map_err(|_| "Não foi possível abrir o arquivo de licenças.".into())
+}
+
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
     app.exit(0);

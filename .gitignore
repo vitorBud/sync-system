@@ -3,6 +3,7 @@ dist/
 src-tauri/target/
 *.local
 src-tauri/gen/
+src-tauri/THIRD-PARTY.txt
 .env
 .env.*
 !.env.example

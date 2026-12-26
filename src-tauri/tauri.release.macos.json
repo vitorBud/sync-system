@@ -2,6 +2,7 @@
   "bundle": {
     "active": true,
     "targets": ["app", "dmg"],
+    "resources": { "THIRD-PARTY.txt": "THIRD-PARTY.txt" },
     "createUpdaterArtifacts": true,
     "macOS": {
       "signingIdentity": "-"

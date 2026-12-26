@@ -4,6 +4,7 @@ import { motionModes } from '../../design-system/motion/preferences';
 import { macTitlebar, native } from '../../platform/window';
 import { loginItemStatus, setLoginItem, type LoginItemStatus } from './loginItem';
 import { useConnect } from '../connect/useConnect';
+import { About } from './About';
 import { ActionLog } from './ActionLog';
 import { LanguageSetting } from './LanguageSetting';
 import { NotificationSettings } from './NotificationSettings';
@@ -129,5 +130,6 @@ export function Settings({ onOpenDevices, onOpenSetup }: { onOpenDevices: () => 
     </div>}
     {native && <ActionLog />}
     {native && <Usage />}
+    {native && <About />}
   </section>;
 }
