@@ -1,21 +1,20 @@
-import { Activity, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import { Activity, lazy, useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { hideSensitiveValues, usePrivacyLifecycle } from './design-system/privacy/visibility';
 import { flushSync } from 'react-dom';
 import { Sidebar } from './components/layout/Sidebar';
 import { SpatialBackground } from './components/layout/SpatialBackground';
+import { Page } from './components/Page';
 import { TopBar } from './components/layout/TopBar';
 import { navigation, viewTitle, type PanelView } from './components/layout/navigation';
 import { useMotionSettings } from './design-system/motion/MotionProvider';
-import { Controls, type DeviceEntry } from './features/controls/Controls';
-import { Games, type GamesEntry } from './features/games/Games';
-import { Automations, type AutomationEntry } from './features/automations/Automations';
-import { Clipboard, type ClipboardEntry } from './features/clipboard/Clipboard';
-import { Guides, type GuideTopic } from './features/guides/Guides';
+import type { DeviceEntry } from './features/controls/Controls';
+import type { GamesEntry } from './features/games/Games';
+import type { AutomationEntry } from './features/automations/Automations';
+import type { ClipboardEntry } from './features/clipboard/Clipboard';
+import type { GuideTopic } from './features/guides/Guides';
 import { Overview } from './features/overview/Overview';
-import { Settings } from './features/settings/Settings';
-import { Memory } from './features/memory/Memory';
-import { Storage, type StorageEntry } from './features/storage/Storage';
-import { Workspace, type WorkspaceEntry } from './features/workspace/Workspace';
+import type { StorageEntry } from './features/storage/Storage';
+import type { WorkspaceEntry } from './features/workspace/Workspace';
 import { AppUpdates } from './features/updates/AppUpdates';
 import { dragWindow, macTitlebar, native } from './platform/window';
 import { ConnectProvider, useConnect } from './features/connect/useConnect';
@@ -27,6 +26,28 @@ import { RemoteComputersProvider } from './features/controls/useRemoteComputers'
 import { CommandCenter } from './features/commands/CommandCenter';
 import { InitialSetup } from './features/setup/InitialSetup';
 import { isPaletteShortcut } from './features/commands/commands';
+
+// Cada módulo é carregado quando abre. A Visão Geral vem com o aplicativo.
+const loaders = {
+  Controls: () => import('./features/controls/Controls'),
+  Games: () => import('./features/games/Games'),
+  Automations: () => import('./features/automations/Automations'),
+  Clipboard: () => import('./features/clipboard/Clipboard'),
+  Guides: () => import('./features/guides/Guides'),
+  Settings: () => import('./features/settings/Settings'),
+  Memory: () => import('./features/memory/Memory'),
+  Storage: () => import('./features/storage/Storage'),
+  Workspace: () => import('./features/workspace/Workspace'),
+};
+const Controls = lazy(() => loaders.Controls().then(module => ({ default: module.Controls })));
+const Games = lazy(() => loaders.Games().then(module => ({ default: module.Games })));
+const Automations = lazy(() => loaders.Automations().then(module => ({ default: module.Automations })));
+const Clipboard = lazy(() => loaders.Clipboard().then(module => ({ default: module.Clipboard })));
+const Guides = lazy(() => loaders.Guides().then(module => ({ default: module.Guides })));
+const Settings = lazy(() => loaders.Settings().then(module => ({ default: module.Settings })));
+const Memory = lazy(() => loaders.Memory().then(module => ({ default: module.Memory })));
+const Storage = lazy(() => loaders.Storage().then(module => ({ default: module.Storage })));
+const Workspace = lazy(() => loaders.Workspace().then(module => ({ default: module.Workspace })));
 
 function Navigation(props: Omit<Parameters<typeof Sidebar>[0], 'pending'>) {
   const { status } = useConnect();
@@ -78,6 +99,12 @@ export function App() {
     if (focusContent.current) content.current.focus({ preventScroll: true });
     focusContent.current = false;
   }, [view]);
+
+  // Com a primeira tela pronta, os outros módulos são preparados para abrir sem espera.
+  useEffect(() => {
+    const timer = window.setTimeout(() => { for (const load of Object.values(loaders)) void load().catch(() => {}); }, 1_500);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   const closeSetup = useCallback(() => setSetupOpen(false), []);
   const openSetup = useCallback(() => setSetupOpen(true), []);
@@ -184,7 +211,7 @@ export function App() {
       {error && <p className="control-feedback" role="alert">{error}</p>}
       {route.visited.map(page => <Activity key={page} mode={page === view ? 'visible' : 'hidden'}>
         <div className="app-page" data-panel={page} data-enter={page === view ? route.direction : undefined}>
-          {pages[page]}
+          <Page>{pages[page]}</Page>
         </div>
       </Activity>)}
       <AppUpdates visible={view === 'settings'} onAvailability={setUpdateAvailable} />

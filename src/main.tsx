@@ -1,4 +1,5 @@
 import React from 'react';
+import './styles/features';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { MotionProvider } from './design-system/motion/MotionProvider';
