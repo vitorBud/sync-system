@@ -10,6 +10,9 @@
   flex-direction: column;
   --glass-tint: #131418bf;
   border-radius: var(--radius-float);
+  /* Uma biblioteca grande não gasta desenho com os cartões fora da tela. */
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 330px;
   transition: border-color var(--motion-fast), box-shadow var(--motion-fast);
 }
 .game-tile:hover, .game-tile:focus-within { border-color: var(--glass-edge-active); }
