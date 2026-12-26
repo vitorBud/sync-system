@@ -29,6 +29,7 @@ use crate::{
     core::events::{Event, Events, Power, Received, Topic},
 };
 use host::{Host, Journal};
+pub(crate) use indicator::LABEL as INDICATOR;
 use viewer::Viewer;
 use wire::{End, Guest, Permission};
 

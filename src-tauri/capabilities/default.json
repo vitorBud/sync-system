@@ -1,11 +1,18 @@
 {
     "identifier": "main-window",
-    "description": "Movimentação da janela principal",
+    "description": "Só o que a janela principal usa: eventos, estado da janela, versão e atualização. O aviso de acesso remoto não tem nenhuma permissão",
     "windows": [
         "main"
     ],
     "permissions": [
-        "core:default",
+        "core:app:allow-version",
+        "core:event:allow-listen",
+        "core:event:allow-unlisten",
+        "core:resources:allow-close",
+        "core:window:allow-is-fullscreen",
+        "core:window:allow-is-maximized",
+        "core:window:allow-is-minimized",
+        "core:window:allow-is-visible",
         "core:window:allow-start-dragging",
         "core:window:allow-request-user-attention",
         "updater:allow-check",

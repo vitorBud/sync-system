@@ -19,7 +19,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use super::desk::Alarm;
 use crate::core::events::{Event, Events, RequestKind};
 
-pub(super) const LABEL: &str = "remote-indicator";
+pub(crate) const LABEL: &str = "remote-indicator";
 const SIZE: (f64, f64) = (344.0, 72.0);
 /// Se outro programa já usa a primeira letra, as outras servem.
 const LETTERS: [char; 3] = ['X', 'Q', 'K'];

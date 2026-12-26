@@ -128,6 +128,21 @@ pub fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     Ok(())
 }
 
+/// Só a janela principal usa os comandos do SYNC. O aviso de acesso remoto fica com os três dele, e
+/// uma janela desconhecida, com nenhum. Vale antes da conferência de cada comando.
+pub(crate) fn may_call(window: &str, command: &str) -> bool {
+    match window {
+        "main" => true,
+        crate::remote::INDICATOR => {
+            matches!(
+                command,
+                "remote_notice" | "remote_move_notice" | "remote_stop"
+            )
+        }
+        _ => false,
+    }
+}
+
 #[tauri::command]
 pub fn minimize_window(window: tauri::WebviewWindow) -> Result<(), String> {
     window.minimize().map_err(|e| e.to_string())
@@ -155,4 +170,27 @@ pub fn toggle_maximize_window(window: tauri::WebviewWindow) -> Result<(), String
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
     app.exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::may_call;
+
+    #[test]
+    fn only_the_main_window_reaches_the_commands() {
+        assert!(may_call("main", "save_control_settings"));
+        for command in ["remote_notice", "remote_move_notice", "remote_stop"] {
+            assert!(may_call("remote-indicator", command));
+        }
+        for command in [
+            "quit_app",
+            "save_control_settings",
+            "storage_clean",
+            "remote_open",
+        ] {
+            assert!(!may_call("remote-indicator", command));
+        }
+        assert!(!may_call("outra", "remote_stop"));
+        assert!(!may_call("", "quit_app"));
+    }
 }
