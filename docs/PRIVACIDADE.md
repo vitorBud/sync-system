@@ -16,6 +16,7 @@ Vale para o aplicativo SYNC System. Última revisão: 26/12/2026.
 | Resultado das automações | A cada execução | 7, 30 ou 90 dias |
 | Registro de acessos remotos: quem, quando e por quanto tempo | A cada sessão | As últimas 200 |
 | Senha para entrar neste computador de longe, só como um resumo que não pode ser lido de volta | Se você ligar Entrar com senha | Até você trocar, desligar ou remover o pareamento |
+| Cópia da chave deste computador, dos pares autorizados e do resumo da senha, para o serviço da tela de login do Windows. Fica numa pasta que só administradores abrem | Se você ligar Tela de login e avisos do Windows | Os pares e a senha, até você desligar. O resto, até desinstalar o SYNC |
 | Biblioteca, coleções e tempo de jogo | A lista é lida no computador. O tempo só é medido depois de ligar | Até você apagar |
 | Chave da Steam e chave de identidade do computador | Quando você conecta ou liga o Connect | No cofre do sistema, até desconectar ou apagar |
 

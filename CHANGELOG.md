@@ -8,7 +8,10 @@
 - A senha substitui a opção "Entrar sem ninguém aceitar", que não pedia nenhuma. Quem usava essa opção precisa ligar de novo e criar uma senha.
 - Depois de 5 senhas erradas, o computador para de testar senhas por 15 minutos, e por 1 hora a cada novo erro. Ele mostra quantos erros houve.
 - Trocar ou desligar a senha encerra na hora a sessão que entrou com ela.
-- O computador precisa estar ligado e com a tela desbloqueada. Bloqueado, ninguém entra, nem com a senha.
+- **Tela de login e avisos do Windows:** com esta opção, quem entra com senha também vê a tela de bloqueio, a de login depois de ligar o computador e os avisos de Sim ou Não do Windows, e pode responder a eles. Fica em Dispositivos, abaixo de Entrar com senha. Começa desligada e pede a permissão de administrador uma vez.
+- Para desbloquear, ainda é preciso a senha ou o PIN do Windows. O SYNC não os guarda.
+- Sem essa opção, e no Mac, a tela bloqueada continua fechada: ninguém entra, nem com a senha.
+- Os dois computadores precisam desta versão. É a primeira vez que ela é usada em computadores reais.
 
 ### Atualização
 

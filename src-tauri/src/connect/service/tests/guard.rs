@@ -432,6 +432,12 @@ fn the_installed_service_shows_the_locked_screen() {
             .flat_map(|packet| packet[HEADER..].iter().copied())
             .collect();
         println!("{name}: {} bytes", video.len());
+        for packet in seen.iter().filter(|packet| packet[0] == 3) {
+            let text = String::from_utf8_lossy(&packet[HEADER..]);
+            if !text.contains("latency") {
+                println!("aviso: {text}");
+            }
+        }
         std::fs::write(films.join(name), video).unwrap();
     };
     let answer = rig.open(Some(PASSWORD));
@@ -444,7 +450,8 @@ fn the_installed_service_shows_the_locked_screen() {
                 x: 10_000 + (step % 20) as u16 * 2_000,
                 y: 30_000,
             };
-            rig.viewer.send(vec![Message::Gesture { gesture }]).unwrap();
+            // Os gestos só têm por onde ir depois que a imagem abre.
+            let _ = rig.viewer.send(vec![Message::Gesture { gesture }]);
             thread::sleep(Duration::from_millis(100));
         }
     };

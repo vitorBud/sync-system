@@ -22,7 +22,7 @@ Quem controla sai da imagem com `Ctrl + Alt + Shift + Esc`, que leva o foco para
 | Aviso ou atalho indisponível | A sessão não começa |
 | Registro indisponível | A sessão não começa |
 | Fechar o aviso | Encerra a sessão |
-| Tela bloqueada | Ninguém entra, e quem estava sai |
+| Tela bloqueada | Ninguém entra, e quem estava sai. A exceção é a opção [Tela de login e avisos do Windows](#tela-de-login-e-avisos-do-windows), só com senha |
 | Permissão retirada ou pareamento removido | A sessão aberta termina. Retirar só o controle deixa a imagem |
 | Sessão com controle aberta | O SYNC recusa ampliar permissões de acesso remoto, porque um clique nessa hora pode ser de quem está controlando |
 | Fim por qualquer motivo | Teclas e botões pressionados são soltos |
@@ -45,11 +45,35 @@ São duas provas: a chave do computador pareado e a senha. Uma sem a outra não 
 | 5 erros seguidos | Nenhuma senha é testada por 15 minutos, nem a certa. Depois, cada novo erro para por 1 hora. A contagem continua depois de reabrir o SYNC, e o computador mostra quantos erros houve |
 | Trocar ou desligar a senha | Encerra a sessão que entrou com a anterior. Só pode ser feito no próprio computador e nunca durante uma sessão com controle |
 | Queda da conexão | A mesma sessão volta sem a senha por até 45 segundos. Quem foi encerrado lá precisa digitar de novo |
-| Tela bloqueada | Ninguém entra, e a senha nem é testada |
+| Tela bloqueada | Ninguém entra, e a senha nem é testada, a não ser com a opção abaixo, no Windows |
 | Cópia de segurança restaurada | A senha e as permissões não voltam |
 | Outro computador na 0.8.0 | Não conhece a senha. Alguém precisa aceitar |
 
-O aviso, o atalho para encerrar, as permissões e o registro valem como nas outras sessões. Para uso sem ninguém por perto, o computador precisa ficar ligado, com a sessão do usuário aberta e sem bloqueio automático de tela. Isso deixa quem estiver fisicamente perto usar o computador: escolha isso só num lugar de confiança.
+O aviso, o atalho para encerrar, as permissões e o registro valem como nas outras sessões. No Mac, para uso sem ninguém por perto, o computador precisa ficar ligado, com a sessão do usuário aberta e sem bloqueio automático de tela. Isso deixa quem estiver fisicamente perto usar o computador: escolha isso só num lugar de confiança. No Windows, prefira a opção abaixo e deixe a tela bloquear.
+
+### Tela de login e avisos do Windows
+
+O Windows mostra a tela de bloqueio, a de login e os avisos de administrador ("Sim" ou "Não") numa área que um programa comum não vê. Esta opção instala um serviço do SYNC que alcança essa área.
+
+1. No Windows que será visto, ligue **Entrar com senha** para o outro computador.
+2. Logo abaixo, ligue **Tela de login e avisos do Windows** e responda "Sim" ao aviso do Windows. Só um administrador pode instalar.
+3. Em Configurações, deixe o SYNC abrir com o Windows. O serviço atende sozinho enquanto ninguém entrou. Depois que alguém entra, ele precisa do SYNC aberto para mostrar o aviso da sessão.
+
+| Situação | O que acontece |
+| --- | --- |
+| Quem entra | Só o computador pareado que você escolheu, com a chave dele e a senha criada em Entrar com senha. As duas são conferidas pelo próprio serviço, e a pausa depois de 5 erros também vale nele |
+| Senha ou PIN do Windows | Continuam necessários para desbloquear. São digitados na sessão, e o SYNC não os guarda |
+| Outro programa deste computador | Não consegue usar o serviço para responder "Sim" a um aviso. O SYNC da pessoa só repassa bytes cifrados, e incluir um computador ou trocar a senha exige um administrador |
+| Tirar a permissão | Vale na hora, sem administrador: desligue a opção, a senha ou o pareamento |
+| Aviso de sessão | Com alguém no computador, é a janela de sempre, e a sessão não começa sem ela. Na tela protegida e antes do login, é uma faixa no alto. Um clique nela encerra |
+| Rede | Antes de alguém entrar, o serviço abre uma porta só para a rede local e redes privadas, com uma regra própria no firewall do Windows. As rotas de fora de casa que você já autorizou continuam valendo |
+| Alguém entra durante a sessão | O SYNC assume quando abre, e a sessão volta sozinha, sem pedir a senha de novo |
+| Atualização do SYNC | O serviço fica na versão anterior até você usar "Atualizar o serviço", porque trocá-lo exige um administrador |
+| Desinstalar o SYNC | O desinstalador retira o serviço, os dados dele e a regra do firewall, com a permissão de administrador |
+
+O serviço fica em `Arquivos de Programas\Sync System Guard` e roda com a conta do sistema. A chave deste computador, a lista de quem entra e o resumo da senha ficam numa pasta que só o sistema e administradores abrem.
+
+O que ele não faz: enviar `Ctrl + Alt + Del`, mostrar sessões da Área de Trabalho Remota do Windows e alcançar a tela de login do Mac.
 
 O computador controlado guarda as últimas 200 sessões: quem, quando, por quanto tempo, com que permissões e como terminou. O conteúdo da tela não entra no registro.
 
@@ -61,6 +85,7 @@ O computador controlado guarda as últimas 200 sessões: quem, quando, por quant
 | macOS, ser controlado | Acessibilidade | Sem ela, a sessão só mostra a tela |
 | macOS, ver outro computador | macOS 13.3 ou mais novo, por causa do decodificador do WKWebView | A tela avisa e não envia o pedido |
 | Windows, ser visto e controlado | Nada além do SYNC | Janelas abertas como administrador e a tela de login não recebem mouse nem teclado |
+| Windows, tela de login e avisos | Um administrador, uma vez, para instalar o serviço | O computador precisa estar ligado. Um disco com BitLocker que pede PIN ao ligar para antes do Windows |
 
 ## Decisão técnica
 
@@ -68,7 +93,7 @@ A captura e a codificação são do próprio sistema, e a imagem usa a conexão 
 
 | Parte | macOS | Windows |
 | --- | --- | --- |
-| Tela | ScreenCaptureKit | Windows Graphics Capture |
+| Tela | ScreenCaptureKit | Windows Graphics Capture. No serviço, Desktop Duplication, com GDI como alternativa |
 | H.264 | VideoToolbox, no modo de baixa latência | Media Foundation: placa de vídeo primeiro, codificador do Windows como alternativa |
 | Som | ScreenCaptureKit | WASAPI |
 | Mouse e teclado | Eventos do Core Graphics | `SendInput` |
@@ -102,8 +127,8 @@ O modo de baixa latência decidiu a escolha: sem ele, o decodificador segura qua
 - **Som não verificado.** A medição não produziu som, porque o macOS exclui o som do próprio aplicativo.
 - Um aplicativo ou jogo em tela cheia pode cobrir o aviso. O atalho continua valendo.
 - Conteúdo protegido, como filmes, pode aparecer preto.
-- A tela de entrada do sistema não aparece. O SYNC só responde depois do login, e um computador despertado de longe que para ali precisa de alguém para entrar.
-- O SYNC não desbloqueia o computador para abrir uma sessão. O despertar é um pedido separado.
+- No Mac, a tela de entrada do sistema não aparece. O SYNC só responde depois do login. No Windows, isso depende da opção Tela de login e avisos do Windows.
+- O SYNC não desbloqueia o computador sozinho: alguém digita a senha do Windows na sessão. O despertar é um pedido separado.
 - `⌘` e `Ctrl` são trocados entre Mac e Windows, para copiar e colar funcionarem como de costume. "Teclas de jogo" envia cada tecla pela posição.
 
 O que falta conferir em computadores reais está em [VALIDACAO.md](VALIDACAO.md), roteiros E1 a E5.

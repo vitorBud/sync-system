@@ -108,7 +108,7 @@ function GuardDialog({ peer, label, update, dismiss }: { peer: RemotePeer; label
         <li>O SYNC instala um serviço do Windows, que abre junto com o computador. O Windows vai pedir a permissão de administrador.</li>
         <li>Quem tiver a senha vê o que estiver na tela, inclusive em outras contas deste computador. Para desbloquear, ainda precisa da senha ou do PIN do Windows.</li>
         <li>{peer.permission.control ? 'Com Controlar ligado, também pode responder Sim a um aviso do Windows.' : 'Com Controlar desligado, só pode ver.'}</li>
-        <li>Uma faixa no alto da tela mostra quando alguém está vendo. Clicar nela encerra a sessão.</li>
+        <li>Nessas telas, uma faixa no alto mostra que alguém está vendo. Clicar nela encerra a sessão.</li>
       </ul>
       {error && <p className="control-feedback" role="alert">{error}</p>}
       <div className="sync-dialog-actions">

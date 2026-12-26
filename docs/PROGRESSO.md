@@ -443,6 +443,9 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | 12 | O RustDesk saiu do SYNC | Pedido do usuário em 26/12/2026, porque existe o acesso remoto próprio. Perde-se o acesso à tela de login. Mostrar a tela de um Windows ainda precisa do teste em um computador real (E1 a E5). |
 | 12 | O ID antigo do RustDesk fica no arquivo, sem uso | A atualização não apaga o que a pessoa cadastrou, e o cadastro continua até ser pareado ou removido. |
 | Remoto | Entrar sem aceite passou a exigir senha, digitada a cada acesso | Pedido do usuário em 26/12/2026. O pareamento prova o computador, e a senha prova a pessoa: um notebook furtado não abre os outros. Por isso ela também não é guardada em quem entra. |
+| Remoto | O Windows ganhou um serviço opcional para a tela de login e os avisos do sistema | Pedido do usuário em 26/12/2026. Muda, só para quem ligar, a regra de que ninguém entra com a tela bloqueada e a exclusão de "desvio de proteções do sistema" do plano. |
+| Remoto | A sessão com senha termina no serviço, e não no SYNC da pessoa | Se o serviço confiasse no SYNC, qualquer programa da conta poderia usá-lo para responder "Sim" a um aviso do Windows. |
+| Remoto | O serviço vai para Arquivos de Programas e só muda com um administrador | O SYNC é instalado na pasta da pessoa. Um serviço do sistema que rodasse dali seria trocado por qualquer programa. |
 | UI | Laranja para a ação da pessoa, azul e violeta para dados e conexão | Uma cor por significado deixa claro onde clicar. |
 | UI | Azul e violeta nunca separam estados sozinhos | São próximos para quem não distingue bem as cores. Forma, traço e texto também mudam. |
 | UI | O mapa só mostra o que o SYNC confirmou | Um mapa bonito com ligações inventadas enganaria. |
@@ -474,6 +477,7 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | 8 | Recursos `NSError`, `NSFileManager` e `NSURL` do `objc2-foundation` | Mandar à Lixeira e reconhecer itens do iCloud pelas APIs da Apple. |
 | 8 | Recursos `Win32_System_Com` e `Win32_UI_Shell` do `windows`, e `windows-core` 0.62 (MIT ou Apache-2.0) direto, que já vinha com ele | Usar a Lixeira do Windows com um vigia que recusa a exclusão definitiva. |
 | 9 | `icu_normalizer` 2 (Unicode-3.0) direto, que já vinha com o Tauri | Comparar nomes com acentos, que o macOS e o Windows podem gravar de formas diferentes. |
+| — | Recursos `Win32_System_Services`, `Win32_System_Pipes`, `Win32_System_StationsAndDesktops`, `Win32_Security_Authorization`, `Win32_UI_HiDpi` e outros do `windows-sys` | O serviço da tela de login: registro no Windows, canal entre processos e a área protegida. Nenhum pacote novo. |
 | UI | `@fontsource-variable/figtree` 6.0.0 (OFL-1.1) | Fonte da interface, embutida no aplicativo. Nada é baixado de fora ao abrir. |
 | 11 | `rusqlite` 0.44, com o recurso `fallible_uint`, `quick-xml` 0.43, `serde_json` e `cookie` atualizados | Versões anteriores tinham falhas conhecidas. O recurso mantém a gravação de números sem sinal com conferência de limite. |
 | 11 | `tauri-plugin-dialog`, `tauri-plugin-global-shortcut` e `libc` valem também para Linux | Já faziam parte do projeto. Nada muda no Windows e no macOS. |

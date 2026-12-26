@@ -227,6 +227,16 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 3. Repita pelo hotspot, com o seu servidor de passagem. **Esperado:** a barra mostra a rota em uso.
 4. Confira "Sessões neste computador". **Esperado:** cada sessão com horário, duração e fim corretos.
 
+### E6. Tela de login e avisos do Windows (PC Gamer e Avell, vistos do Mac)
+1. Com "Entrar com senha" ligada, ligue "Tela de login e avisos do Windows" e responda "Não" ao Windows. **Esperado:** a tela diz que nada mudou. Repita com "Sim". **Esperado:** a opção fica ligada.
+2. Bloqueie o Windows (`Win + L`) e entre do Mac com a senha. **Esperado:** a tela de bloqueio aparece com a faixa do SYNC no alto. Digite o PIN ou a senha do Windows. **Esperado:** desbloqueia e a sessão continua.
+3. Na sessão, abra um programa como administrador. **Esperado:** o aviso aparece, e "Sim" e "Não" funcionam.
+4. Reinicie o Windows e, sem ninguém entrar, conecte do Mac. **Esperado:** a tela de login aparece. Entre. **Esperado:** a sessão continua e, quando o SYNC abre, volta sozinha.
+5. Clique na faixa no próprio Windows. **Esperado:** a sessão termina.
+6. Desligue a opção, bloqueie e tente entrar. **Esperado:** o Mac diz que a tela está bloqueada.
+7. Com duas telas e com HDR, se houver, repita o passo 2. Anote a placa de vídeo.
+8. Desinstale o SYNC. **Esperado:** o serviço "SYNC - tela de login e avisos do Windows" some de Serviços.
+
 ### S1. Entrar com o ChatGPT (macOS e Windows)
 1. Abra Assistente, "Conectar o ChatGPT" e "Continuar com ChatGPT". **Esperado:** o navegador abre no site da OpenAI e, depois do aceite, o SYNC mostra a conta conectada, com o e-mail oculto, e a lista de modelos.
 2. Autorize só "Arquivos" e pergunte "Onde está o arquivo que baixei ontem?". **Esperado:** resposta com fonte e horário.

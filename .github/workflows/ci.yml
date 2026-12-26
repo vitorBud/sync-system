@@ -43,8 +43,6 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm run build
       - run: npm test
-      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
-
       # O serviço da tela de login só existe no Windows. A máquina do CI é descartável: ele é
       # instalado de verdade, mostra a tela, o Windows é bloqueado e o serviço é retirado.
       - name: Tela de login no Windows
@@ -65,6 +63,8 @@ jobs:
           path: ${{ runner.temp }}/films
           if-no-files-found: ignore
           retention-days: 7
+
+      - run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
 
       - name: Registrar a arquitetura testada
         shell: bash
