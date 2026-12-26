@@ -56,6 +56,8 @@ As duas falhas do `25b5d82` foram esperas esgotadas de 12 segundos, com o servid
 
 O `aeb28d9`, com as etapas 6 e 7, passou nos dois sistemas. O `d6d3387`, com a etapa 8, também passou nos dois. Lá, o teste da Lixeira do sistema enviou um arquivo e uma pasta, que saíram do lugar. Ele não abre a Lixeira para conferir nem restaura os itens: isso fica para o L2, com arquivos criados para o teste, antes de usar a limpeza com dados reais.
 
+A 0.7.1 foi publicada em 25/12/2026 para os dois sistemas. Na primeira tentativa, o GitHub não conseguiu uma máquina macOS. Só esse job foi refeito, sobre o mesmo commit e o mesmo rascunho.
+
 ## Linha de base (24/12/2026, macOS ARM64)
 
 | Verificação | Resultado |
