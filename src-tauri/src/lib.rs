@@ -315,6 +315,7 @@ pub fn run() {
             desktop::privacy_session_unlocked,
             desktop::toggle_maximize_window,
             desktop::quit_app,
+            desktop::restart_app,
         ]);
     let builder = builder.invoke_handler(move |invoke| {
         let message = &invoke.message;

@@ -37,6 +37,14 @@ jobs:
             throw "A tag precisa corresponder à versão do app: v$version."
           }
 
+      - name: Separar as notas da versão
+        id: notes
+        shell: bash
+        run: |
+          notes=$(node scripts/notes.mjs "${GITHUB_REF_NAME#v}")
+          mark="notas-$(openssl rand -hex 16)"
+          { echo "text<<$mark"; echo "$notes"; echo "$mark"; } >> "$GITHUB_OUTPUT"
+
       - run: npm ci
       - run: npm run build
       - run: npm test
@@ -54,6 +62,10 @@ jobs:
           tagName: ${{ github.ref_name }}
           releaseName: Sync System ${{ github.ref_name }}
           releaseBody: |
+            ${{ steps.notes.outputs.text }}
+
+            ## Como instalar
+
             - **Windows x64:** baixe o arquivo `x64-setup.exe` ou atualize em Configurações, dentro do Sync.
             - **Mac com Apple Silicon (M1 ou posterior):** baixe o arquivo `aarch64.dmg` e arraste o Sync System para Aplicativos. Esta prévia tem assinatura ad hoc. Na primeira abertura, o macOS pode pedir confirmação em Ajustes do Sistema → Privacidade e Segurança → Abrir Mesmo Assim.
           releaseDraft: true

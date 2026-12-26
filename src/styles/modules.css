@@ -160,6 +160,12 @@
 .module-panel > .device-settings, .device-settings .device-actions { margin-top: 12px; }
 .device-settings label { display: grid; gap: 6px; min-width: 0; }
 .device-settings .check-label { display: flex; align-items: center; }
+.update-notes { margin-top: 12px; }
+.update-notes > div { max-height: 260px; overflow-y: auto; padding-right: 8px; }
+.update-notes h3 { margin-top: 12px; font-size: 14px; }
+.update-notes p[data-item] { position: relative; padding-left: 14px; }
+.update-notes p[data-item]::before { content: '•'; position: absolute; left: 2px; color: var(--color-lavender); }
+
 .check-label input, .preferences-updates progress { accent-color: var(--color-lavender); }
 
 .device-settings :is(input:not([type="checkbox"]), select),

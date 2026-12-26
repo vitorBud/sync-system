@@ -231,7 +231,7 @@ export function rustLiterals(code) {
     if (/^(\/\/|\/\*|b?'|b"|b?r#*")/.test(text)) continue;
     if (hit[2] !== undefined) {
       if (!quiet.length) {
-        const value = hit[2].replace(/\\\n\s*/g, '').replace(/\\(["\\])/g, '$1').replace(/\\n/g, '\n');
+        const value = hit[2].replace(/\\\r?\n\s*/g, '').replace(/\\(["\\])/g, '$1').replace(/\\n/g, '\n');
         found.push({ text: value, line: code.slice(0, hit.index).split('\n').length });
       }
     } else if (last === '(' || last === '{') {

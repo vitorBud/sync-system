@@ -185,6 +185,12 @@ pub fn toggle_maximize_window(window: tauri::WebviewWindow) -> Result<(), String
     crate::window_geometry::toggle_maximize(&window).map_err(|e| e.to_string())
 }
 
+/// Abre de novo depois de uma atualização. As partes que estão em uso terminam antes, como ao sair.
+#[tauri::command]
+pub fn restart_app(app: AppHandle) {
+    app.request_restart();
+}
+
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
     app.exit(0);
@@ -207,6 +213,7 @@ mod tests {
         }
         for command in [
             "quit_app",
+            "restart_app",
             "choose_language",
             "save_control_settings",
             "storage_clean",
