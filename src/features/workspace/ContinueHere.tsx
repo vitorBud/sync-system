@@ -28,7 +28,7 @@ export function ContinueHere({ offers, spaces, nameOf, busy, onJoin, onOpen, onR
             {space ? <div className="device-actions">
               <button type="button" className="ui-button" disabled={busy} onClick={() => onOpen(space.id)}>Ver projeto</button>
               <button type="button" className="ui-button" disabled={busy}
-                aria-label={`Reabrir a sessão de ${maskedText(space.name)}`} onClick={() => onReopen(space.id)}><Icon name="connect" />Reabrir sessão</button>
+                aria-label={`Reabrir sessão de ${maskedText(space.name)}`} onClick={() => onReopen(space.id)}><Icon name="connect" />Reabrir sessão</button>
             </div> : <button type="button" className={'ui-button' + (offer === first ? ' ui-button-primary' : '')} disabled={busy}
               onClick={() => onJoin(offer)}><Icon name="folder" />Escolher pasta aqui</button>}
           </div>
@@ -42,7 +42,7 @@ export function ContinueHere({ offers, spaces, nameOf, busy, onJoin, onOpen, onR
           {links.length > 0 && <div className="workspace-steps"><strong>Páginas que você usava lá</strong>
             <ul className="workspace-names">{links.map(link => <li key={link.url}><PrivateText value={link.label} />
               <SensitiveValue kind="endpoint" label={`Endereço de ${maskedText(link.label)}`} value={link.url} />
-              <button type="button" className="ui-button" disabled={busy} aria-label={`Usar ${maskedText(link.label)} aqui`} onClick={() => onAdopt(offer, link.url)}>Usar aqui</button></li>)}</ul></div>}
+              <button type="button" className="ui-button" disabled={busy} aria-label={`Usar aqui ${maskedText(link.label)}`} onClick={() => onAdopt(offer, link.url)}>Usar aqui</button></li>)}</ul></div>}
           {left.length > 0 && <div className="workspace-steps"><strong>Para continuar aqui</strong>
             <ol>{left.map(step => <li key={step}>{step}</li>)}</ol></div>}
           {!space && <small>Já tem uma cópia do projeto neste computador? Escolha essa pasta. Se não tem, crie uma pasta vazia. Nada é copiado antes da prévia.</small>}

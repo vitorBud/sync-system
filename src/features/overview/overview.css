@@ -219,7 +219,8 @@
 
 .constellation-facts { bottom: 0; display: grid; gap: 9px; font-size: 12px; }
 .constellation-panel-title { padding-bottom: 8px; border-bottom: 1px solid var(--glass-edge); font-weight: var(--font-semibold); }
-.constellation-facts > div:not(.constellation-panel-title) { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.constellation-facts dl { display: grid; gap: inherit; margin: 0; }
+.constellation-facts dl > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .constellation-facts dt { display: flex; align-items: center; gap: 8px; color: var(--color-silver); }
 .constellation-facts dt .ui-icon { width: 14px; height: 14px; color: var(--color-lavender); }
 .constellation-facts dd { margin: 0; font-weight: var(--font-semibold); font-variant-numeric: tabular-nums; }

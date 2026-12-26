@@ -127,10 +127,10 @@ export function Constellation({ local, computers, modules, selected, detailsId, 
       </button>}
     </>}
 
-    <dl className="constellation-facts">
+    <div className="constellation-facts">
       <div className="constellation-panel-title" aria-hidden="true">Agora</div>
-      {facts.map(fact => <div key={fact.label}><dt><Icon name={fact.icon} />{fact.label}</dt><dd>{fact.value}</dd></div>)}
-    </dl>
+      <dl>{facts.map(fact => <div key={fact.label}><dt><Icon name={fact.icon} />{fact.label}</dt><dd>{fact.value}</dd></div>)}</dl>
+    </div>
     <ul className="constellation-legend" aria-label="Legenda do mapa">
       <li data-kind="core">Este computador</li>
       <li data-kind="online">Respondeu ao Connect</li>

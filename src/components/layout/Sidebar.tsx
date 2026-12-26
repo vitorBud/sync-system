@@ -16,13 +16,13 @@ export function Sidebar({ view, onNavigate, onOpenCommands, updateAvailable, pen
   const position = {
     '--nav-index': index, '--nav-groups': navigation.slice(0, index + 1).filter(item => 'group' in item).length,
   } as CSSProperties;
-  return <div className="sidebar">
+  return <aside className="sidebar" aria-label="Barra lateral">
     <div className="sidebar-brand">
       <SyncMark size={26} />
       <span>SYNC</span>
     </div>
     <button className="sidebar-commands ui-button" type="button" onClick={onOpenCommands}
-      aria-label="Central de comandos" aria-keyshortcuts={macTitlebar ? 'Meta+K' : 'Control+K'} title="Central de comandos">
+      aria-label="Comandos" aria-keyshortcuts={macTitlebar ? 'Meta+K' : 'Control+K'} title="Central de comandos">
       <Icon name="search" /><span>Comandos</span><kbd aria-hidden="true">{macTitlebar ? '⌘K' : 'Ctrl K'}</kbd>
     </button>
     <nav className="sidebar-nav" aria-label="Navegação principal" style={position}>
@@ -41,5 +41,5 @@ export function Sidebar({ view, onNavigate, onOpenCommands, updateAvailable, pen
         </button>
       </Fragment>)}
     </nav>
-  </div>;
+  </aside>;
 }
