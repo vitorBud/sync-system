@@ -203,6 +203,27 @@ O SYNC não estima conquistas, horas ou disponibilidade que a plataforma não in
 
 **Pronto quando:** os critérios de estabilidade foram cumpridos em uso real prolongado, e não apenas quando a lista de funções estiver completa.
 
+## Depois da 1.0 · Cópias entre os seus computadores
+
+**Estado:** ideia escolhida pelo autor em 26/12/2026. Nada foi implementado.
+
+Responde a uma pergunta: **"O que eu perco se este computador morrer hoje?"** O SYNC mostra o que existe em um computador só e, se a pessoa quiser, guarda uma cópia em outro computador dela.
+
+1. **Ver o risco.** A pessoa escolhe as pastas importantes. O SYNC compara o conteúdo com os outros computadores e separa: com cópia conferida, com cópia antiga e só aqui. Nada é copiado nesta fase.
+2. **Guardar.** A pessoa escolhe o que copiar, para onde e quanto espaço usar. A cópia vai cifrada, guarda versões anteriores e continua depois de uma queda.
+3. **Recuperar.** Restaurar um arquivo, uma pasta ou tudo num computador novo, sempre ao lado do que já existe, sem substituir. O SYNC lembra de testar a recuperação de tempos em tempos.
+
+Cuidados que precisam estar resolvidos antes do código:
+
+- A chave não pode existir só no computador que morreu. A pessoa recebe um código de recuperação, mostrado uma vez e oculto por padrão. Sem ele e sem o computador original, a cópia não abre, e a tela precisa dizer isso antes.
+- Apagar ou estragar um arquivo na origem não pode estragar a cópia. As versões anteriores ficam por um prazo escolhido.
+- "Com cópia" só aparece depois que o destino confirmar o conteúdo, com a data da última conferência.
+- Uma cópia na mesma casa não protege de roubo ou incêndio, e a tela avisa.
+- Começa desligado, com permissão por computador nos dois lados, limite de espaço e revogação.
+- Um serviço de nuvem pode já ter uma cópia. O SYNC não consegue confirmar isso e não afirma que o arquivo está perdido ou seguro.
+
+**Pronto quando:** um computador de teste é apagado e os arquivos voltam em outro, iguais aos originais.
+
 ## Regras para todas as versões
 
 - Dados locais, menor privilégio, consentimento individual e revogação.
