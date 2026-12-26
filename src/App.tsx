@@ -15,6 +15,7 @@ import { Overview } from './features/overview/Overview';
 import { Settings } from './features/settings/Settings';
 import { Memory } from './features/memory/Memory';
 import { Storage, type StorageEntry } from './features/storage/Storage';
+import { Workspace, type WorkspaceEntry } from './features/workspace/Workspace';
 import { AppUpdates } from './features/updates/AppUpdates';
 import { dragWindow, macTitlebar, native } from './platform/window';
 import { ConnectProvider, useConnect } from './features/connect/useConnect';
@@ -43,6 +44,7 @@ export function App() {
   const [automationEntry, setAutomationEntry] = useState<AutomationEntry>();
   const [clipboardEntry, setClipboardEntry] = useState<ClipboardEntry>();
   const [storageEntry, setStorageEntry] = useState<StorageEntry>();
+  const [workspaceEntry, setWorkspaceEntry] = useState<WorkspaceEntry>();
   const [guideTopic, setGuideTopic] = useState<GuideTopic>('remote');
   const [searchQuery, setSearchQuery] = useState('');
   const [gameSearch, setGameSearch] = useState<{ query: string }>();
@@ -86,6 +88,7 @@ export function App() {
     setAutomationEntry(undefined);
     setClipboardEntry(undefined);
     setStorageEntry(undefined);
+    setWorkspaceEntry(undefined);
     setSearchQuery('');
     if (view === tab) return;
     flushSync(hideSensitiveValues);
@@ -131,6 +134,11 @@ export function App() {
     setStorageEntry(entry);
   }
 
+  function openWorkspace(entry: WorkspaceEntry) {
+    navigate('workspace');
+    setWorkspaceEntry(entry);
+  }
+
   function handleSearchSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const query = searchQuery.trim().toLowerCase();
@@ -146,9 +154,10 @@ export function App() {
   }
 
   const pages = {
-    overview: <Overview onOpenDevices={openDevices} onNavigate={navigate} />,
+    overview: <Overview onOpenDevices={openDevices} onNavigate={navigate} onOpenWorkspace={openWorkspace} />,
     devices: <Controls onOpenGuide={openGuide} entry={deviceEntry} />,
     clipboard: <Clipboard entry={clipboardEntry} onOpenDevices={() => navigate('devices')} />,
+    workspace: <Workspace entry={workspaceEntry} onOpenDevices={() => navigate('devices')} />,
     memory: <Memory onNavigate={navigate} />,
     storage: <Storage entry={storageEntry} onOpenDevices={() => navigate('devices')} />,
     games: <Games search={gameSearch} onOpenGuide={() => openGuide('games')} />,
@@ -169,7 +178,7 @@ export function App() {
     <TopBar title={viewTitle(view)} showSearch={view !== 'games' && view !== 'memory'} query={searchQuery}
       onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError}
       onHome={view === 'overview' ? undefined : () => navigate('overview')} />
-    {paletteOpen && <CommandCenter onClose={closePalette} onNavigate={navigate} onOpenDevices={openDevices} onOpenAutomations={openAutomations} onOpenClipboard={openClipboard} onOpenStorage={openStorage}
+    {paletteOpen && <CommandCenter onClose={closePalette} onNavigate={navigate} onOpenDevices={openDevices} onOpenAutomations={openAutomations} onOpenClipboard={openClipboard} onOpenStorage={openStorage} onOpenWorkspace={openWorkspace}
       onOpenGuide={openGuide} onSearchGames={searchGames} onOpenSetup={openSetup} />}
     <InitialSetup open={setupOpen} onOpen={openSetup} onClose={closeSetup} />
     <main className="app-content" data-view={view} ref={content} tabIndex={-1} aria-label={viewTitle(view)}>

@@ -20,6 +20,8 @@ import { useRemote } from '../remote/useRemote';
 import { Constellation, type MapDevice } from './DeviceMap';
 import { deviceLinks } from './constellation';
 import { moduleStates, useHomeFacts } from './useHomeFacts';
+import { ContinueStrip } from '../workspace/ContinueStrip';
+import type { WorkspaceEntry } from '../workspace/Workspace';
 import './overview.css';
 
 type ListedDevice = Pick<MapDevice, 'label' | 'setup' | 'peer' | 'successor' | 'attempt'> & { id: string | null };
@@ -42,9 +44,10 @@ function DeviceRow({ device, selected, detailsId, onSelect }: {
   </button>;
 }
 
-export function Overview({ onOpenDevices, onNavigate }: {
+export function Overview({ onOpenDevices, onNavigate, onOpenWorkspace }: {
   onOpenDevices: (entry?: DeviceEntry) => void;
   onNavigate: (view: PanelView) => void;
+  onOpenWorkspace: (entry: WorkspaceEntry) => void;
 }) {
   const setup = useLocalSetup();
   const { status: connect } = useConnect();
@@ -72,6 +75,7 @@ export function Overview({ onOpenDevices, onNavigate }: {
       ...device, setup: setups.find(setup => setup.id === device.computer?.kind), attempt: attempts[device.id],
       links: deviceLinks(device, {
         clipboard: home.clipboard?.enabled ? home.clipboard.peers.find(same) : undefined, remote: access?.peers.find(same),
+        projects: home.workspace?.spaces.filter(space => space.links.some(link => link.peer === fingerprint && link.allowed)).length,
         storage: home.storagePeers?.find(same)?.allowed, rustdesk: rustdeskConfigured(device.computer, remote?.localId),
         wake: !!device.computer && power.settings?.wakeTarget?.deviceId === device.computer.deviceId,
       }),
@@ -233,6 +237,8 @@ export function Overview({ onOpenDevices, onNavigate }: {
       <p className="control-feedback" role="alert">{loadError}</p>
       <button className="ui-button" type="button" disabled={loading} onClick={() => void refresh()}>Tentar novamente</button>
     </div>}
+
+    <ContinueStrip offers={home.workspace?.offers} peers={peers} computers={computers} onOpen={id => onOpenWorkspace({ type: 'open', id })} />
 
     {mode === 'map' ? <>
       <Constellation local={local} computers={diagram} modules={moduleStates(home)} selected={selectedId} detailsId={detailsId}

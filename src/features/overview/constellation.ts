@@ -52,6 +52,8 @@ export type LinkFacts = {
   clipboard?: { send: boolean; receive: boolean };
   remote?: { permission: { view: boolean; control: boolean; audio: boolean }; unattended: boolean };
   storage?: boolean;
+  /** Projetos divididos com este computador. */
+  projects?: number;
   rustdesk: boolean;
   wake: boolean;
 };
@@ -70,6 +72,7 @@ export function deviceLinks(device: RemoteDevice, facts: LinkFacts): Link[] {
     const { send, receive } = facts.clipboard;
     links.push({ id: 'clipboard', icon: 'clipboard', text: `Área de transferência: ${send && receive ? 'envia e recebe' : send ? 'envia' : 'recebe'}` });
   }
+  if (facts.projects) links.push({ id: 'workspace', icon: 'workspace', text: facts.projects === 1 ? 'Divide 1 projeto no Workspace' : `Divide ${items(facts.projects)} projetos no Workspace` });
   if (facts.remote?.permission.view) {
     links.push({ id: 'remote', icon: 'eye', text: `Pode ver ${facts.remote.permission.control ? 'e controlar ' : ''}esta tela${facts.remote.unattended ? ', sem ninguém aceitar' : ''}` });
   }

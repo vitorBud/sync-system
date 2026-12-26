@@ -7,7 +7,7 @@ const sizes = [[640, 330, 0], [700, 400, 0], [860, 560, 208], [1120, 620, 208], 
 
 test('nada sai do mapa nem se sobrepõe, em todos os tamanhos e quantidades', () => {
   for (const [width, height, inset] of sizes) for (let count = 0; count <= mapCapacity(height); count++) {
-    const { core, modules, computers } = placeConstellation({ width, height, inset, modules: 5, links: Array(count).fill(6) });
+    const { core, modules, computers } = placeConstellation({ width, height, inset, modules: 6, links: Array(count).fill(6) });
     const label = `${width}x${height} com ${count}`;
     for (const point of modules) {
       assert.ok(point.x >= inset + 120 && point.x < core.x - core.r - 14, label);
@@ -30,10 +30,11 @@ test('as ligações mostram só o que está ligado', () => {
   assert.deepEqual(deviceLinks(device, { ...off, clipboard: { send: false, receive: false },
     remote: { permission: { view: false, control: false, audio: false }, unattended: false }, storage: false }), []);
   const links = deviceLinks({ ...device, peer: { sync: { sharedFiles: 40, receivedFiles: 0 } } } as unknown as RemoteDevice, {
-    rustdesk: true, wake: true, storage: true, clipboard: { send: false, receive: true },
+    rustdesk: true, wake: true, storage: true, projects: 2, clipboard: { send: false, receive: true },
     remote: { permission: { view: true, control: true, audio: false }, unattended: true },
   });
-  assert.deepEqual(links.map(link => link.id), ['files', 'clipboard', 'remote', 'storage', 'rustdesk', 'wake']);
+  assert.deepEqual(links.map(link => link.id), ['files', 'clipboard', 'workspace', 'remote', 'storage', 'rustdesk', 'wake']);
+  assert.equal(links[2].text, 'Divide 2 projetos no Workspace');
   // Entrada sem aceite precisa aparecer por extenso.
-  assert.equal(links[2].text, 'Pode ver e controlar esta tela, sem ninguém aceitar');
+  assert.equal(links[3].text, 'Pode ver e controlar esta tela, sem ninguém aceitar');
 });

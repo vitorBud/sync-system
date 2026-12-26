@@ -5,6 +5,7 @@ export const navigation = [
   { id: 'overview', label: 'Visão Geral', icon: 'overview' },
   { id: 'devices', label: 'Dispositivos', icon: 'devices', group: 'Entre computadores' },
   { id: 'clipboard', label: 'Área de transferência', icon: 'clipboard' },
+  { id: 'workspace', label: 'Workspace', icon: 'workspace' },
   { id: 'memory', label: 'Memória', icon: 'memory', group: 'Neste computador' },
   { id: 'storage', label: 'Armazenamento', icon: 'storage' },
   { id: 'games', label: 'Biblioteca de jogos', icon: 'games' },

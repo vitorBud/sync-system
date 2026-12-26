@@ -16,12 +16,15 @@ import { useRemote } from '../remote/useRemote';
 import { useRemoteComputers } from '../controls/useRemoteComputers';
 import type { GuideTopic } from '../guides/Guides';
 import type { StorageEntry } from '../storage/Storage';
+import { workspaceApi, type Space } from '../workspace/api';
+import type { WorkspaceEntry } from '../workspace/Workspace';
 import { CommandPalette, type PaletteCommand } from './CommandPalette';
 
 const keywords: Partial<Record<PanelView, readonly string[]>> = {
   devices: ['computadores', 'connect', 'pareamento', 'acesso remoto'],
   memory: ['histórico', 'arquivos', 'projetos', 'busca compartilhada'],
   clipboard: ['copiar e colar', 'clipboard', 'ctrl c'],
+  workspace: ['projeto', 'continuar', 'sincronizar pasta', 'git', 'vs code'],
   storage: ['disco', 'espaço', 'limpeza', 'duplicados', 'lixeira'],
   games: ['jogos', 'steam', 'epic', 'xbox'],
   automations: ['rotinas', 'agendamento', 'horário'],
@@ -31,13 +34,14 @@ const keywords: Partial<Record<PanelView, readonly string[]>> = {
 
 /** Monta os comandos com o estado atual do app. Os computadores usam o nome de exibição
  * revisado, o mesmo rótulo da lista de Dispositivos. */
-export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenStorage, onOpenGuide, onSearchGames, onOpenSetup }: {
+export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenStorage, onOpenWorkspace, onOpenGuide, onSearchGames, onOpenSetup }: {
   onClose: () => void;
   onNavigate: (view: PanelView) => void;
   onOpenDevices: (entry?: DeviceEntry) => void;
   onOpenAutomations: (entry: AutomationEntry) => void;
   onOpenClipboard: (entry: ClipboardEntry) => void;
   onOpenStorage: (entry: StorageEntry) => void;
+  onOpenWorkspace: (entry: WorkspaceEntry) => void;
   onOpenGuide: (topic: GuideTopic) => void;
   onSearchGames: (query: string) => void;
   onOpenSetup: () => void;
@@ -48,10 +52,12 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
   const pending = actionCount(pendingActions(status));
   const [rules, setRules] = useState<RuleView[]>([]);
   const [clipboard, setClipboard] = useState<ClipboardOverview>();
+  const [spaces, setSpaces] = useState<Space[]>([]);
   useEffect(() => {
     let active = true;
     void automationsApi.overview().then(overview => { if (active) setRules(overview.rules); }).catch(() => {});
     void clipboardApi.overview().then(overview => { if (active) setClipboard(overview); }).catch(() => {});
+    void workspaceApi.overview().then(overview => { if (active) setSpaces(overview.spaces); }).catch(() => {});
     return () => { active = false; };
   }, []);
 
@@ -95,6 +101,11 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
       // Só lê. A limpeza fica na tela, com a prévia e a confirmação.
       ...(native ? [{ id: 'action:storage', label: 'Analisar o armazenamento', group: 'Ações' as const, icon: 'storage' as const,
         keywords: ['disco cheio', 'espaço', 'duplicados', 'limpar'], run: () => onOpenStorage({ type: 'analyze' }) }] : []),
+      // Abre só a pasta, os aplicativos e as páginas que a pessoa escolheu neste computador.
+      ...spaces.map(space => ({ id: 'workspace:' + space.id, label: 'Reabrir a sessão de ' + maskedText(space.name), group: 'Ações' as const,
+        icon: 'workspace' as const, keywords: ['continuar', 'projeto', 'vs code'], run: () => onOpenWorkspace({ type: 'reopen', id: space.id }) })),
+      ...(native ? [{ id: 'action:workspace', label: 'Adicionar projeto ao Workspace', group: 'Ações' as const, icon: 'workspace' as const,
+        keywords: ['sincronizar pasta', 'novo projeto'], run: () => onOpenWorkspace({ type: 'add' }) }] : []),
       // Só as que a pessoa criou para pedir. As sensíveis abrem a confirmação na tela de Automações.
       ...rules.filter(rule => rule.trigger.type === 'manual').map(rule => ({
         id: 'automation:' + rule.id, label: 'Executar ' + maskedText(rule.name), group: 'Ações' as const, icon: 'automations' as const,
@@ -112,7 +123,7 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
       { id: 'guide:games', label: 'Configurar a biblioteca de jogos', group: 'Tutoriais', icon: 'guides', keywords: ['jogos'],
         run: () => onOpenGuide('games') },
     ];
-  }, [remote, status, pending, rules, clipboard, access, choose, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenStorage, onOpenGuide, onOpenSetup]);
+  }, [remote, status, pending, rules, clipboard, spaces, access, choose, onNavigate, onOpenDevices, onOpenAutomations, onOpenClipboard, onOpenStorage, onOpenWorkspace, onOpenGuide, onOpenSetup]);
 
   const extra = useCallback((query: string): PaletteCommand[] => [
     { id: 'search:games', label: `Buscar jogos por “${query}”`, group: 'Ações', icon: 'games', run: () => onSearchGames(query) },
