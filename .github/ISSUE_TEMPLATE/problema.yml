@@ -1,0 +1,60 @@
+name: Problema · Bug
+description: Algo não funcionou como deveria · Something did not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Esta página é pública. Não inclua senhas, chaves, endereços de rede, identificadores nem nomes de pessoas.
+        This page is public. Do not include passwords, keys, addresses or personal names.
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu? · What happened?
+      description: Conte também o que você esperava. · Also tell us what you expected.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Como repetir · Steps to reproduce
+      placeholder: |
+        1. Abrir…
+        2. Escolher…
+  - type: dropdown
+    id: area
+    attributes:
+      label: Parte do SYNC · Area
+      options:
+        - Instalação ou atualização · Install or update
+        - Dispositivos e Connect · Devices and Connect
+        - Área de transferência · Clipboard
+        - Acesso remoto · Remote access
+        - Workspace
+        - Memória · Memory
+        - Armazenamento · Storage
+        - Biblioteca de jogos · Game library
+        - Automações · Automations
+        - Outra · Other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versão do SYNC · SYNC version
+      description: Em Configurações → Atualizações · In Settings → Updates
+      placeholder: 0.7.1
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Sistema · System
+      placeholder: Windows 11 24H2, macOS 15 (M1)
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: Capturas ou mensagens · Screenshots or messages
+      description: Cubra dados pessoais antes de enviar. · Hide personal data first.

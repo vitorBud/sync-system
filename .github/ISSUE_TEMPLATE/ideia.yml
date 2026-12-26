@@ -1,0 +1,20 @@
+name: Ideia ou opinião · Idea or feedback
+description: Uma sugestão, uma dúvida ou o que achou do SYNC · A suggestion, a question or your opinion
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: O que você gostaria de fazer? · What would you like to do?
+      description: Conte a situação, e não só a solução. A página é pública. · Describe the situation, not only the solution. This page is public.
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: Como você resolve isso hoje? · How do you do it today?
+  - type: input
+    id: computers
+    attributes:
+      label: Em quais computadores? · On which computers?
+      placeholder: Um Windows e um Mac
