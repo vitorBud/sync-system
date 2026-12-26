@@ -58,19 +58,24 @@ jobs:
           export SYNC_GUARD_LOGIN
           net user "$USERNAME" "$SYNC_GUARD_LOGIN" > /dev/null
           reg add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' /v DisableCAD /t REG_DWORD /d 1 /f
-          # O aviso de administrador aparece na tela protegida, como num Windows comum. Uma tarefa
-          # sem privilégio faz o papel de um programa que pede a permissão.
+          # O aviso de administrador aparece na tela protegida, como num Windows comum. Quem pede é
+          # uma conta sem privilégio, porque o Windows eleva a do CI sem perguntar.
           policy='HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System'
-          reg query "$policy" /v EnableLUA
-          if reg query "$policy" /v EnableLUA | grep -q 0x1; then
-            reg add "$policy" /v ConsentPromptBehaviorAdmin /t REG_DWORD /d 2 /f
-            reg add "$policy" /v PromptOnSecureDesktop /t REG_DWORD /d 1 /f
-            allowed="$(cygpath -w "$RUNNER_TEMP/films")\\permitido.txt"
-            printf '%s\n' "Start-Process cmd.exe -Verb RunAs -ArgumentList '/c echo sim > \"$allowed\"'" > "$RUNNER_TEMP/prompt.ps1"
-            schtasks /create /tn sync-prompt /sc once /st 00:00 /rl limited /it /f \
-              /tr "powershell -NoProfile -ExecutionPolicy Bypass -File $(cygpath -w "$RUNNER_TEMP/prompt.ps1")"
-            export SYNC_GUARD_PROMPT=1
-          fi
+          reg query "$policy"
+          reg add "$policy" /v ConsentPromptBehaviorUser /t REG_DWORD /d 1 /f
+          reg add "$policy" /v PromptOnSecureDesktop /t REG_DWORD /d 1 /f
+          other="Bb2-$(openssl rand -hex 6)"
+          echo "::add-mask::$other"
+          net user synctest "$other" /add > /dev/null
+          mkdir -p /c/sync-prompt
+          printf '%s\n' "Start-Process cmd.exe -Verb RunAs -ArgumentList '/c echo sim > C:\\sync-prompt\\permitido.txt'" > /c/sync-prompt/ask.ps1
+          {
+            printf '%s\n' "\$secret = ConvertTo-SecureString '$other' -AsPlainText -Force"
+            printf '%s\n' "\$who = New-Object System.Management.Automation.PSCredential('synctest', \$secret)"
+            printf '%s\n' "Start-Process powershell.exe -Credential \$who -WorkingDirectory 'C:\\' -ArgumentList '-NoProfile -ExecutionPolicy Bypass -File C:\\sync-prompt\\ask.ps1'"
+          } > "$RUNNER_TEMP/prompt.ps1"
+          SYNC_GUARD_PROMPT="$(cygpath -w "$RUNNER_TEMP/prompt.ps1")"
+          export SYNC_GUARD_PROMPT
           cargo build --locked --manifest-path src-tauri/Cargo.toml --bins
           SYNC_GUARD_PROGRAM="$(cygpath -w "$PWD/src-tauri/target/debug/sync-system.exe")" \
           SYNC_GUARD_FILMS="$(cygpath -w "$RUNNER_TEMP/films")" \

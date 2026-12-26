@@ -480,13 +480,16 @@ fn the_installed_service_shows_the_locked_screen_and_unlocks_it() {
         }
         thread::sleep(Duration::from_secs(3));
     };
+    let write = |text: &str| {
+        for letter in text.chars() {
+            let text = letter.to_string();
+            let gesture = Gesture::Text { text };
+            rig.viewer.send(vec![Message::Gesture { gesture }]).unwrap();
+            thread::sleep(Duration::from_millis(60));
+        }
+    };
     press("Space");
-    for letter in login.chars() {
-        let text = letter.to_string();
-        let gesture = Gesture::Text { text };
-        rig.viewer.send(vec![Message::Gesture { gesture }]).unwrap();
-        thread::sleep(Duration::from_millis(60));
-    }
+    write(&login);
     film("senha.h264");
     press("Enter");
     moving(8);
@@ -494,39 +497,30 @@ fn the_installed_service_shows_the_locked_screen_and_unlocks_it() {
     assert_eq!(guard::front().as_deref(), Some("Default"));
     assert!(!rig.event("\"ended\""));
 
-    // Um programa comum pede administrador, e a pessoa responde "Sim" de longe.
-    let allowed = films.join("permitido.txt");
-    if std::env::var_os("SYNC_GUARD_PROMPT").is_some() {
-        let task = |words: &[&str]| {
-            let run = std::process::Command::new("schtasks").args(words).status();
-            assert!(run.unwrap().success());
-        };
-        task(&["/run", "/tn", "sync-prompt"]);
-        wait_up_to(40, || {
-            (guard::front().as_deref() != Some("Default")).then_some(())
-        });
-        moving(4);
-        film("aviso.h264");
-        assert!(!allowed.exists());
-        for (code, down) in [
-            ("AltLeft", true),
-            ("KeyY", true),
-            ("KeyY", false),
-            ("AltLeft", false),
-        ] {
-            let code = code.into();
-            let gesture = Gesture::Key { code, down };
-            rig.viewer.send(vec![Message::Gesture { gesture }]).unwrap();
-            thread::sleep(Duration::from_millis(80));
+    // Um programa de uma conta comum pede administrador, e a pessoa responde de longe.
+    let allowed = std::path::Path::new(r"C:\sync-prompt\permitido.txt");
+    let asked = std::process::Command::new("powershell")
+        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"])
+        .arg(path("SYNC_GUARD_PROMPT"))
+        .status();
+    assert!(asked.unwrap().success());
+    for _ in 0..80 {
+        if guard::front().as_deref() != Some("Default") {
+            break;
         }
-        wait_up_to(20, || allowed.exists().then_some(()));
-        moving(3);
-        film("respondido.h264");
-        assert_eq!(guard::front().as_deref(), Some("Default"));
-        assert!(!rig.event("\"ended\""));
-    } else {
-        println!("aviso de administrador: não conferido");
+        thread::sleep(Duration::from_millis(500));
     }
+    moving(4);
+    film("aviso.h264");
+    assert_ne!(guard::front().as_deref(), Some("Default"));
+    assert!(!allowed.exists());
+    write(&login);
+    press("Enter");
+    moving(5);
+    film("respondido.h264");
+    assert!(allowed.exists());
+    assert_eq!(guard::front().as_deref(), Some("Default"));
+    assert!(!rig.event("\"ended\""));
 
     rig.own.press_stop();
     wait_for(|| rig.event("\"end\":\"local\"").then_some(()));
