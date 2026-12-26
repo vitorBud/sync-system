@@ -37,9 +37,10 @@ export function StoragePeers({ onOpenDevices }: { onOpenDevices: () => void }) {
     {peers && !peers.length && <div className="module-empty"><p>Nenhum computador pareado.</p>
       <button type="button" className="ui-button" onClick={onOpenDevices}><Icon name="devices" />Abrir Dispositivos</button></div>}
     <ul className="storage-peers">
-      {peers?.map(peer => {
+      {peers?.map((peer, index) => {
         const name = names.get(peer.fingerprint) ?? 'Dispositivo pareado';
-        const id = `storage-peer-${peer.fingerprint}`;
+        // A chave do outro computador não vai para o documento.
+        const id = `storage-peer-${index}`;
         const report = reports[peer.fingerprint];
         return <li key={peer.fingerprint}>
           <div className="setting-row">
