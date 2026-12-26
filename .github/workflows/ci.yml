@@ -64,7 +64,7 @@ jobs:
           reg query "$policy"
           reg add "$policy" /v ConsentPromptBehaviorUser /t REG_DWORD /d 1 /f
           reg add "$policy" /v PromptOnSecureDesktop /t REG_DWORD /d 1 /f
-          other="Bb2-$(openssl rand -hex 6)"
+          other="Bb2-$(openssl rand -hex 5)"
           echo "::add-mask::$other"
           net user synctest "$other" /add > /dev/null
           mkdir -p /c/sync-prompt
