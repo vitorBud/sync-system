@@ -27,7 +27,6 @@ fn contains(links: &[(Ipv4Addr, u8)], destination: Ipv4Addr) -> bool {
 }
 
 /// Adaptadores de VPN que se apresentam ao sistema como uma placa de rede comum.
-#[cfg_attr(not(any(windows, target_os = "macos", test)), allow(dead_code))]
 fn tunnel_name(name: &str) -> bool {
     const KNOWN: [&str; 14] = [
         "wireguard",
@@ -181,7 +180,16 @@ fn interfaces(lan: bool) -> Option<Vec<Link>> {
     None
 }
 
-#[cfg(target_os = "macos")]
+/// Só o BSD guarda o tamanho dentro do endereço. No Linux, a família já o determina.
+#[cfg(unix)]
+fn length(_address: &libc::sockaddr) -> usize {
+    #[cfg(target_os = "macos")]
+    return _address.sa_len.into();
+    #[cfg(not(target_os = "macos"))]
+    std::mem::size_of::<libc::sockaddr_in>()
+}
+
+#[cfg(unix)]
 fn interfaces(lan: bool) -> Option<Vec<Link>> {
     let mut list = std::ptr::null_mut();
     if unsafe { libc::getifaddrs(&mut list) } != 0 {
@@ -209,14 +217,14 @@ fn interfaces(lan: bool) -> Option<Vec<Link>> {
                 continue;
             };
             if address.sa_family as libc::c_int != libc::AF_INET
-                || (address.sa_len as usize) < std::mem::size_of::<libc::sockaddr_in>()
+                || length(address) < std::mem::size_of::<libc::sockaddr_in>()
             {
                 continue;
             }
             let address = &*link.ifa_addr.cast::<libc::sockaddr_in>();
             // BSD can shorten the sockaddr of a netmask by omitting trailing zero octets.
             let offset = std::mem::offset_of!(libc::sockaddr_in, sin_addr);
-            let end = (netmask.sa_len as usize).min(offset + 4);
+            let end = length(netmask).min(offset + 4);
             if end <= offset {
                 continue;
             }
@@ -242,11 +250,6 @@ fn interfaces(lan: bool) -> Option<Vec<Link>> {
         }
     }
     Some(links)
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-fn interfaces(_: bool) -> Option<Vec<Link>> {
-    None
 }
 
 #[cfg(test)]

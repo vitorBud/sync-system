@@ -9,7 +9,7 @@ pub(crate) mod offer;
 pub(crate) mod secrets;
 mod settings;
 mod system;
-#[cfg(test)]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;
 
 use std::{

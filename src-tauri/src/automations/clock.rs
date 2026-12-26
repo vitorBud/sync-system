@@ -37,9 +37,9 @@ pub(super) fn local_minute() -> Option<i64> {
     Some(days * 1440 + i64::from(st.hour) * 60 + i64::from(st.minute))
 }
 
-/// No macOS a hora local vem de `localtime_r`. Antes os agendamentos nunca disparavam
-/// ali, porque a hora era fixa em 1970.
-#[cfg(target_os = "macos")]
+/// No macOS e no Linux a hora local vem de `localtime_r`. Antes os agendamentos nunca disparavam
+/// no Mac, porque a hora era fixa em 1970.
+#[cfg(unix)]
 pub(super) fn local_minute() -> Option<i64> {
     let now = unsafe { libc::time(std::ptr::null_mut()) };
     let mut tm: libc::tm = unsafe { std::mem::zeroed() };
@@ -54,16 +54,7 @@ pub(super) fn local_minute() -> Option<i64> {
     Some(days * 1440 + i64::from(tm.tm_hour) * 60 + i64::from(tm.tm_min))
 }
 
-#[cfg(not(any(target_os = "windows", target_os = "macos")))]
-pub(super) fn local_minute() -> Option<i64> {
-    None
-}
-
 /// Dias desde 1970-01-01 no calendário gregoriano (algoritmo de Howard Hinnant).
-#[cfg_attr(
-    not(any(target_os = "windows", target_os = "macos", test)),
-    allow(dead_code)
-)]
 fn days_from_civil(year: i64, month: i64, day: i64) -> i64 {
     let year = if month <= 2 { year - 1 } else { year };
     let era = year.div_euclid(400);

@@ -120,7 +120,7 @@ fn parse(text: &str) -> Result<File, String> {
     if saved
         .get("version")
         .and_then(Value::as_u64)
-        .is_some_and(|version| version > VERSION.into())
+        .is_some_and(|version| version > u64::from(VERSION))
     {
         return Err("As automações foram gravadas por uma versão mais nova do SYNC. Atualize o SYNC para usá-las.".into());
     }

@@ -158,13 +158,16 @@ fn memory_bytes() -> Option<u64> {
         .then_some(usage.PagefileUsage as u64)
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
 fn memory_bytes() -> Option<u64> {
-    None
-}
-#[cfg(not(any(windows, unix)))]
-fn cpu_time() -> Option<Duration> {
-    None
+    let pages: u64 = std::fs::read_to_string("/proc/self/statm")
+        .ok()?
+        .split_whitespace()
+        .nth(1)?
+        .parse()
+        .ok()?;
+    let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
+    Some(pages * page)
 }
 
 fn collect(app: &AppHandle) -> Report {

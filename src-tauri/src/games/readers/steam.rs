@@ -156,9 +156,25 @@ pub(super) fn roots() -> Vec<PathBuf> {
         .collect()
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+/// A instalação comum, a do SteamOS e a do Flatpak. As duas primeiras podem ser a mesma pasta.
+#[cfg(target_os = "linux")]
 pub(super) fn roots() -> Vec<PathBuf> {
-    Vec::new()
+    let Some(home) = std::env::var_os("HOME").map(PathBuf::from) else {
+        return Vec::new();
+    };
+    let mut roots = Vec::new();
+    for place in [
+        ".local/share/Steam",
+        ".steam/steam",
+        ".var/app/com.valvesoftware.Steam/.local/share/Steam",
+    ] {
+        if let Ok(root) = home.join(place).canonicalize() {
+            if root.is_dir() && !roots.contains(&root) {
+                roots.push(root);
+            }
+        }
+    }
+    roots
 }
 
 #[cfg(test)]

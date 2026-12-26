@@ -137,7 +137,7 @@ fn entries() -> Option<Vec<(u32, String)>> {
     Some(entries)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 pub(crate) fn running() -> Option<HashSet<String>> {
     let names: HashSet<_> = paths()?
         .iter()
@@ -196,14 +196,22 @@ pub(crate) fn paths() -> Option<HashSet<PathBuf>> {
     (!paths.is_empty()).then_some(paths)
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+/// O sistema só mostra o caminho dos programas deste usuário.
+#[cfg(target_os = "linux")]
 pub(crate) fn paths() -> Option<HashSet<PathBuf>> {
-    None
-}
-
-#[cfg(not(any(windows, target_os = "macos")))]
-pub(crate) fn running() -> Option<HashSet<String>> {
-    None
+    let paths: HashSet<_> = std::fs::read_dir("/proc")
+        .ok()?
+        .flatten()
+        .filter(|entry| {
+            entry
+                .file_name()
+                .as_encoded_bytes()
+                .iter()
+                .all(u8::is_ascii_digit)
+        })
+        .filter_map(|entry| std::fs::read_link(entry.path().join("exe")).ok())
+        .collect();
+    (!paths.is_empty()).then_some(paths)
 }
 
 #[cfg(test)]

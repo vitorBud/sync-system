@@ -26,7 +26,7 @@ use crate::{
     memory::{models::MemoryError, service::MemoryService},
 };
 use commands::ConnectError;
-#[cfg(test)]
+#[cfg(all(test, any(windows, target_os = "macos")))]
 pub(crate) use service::tests as fixture;
 pub(crate) use service::{ClipboardPeer, Connect, GamesPeer, RemotePeer, StoragePeer};
 pub(crate) use store::RemoteRecord;

@@ -1,3 +1,10 @@
+// No Linux, as partes sem suporte ficam compiladas e sem uso (docs/linux.md). O aviso de código morto
+// continua valendo no Windows e no macOS.
+#![cfg_attr(
+    not(any(windows, target_os = "macos")),
+    allow(dead_code, unused_imports)
+)]
+
 mod assistant;
 mod automations;
 mod clipboard;
@@ -58,7 +65,6 @@ pub fn run() {
             desktop::setup(app)
         });
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
     let builder = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build());

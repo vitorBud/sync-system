@@ -164,14 +164,50 @@ pub(crate) fn plugged() -> Option<bool> {
     }
 }
 
-#[cfg(not(any(windows, target_os = "macos")))]
+#[cfg(target_os = "linux")]
 pub(crate) fn plugged() -> Option<bool> {
-    None
+    let supplies: Vec<_> = std::fs::read_dir("/sys/class/power_supply")
+        .map(|entries| entries.flatten().map(|entry| entry.path()).collect())
+        .unwrap_or_default();
+    supply(supplies.iter().map(|path| {
+        let read = |name| std::fs::read_to_string(path.join(name)).unwrap_or_default();
+        (read("type"), read("online"), read("scope"))
+    }))
+}
+
+/// Tipo, ligado e alcance de cada fonte. A bateria de um mouse não conta como a do computador.
+#[cfg(any(target_os = "linux", test))]
+fn supply(supplies: impl Iterator<Item = (String, String, String)>) -> Option<bool> {
+    let (mut battery, mut online) = (false, false);
+    for (kind, on, scope) in supplies {
+        match kind.trim() {
+            "Battery" if scope.trim() != "Device" => battery = true,
+            "Mains" | "USB" => online |= on.trim() == "1",
+            _ => {}
+        }
+    }
+    Some(online || !battery)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_mouse_battery_does_not_make_a_desktop_portable() {
+        let of = |list: &[(&str, &str, &str)]| {
+            supply(list.iter().map(|(kind, on, scope)| {
+                (format!("{kind}\n"), format!("{on}\n"), format!("{scope}\n"))
+            }))
+        };
+        assert_eq!(of(&[]), Some(true));
+        assert_eq!(of(&[("Battery", "", "Device")]), Some(true));
+        assert_eq!(of(&[("Battery", "", ""), ("Mains", "0", "")]), Some(false));
+        assert_eq!(
+            of(&[("Battery", "", "System"), ("USB", "1", "")]),
+            Some(true)
+        );
+    }
 
     #[test]
     fn reads_the_router_and_never_keeps_its_address() {
