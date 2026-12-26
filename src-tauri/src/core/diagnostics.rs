@@ -14,7 +14,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 use super::{actions::ActionCore, metrics};
-use crate::{assistant, automations, clipboard, connect, memory, storage};
+use crate::{assistant, automations, clipboard, connect, memory, storage, workspace};
 
 /// Compactar custa ler e gravar o banco inteiro. Só compensa com bastante espaço vago.
 const COMPACT_BYTES: u64 = 16 * 1024 * 1024;
@@ -193,6 +193,7 @@ fn collect(app: &AppHandle) -> Report {
             automations::measure(app),
             clipboard::measure(app),
             storage::measure(app),
+            workspace::measure(app),
             app.state::<ActionCore>().audit.measure(),
         ]
         .into_iter()

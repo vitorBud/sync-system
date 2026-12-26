@@ -223,6 +223,7 @@ impl Connect {
                 self.receive_remote(live, &mut channel, id, &body.from, Err(session))
             }
             Operation::Storage => self.answer_storage(live, &mut channel, id, &body.from),
+            Operation::Workspace => self.answer_workspace(live, &mut channel, id, &body.from),
             Operation::Internet { address } => {
                 self.receive_internet(live, &mut channel, id, &body.from, address)
             }

@@ -4,9 +4,9 @@
 
 mod clean;
 pub(crate) mod commands;
-mod disk;
+pub(crate) mod disk;
 mod found;
-mod place;
+pub(crate) mod place;
 pub(crate) mod report;
 mod scan;
 mod store;

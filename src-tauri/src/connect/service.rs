@@ -51,6 +51,7 @@ mod session;
 mod storage;
 mod sync;
 mod transfers;
+mod workspace;
 
 pub(in crate::connect) use anywhere::RouteTest;
 use anywhere::{RouteOffer, RouteOfferView};
@@ -266,6 +267,7 @@ struct Inner {
     remote: std::sync::OnceLock<crate::remote::host::Host>,
     /// Quem monta os totais de armazenamento daqui.
     storage: std::sync::OnceLock<storage::Source>,
+    workspace: std::sync::OnceLock<crate::workspace::Workspace>,
     /// Chave e servidor de passagem usados num teste, sem o cofre do sistema.
     #[cfg(test)]
     lab: std::sync::OnceLock<([u8; 32], crate::connect::internet::tests::Lab)>,
@@ -400,6 +402,7 @@ impl Connect {
             clipboard: std::sync::OnceLock::new(),
             clipboard_arriving: Mutex::default(),
             storage: std::sync::OnceLock::new(),
+            workspace: std::sync::OnceLock::new(),
             remote: std::sync::OnceLock::new(),
             #[cfg(test)]
             lab: std::sync::OnceLock::new(),

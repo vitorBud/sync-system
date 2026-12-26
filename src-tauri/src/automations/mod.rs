@@ -29,9 +29,9 @@ use store::Store;
 
 /// Tipos de programa que uma automação pode abrir. Roteiros e comandos ficam de fora.
 #[cfg(target_os = "macos")]
-const PROGRAMS: &[&str] = &["app"];
+pub(crate) const PROGRAMS: &[&str] = &["app"];
 #[cfg(not(target_os = "macos"))]
-const PROGRAMS: &[&str] = &["exe", "lnk"];
+pub(crate) const PROGRAMS: &[&str] = &["exe", "lnk"];
 
 fn hex(content: &[u8]) -> String {
     let digest = ring::digest::digest(&ring::digest::SHA256, content);
@@ -47,7 +47,7 @@ pub(crate) fn minutes_today() -> Option<i64> {
 }
 
 /// Um programa que ainda existe, sem link e de um tipo permitido.
-fn program(path: &Path) -> bool {
+pub(crate) fn program(path: &Path) -> bool {
     let allowed = path
         .extension()
         .and_then(|extension| extension.to_str())

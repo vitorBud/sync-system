@@ -21,25 +21,25 @@ pub(crate) struct Space {
 
 /// Como um arquivo era na análise. Qualquer diferença impede a limpeza.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, Serialize)]
-pub(super) struct Print {
-    pub(super) size: u64,
+pub(crate) struct Print {
+    pub(crate) size: u64,
     /// Nanossegundos.
-    pub(super) modified: i64,
-    pub(super) created: i64,
-    pub(super) device: u64,
-    pub(super) inode: u64,
+    pub(crate) modified: i64,
+    pub(crate) created: i64,
+    pub(crate) device: u64,
+    pub(crate) inode: u64,
 }
 
-pub(super) struct Facts {
-    pub(super) print: Print,
+pub(crate) struct Facts {
+    pub(crate) print: Print,
     /// Espaço ocupado neste disco.
-    pub(super) used: u64,
+    pub(crate) used: u64,
     /// Existe só na nuvem. Abrir ou listar poderia baixar.
-    pub(super) cloud: bool,
+    pub(crate) cloud: bool,
     /// Mais de um nome para o mesmo arquivo. No Windows, só depois de abrir.
-    pub(super) links: u64,
+    pub(crate) links: u64,
     /// Protegido pelo sistema ou travado pela pessoa.
-    pub(super) locked: bool,
+    pub(crate) locked: bool,
 }
 
 fn stamp(time: io::Result<SystemTime>) -> i64 {
@@ -50,7 +50,7 @@ fn stamp(time: io::Result<SystemTime>) -> i64 {
         })
 }
 
-pub(super) fn facts(path: &Path, metadata: &Metadata) -> Facts {
+pub(crate) fn facts(path: &Path, metadata: &Metadata) -> Facts {
     let mut facts = Facts {
         print: Print {
             size: metadata.len(),
@@ -117,7 +117,7 @@ fn compressed(path: &Path) -> Option<u64> {
 }
 
 /// Abre só para ler, sem seguir um link posto no lugar do arquivo.
-pub(super) fn open(path: &Path) -> io::Result<File> {
+pub(crate) fn open(path: &Path) -> io::Result<File> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(target_os = "macos")]
@@ -256,7 +256,7 @@ pub(crate) fn space(path: &Path, system: bool) -> Option<Space> {
 
 /// Deixa a thread atual dar a vez aos outros programas. No macOS, também proíbe o sistema de
 /// baixar da nuvem por causa dela.
-pub(super) fn stay_in_background() {
+pub(crate) fn stay_in_background() {
     #[cfg(target_os = "macos")]
     unsafe {
         const MATERIALIZE_DATALESS_FILES: i32 = 3;

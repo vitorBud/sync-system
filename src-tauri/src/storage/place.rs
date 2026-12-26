@@ -197,7 +197,7 @@ pub(super) fn game(path: &Path) -> bool {
 }
 
 /// Uma pasta de dependências ou de compilação, com a prova de que o projeto a cria de novo.
-pub(super) fn generated(path: &Path) -> Option<&'static str> {
+pub(crate) fn generated(path: &Path) -> Option<&'static str> {
     let beside = |file: &str| path.with_file_name(file).is_file();
     match name_of(path).as_str() {
         "node_modules" if beside("package.json") => Some("npm"),

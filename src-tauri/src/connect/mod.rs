@@ -30,6 +30,17 @@ use commands::ConnectError;
 pub(crate) use service::tests as fixture;
 pub(crate) use service::{ClipboardPeer, Connect, RemotePeer, StoragePeer};
 pub(crate) use store::RemoteRecord;
+pub(crate) use transfer::Landing;
+
+/// Um caminho relativo que vale no Windows e no macOS.
+pub(crate) fn portable_path(path: &str) -> bool {
+    delivery::valid_path(path)
+}
+
+/// A data de um arquivo como a entrega a compara antes de terminar o envio.
+pub(crate) fn modified(meta: &std::fs::Metadata) -> Option<i64> {
+    delivery::modified(meta)
+}
 
 /// O serviço pode faltar quando o banco não abre. Nesse caso a tela oferece uma cópia de
 /// segurança, e o serviço volta sem reabrir o aplicativo.
@@ -140,6 +151,7 @@ fn open(app: &AppHandle, directory: &Path) -> Option<Connect> {
     connect.receive_clipboard_with(crate::clipboard::inbox(app));
     connect.serve_remote_with(crate::remote::host(app));
     connect.report_storage_with(crate::storage::source(app));
+    connect.serve_workspace_with(crate::workspace::host(app));
     Some(connect)
 }
 

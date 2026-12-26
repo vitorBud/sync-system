@@ -26,6 +26,8 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 
+# Já vinha com o Tauri. Uma forma só para nomes com acento.
+icu_normalizer = "2"
 tempfile = "3"
 tokio = { version = "1", default-features = false, features = ["macros", "rt-multi-thread", "sync", "time"] }
 # Sem o `portmapper` (abriria porta no roteador), sem métricas e sem o caminho privado da Apple.

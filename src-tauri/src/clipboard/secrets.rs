@@ -62,7 +62,13 @@ pub(super) fn found(text: &str) -> bool {
         || generated_password(text.trim())
 }
 
-fn private_key(text: &str) -> bool {
+/// Só o que tem a forma de uma credencial. Num código, um nome como `token` antes de um valor
+/// é comum e não prova nada.
+pub(crate) fn in_source(text: &str) -> bool {
+    text.split(separator).any(known_token) || text.split_whitespace().any(address_with_password)
+}
+
+pub(crate) fn private_key(text: &str) -> bool {
     text.contains("PRIVATE KEY-----")
         || text.contains("PRIVATE KEY BLOCK-----")
         || text.contains("PuTTY-User-Key-File-")

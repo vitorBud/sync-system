@@ -12,6 +12,7 @@ mod storage;
 mod window_geometry;
 #[cfg(windows)]
 mod windows_session;
+mod workspace;
 
 use tauri::Manager;
 
@@ -47,7 +48,9 @@ pub fn run() {
             clipboard::setup(app)?;
             storage::setup(app)?;
             remote::setup(app)?;
+            workspace::setup(app)?;
             connect::setup(app);
+            workspace::start(app)?;
             automations::setup(app)?;
             assistant::setup(app);
             desktop::setup(app)
@@ -134,6 +137,34 @@ pub fn run() {
         storage::commands::storage_peers,
         storage::commands::storage_allow,
         storage::commands::storage_of_peer,
+        workspace::commands::workspace_overview,
+        workspace::commands::workspace_details,
+        workspace::commands::workspace_add,
+        workspace::commands::workspace_join,
+        workspace::commands::workspace_remove,
+        workspace::commands::workspace_save,
+        workspace::commands::workspace_pause,
+        workspace::commands::workspace_share,
+        workspace::commands::workspace_unshare,
+        workspace::commands::workspace_begin,
+        workspace::commands::workspace_sync_now,
+        workspace::commands::workspace_exclude,
+        workspace::commands::workspace_allow,
+        workspace::commands::workspace_resolve,
+        workspace::commands::workspace_settle_missing,
+        workspace::commands::workspace_settle_deletions,
+        workspace::commands::workspace_restore,
+        workspace::commands::workspace_forget_kept,
+        workspace::commands::workspace_reveal,
+        workspace::commands::workspace_reopen,
+        workspace::commands::workspace_open,
+        workspace::commands::workspace_add_link,
+        workspace::commands::workspace_adopt_link,
+        workspace::commands::workspace_add_application,
+        workspace::commands::workspace_unshelve,
+        workspace::commands::workspace_git,
+        workspace::commands::workspace_git_route,
+        workspace::commands::workspace_git_run,
         core::recovery::storage_copies,
         core::recovery::storage_restore,
         core::notifications::notification_preferences,
@@ -279,6 +310,7 @@ pub fn run() {
             }
             if matches!(event, tauri::RunEvent::Exit) {
                 assistant::stop(app);
+                workspace::stop(app);
                 connect::stop(app);
                 memory::stop(app);
                 window_geometry::save(app);

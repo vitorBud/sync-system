@@ -6,7 +6,7 @@ pub(crate) mod content;
 mod engine;
 mod history;
 pub(crate) mod offer;
-mod secrets;
+pub(crate) mod secrets;
 mod settings;
 mod system;
 #[cfg(test)]

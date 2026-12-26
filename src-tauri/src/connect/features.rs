@@ -32,6 +32,8 @@ pub(super) enum Feature {
     Remote,
     /// Totais de armazenamento, só para ver.
     Storage,
+    /// Onde a pessoa parou e os arquivos dos workspaces divididos.
+    Workspace,
 }
 
 /// O que esta versão oferece.
@@ -46,6 +48,7 @@ const LOCAL: &[Feature] = &[
     Feature::Internet,
     Feature::Remote,
     Feature::Storage,
+    Feature::Workspace,
 ];
 /// O que a 0.2.3 já fazia, sem anunciar.
 const BASELINE: &[Feature] = &[Feature::SharedMemory, Feature::Files, Feature::Bridge];
@@ -63,6 +66,7 @@ impl Feature {
             Self::Internet => "internet",
             Self::Remote => "remote",
             Self::Storage => "storage",
+            Self::Workspace => "workspace",
         }
     }
 }

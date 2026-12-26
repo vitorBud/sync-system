@@ -174,6 +174,8 @@ pub(super) enum Operation {
     },
     /// Pede os totais de armazenamento. Só com `Feature::Storage`.
     Storage,
+    /// Começa uma conversa sobre workspaces. Só com `Feature::Workspace`.
+    Workspace,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -228,4 +230,6 @@ pub(super) enum Reply {
     Storage {
         report: Option<Report>,
     },
+    /// Pronto para as perguntas de `workspace::wire`.
+    Workspace,
 }
