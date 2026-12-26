@@ -49,6 +49,50 @@ jobs:
         shell: bash
         run: echo "Testes aprovados em $(uname -sm) (${{ matrix.label }})." >> "$GITHUB_STEP_SUMMARY"
 
+  # Instaladores para testar antes de publicar, só com "Run workflow". Não criam versão pública.
+  # O sufixo faz a versão final aparecer como atualização para quem instalou o teste.
+  installers:
+    name: Instalador de teste (${{ matrix.label }})
+    if: github.event_name == 'workflow_dispatch'
+    needs: verify
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: Windows x64
+            os: windows-latest
+            config: src-tauri/tauri.release.conf.json
+            bundle: nsis
+          - label: macOS ARM64
+            os: macos-15
+            config: src-tauri/tauri.release.macos.json
+            bundle: dmg
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.18'
+          cache: npm
+
+      - run: npm ci
+      - run: node scripts/notices.mjs src-tauri/THIRD-PARTY.txt
+      - run: node scripts/test-build.mjs src-tauri/tauri.test.json
+      - run: npx tauri build --bundles ${{ matrix.bundle }} --config ${{ matrix.config }} --config src-tauri/tauri.test.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sync-teste-${{ matrix.bundle }}
+          path: |
+            src-tauri/target/release/bundle/nsis/*-setup.exe
+            src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+          retention-days: 14
+
   # Só avaliação: o SYNC não tem versão para Linux (docs/linux.md). Uma falha aqui não reprova.
   linux:
     name: Linux x64 (avaliação)

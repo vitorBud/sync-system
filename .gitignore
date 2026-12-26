@@ -4,6 +4,7 @@ src-tauri/target/
 *.local
 src-tauri/gen/
 src-tauri/THIRD-PARTY.txt
+src-tauri/tauri.test.json
 .env
 .env.*
 !.env.example
