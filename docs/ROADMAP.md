@@ -8,8 +8,8 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 
 | | |
 | --- | --- |
-| **Publicado** | 0.7.1: Connect, transferências, Bridge, Memória, automações, área de transferência, acesso remoto, armazenamento e a interface nova |
-| **Na próxima versão, a 0.8.0** | Workspace, Biblioteca com sete lojas, procura do que apagar em cada disco, interface em inglês, tutoriais de todas as funções e melhorias de segurança e desempenho |
+| **Publicado** | 0.8.0: Connect, transferências, Bridge, Memória, automações, área de transferência, acesso remoto, armazenamento e a interface nova |
+| **Novo na 0.8.0** | Workspace, Biblioteca com sete lojas, procura do que apagar em cada disco, interface em inglês, tutoriais de todas as funções e melhorias de segurança e desempenho |
 | **Depois, até a 1.0** | Correções dos testes em computadores reais, instaladores assinados e uso prolongado sem problema grave |
 | **Pausado** | Assistente, que está no código e fora da interface |
 | **Sem previsão** | Linux e Steam Deck ([avaliação](linux.md)), celular e Mac com Intel |
@@ -27,10 +27,10 @@ O restante desta página é o plano detalhado de cada tema, com o estado técnic
 | 0.4.0 · Automation | Publicado na 0.7.0, em validação |
 | 0.5.0 · Clipboard | Publicado na 0.7.0, em validação |
 | 0.6.0 · Remote | Publicado na 0.7.0, em validação; mostrar a tela de um Windows é experimental |
-| 0.7.0 · Storage | Publicado, em validação; a procura por disco sai na 0.8.0 |
-| 0.8.0 · Workspace | Pronto no código; validação física pendente |
-| Gaming | Pronto no código; validação física pendente |
-| 0.9.0 · Optimization | Pronto no código e sai na 0.8.0; medições no Windows e em uso real pendentes |
+| 0.7.0 · Storage | Publicado, em validação; a procura por disco saiu na 0.8.0 |
+| 0.8.0 · Workspace | Publicado na 0.8.0; validação física pendente |
+| Gaming | Publicado na 0.8.0; validação física pendente |
+| 0.9.0 · Optimization | Publicado na 0.8.0; medições no Windows e em uso real pendentes |
 | 1.0.0 · Primeira versão estável | Documentos, site e assinatura preparados; depende dos critérios de [RELEASE.md](RELEASE.md) |
 
 ## 0.2.0 · SYNC Anywhere
@@ -154,7 +154,7 @@ Pesquisa prévia: APIs do Windows, ScreenCaptureKit, WebRTC, QUIC, travessia de 
 - Uso por disco e categoria, arquivos grandes, duplicados, downloads antigos, projetos esquecidos e histórico de crescimento.
 - Recomendações separadas em candidatos à limpeza, itens para revisar e itens que não devem ser removidos.
 - Prévia, confirmação, Lixeira e nova verificação antes de cada operação.
-- Procura por HD e SSD, com o que é seguro apagar separado do que precisa de conferência. Implementada depois da 0.7.1, ainda não publicada.
+- Procura por HD e SSD, com o que é seguro apagar separado do que precisa de conferência. Publicada na 0.8.0.
 
 **Estado:** implementado na `feat/sync-1.0`, com validação real pendente (L1 a L5). Funcionamento em [storage.md](storage.md).
 
