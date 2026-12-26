@@ -194,8 +194,8 @@ button.hub-row:hover:not(:disabled) { background: var(--surface-hover); }
   opacity: 1;
   animation: link-flow 3.8s linear infinite;
 }
-.app-window[data-window-hidden] .hub-link-flow::before,
-.app-window[data-window-hidden] .hub-link-flow::after { animation-play-state: paused; }
+.app-window:is([data-window-hidden], [data-resting]) .hub-link-flow::before,
+.app-window:is([data-window-hidden], [data-resting]) .hub-link-flow::after { animation-play-state: paused; }
 @keyframes link-flow {
   from { transform: translateX(-34px); }
   to { transform: translateX(100%); }

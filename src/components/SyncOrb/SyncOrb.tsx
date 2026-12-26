@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react';
 import { createFrameLoop } from '../../design-system/motion/frameLoop';
+import { easePace } from '../../design-system/motion/rest';
 import { useMotionSettings, type OrbDiagnostics } from '../../design-system/motion/MotionProvider';
 import { createMesh, placeMesh, REACH, type Mesh } from './mesh';
 
@@ -65,14 +66,14 @@ function paint(context: CanvasRenderingContext2D, size: number, ratio: number, m
 export function SyncOrb() {
   const ref = useRef<HTMLCanvasElement>(null);
   const elapsed = useRef(STATIC_TIME);
-  const { orb, window: windowState, mode } = useMotionSettings();
-  const policy = useRef({ windowState, mode });
+  const { orb, window: windowState, mode, resting } = useMotionSettings();
+  const policy = useRef({ windowState, mode, resting });
   const applyPolicy = useRef<() => void>(undefined);
 
   useLayoutEffect(() => {
-    policy.current = { windowState, mode };
+    policy.current = { windowState, mode, resting };
     applyPolicy.current?.();
-  }, [mode, windowState]);
+  }, [mode, windowState, resting]);
 
   useLayoutEffect(() => {
     const canvas = ref.current;
@@ -90,6 +91,7 @@ export function SyncOrb() {
     let totalFrameMs = 0;
     let slowSamples = 0;
     let placed = new Float32Array();
+    let pace = 1;
     let metrics: Pick<OrbDiagnostics, 'fps' | 'frameMs' | 'paintMs'> = {};
 
     const report = (state: OrbDiagnostics['state']) => {
@@ -100,7 +102,8 @@ export function SyncOrb() {
       };
     };
     const motionAllowed = () => !['off', 'reduced'].includes(policy.current.mode);
-    const shouldPlay = () => Boolean(context && size > 0 && withinViewport && policy.current.windowState.visible && motionAllowed());
+    const shouldPlay = () => Boolean(context && size > 0 && withinViewport && policy.current.windowState.visible && motionAllowed()
+      && !(policy.current.resting && pace === 0));
 
     const loop = createFrameLoop({
       request: callback => window.requestAnimationFrame(callback),
@@ -108,7 +111,8 @@ export function SyncOrb() {
     }, () => Math.min(profiles[detail].fps, policy.current.windowState.focused ? 60 : 24), (delta, now, frameMs) => {
       if (!shouldPlay()) { reconcile(); return; }
       const before = performance.now();
-      elapsed.current += delta / 1000;
+      pace = easePace(pace, policy.current.resting, delta);
+      elapsed.current += delta / 1000 * pace;
       draw();
       if (!start) start = now;
       paints++;

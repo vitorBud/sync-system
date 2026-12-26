@@ -63,7 +63,7 @@
   opacity: 1;
   animation: constellation-flow 5s linear infinite;
 }
-.app-window[data-window-hidden] .constellation-flow { animation-play-state: paused; }
+.app-window:is([data-window-hidden], [data-resting]) .constellation-flow { animation-play-state: paused; }
 @keyframes constellation-flow { to { stroke-dashoffset: -200; } }
 @media (prefers-reduced-motion: reduce) { .constellation-flow { animation: none !important; opacity: 0 !important; } }
 

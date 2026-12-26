@@ -66,7 +66,7 @@ html[data-runtime="native"] { background: transparent; }
 .app-window:is([data-motion="automatic"], [data-motion="full"], [data-motion="economy"]) .spatial-glow {
   animation: glow-drift 46s var(--ease-standard) infinite alternate;
 }
-.app-window[data-window-hidden] .spatial-glow { animation-play-state: paused; }
+.app-window:is([data-window-hidden], [data-resting]) .spatial-glow { animation-play-state: paused; }
 
 @keyframes glow-drift {
   from { transform: translate3d(-4%, -1%, 0); }
@@ -217,7 +217,7 @@ html[data-runtime="native"] { background: transparent; }
 .app-window:not([data-motion="reduced"], [data-motion="off"]) .sidebar-pending {
   animation: pending-pulse 2.4s var(--ease-standard) infinite;
 }
-.app-window[data-window-hidden] .sidebar-pending { animation-play-state: paused; }
+.app-window:is([data-window-hidden], [data-resting]) .sidebar-pending { animation-play-state: paused; }
 @keyframes pending-pulse {
   0%, 100% { box-shadow: 0 0 0 0 #ff7a4500; }
   50% { box-shadow: 0 0 0 4px #ff7a4533; }

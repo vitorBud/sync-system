@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createFrameLoop } from '../../design-system/motion/frameLoop';
+import { easePace } from '../../design-system/motion/rest';
 import { useMotionSettings } from '../../design-system/motion/MotionProvider';
 import { createMindRenderer } from './syncMindScene';
 
@@ -8,13 +9,13 @@ export function SyncMind() {
   const elapsed = useRef(1.8);
   const update = useRef<() => void>(undefined);
   const [fallback, setFallback] = useState(false);
-  const { mode, window: windowState } = useMotionSettings();
-  const policy = useRef({ mode, windowState });
+  const { mode, window: windowState, resting } = useMotionSettings();
+  const policy = useRef({ mode, windowState, resting });
 
   useEffect(() => {
-    policy.current = { mode, windowState };
+    policy.current = { mode, windowState, resting };
     update.current?.();
-  }, [mode, windowState]);
+  }, [mode, windowState, resting]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -25,6 +26,7 @@ export function SyncMind() {
     let ready = false;
     let adaptive = false;
     let slow = 0;
+    let pace = 1;
     let width = 0;
     let height = 0;
     setFallback(!renderer);
@@ -45,7 +47,9 @@ export function SyncMind() {
     const loop = createFrameLoop({
       request: frame => requestAnimationFrame(frame), cancel: id => cancelAnimationFrame(id),
     }, () => economy() || !policy.current.windowState.focused ? 30 : 45, (delta, _, frameMs) => {
-      elapsed.current += delta / 1000;
+      pace = easePace(pace, policy.current.resting, delta);
+      elapsed.current += delta / 1000 * pace;
+      if (pace === 0) { loop.setRunning(false); return; }
       const start = performance.now();
       draw();
       if (policy.current.mode === 'automatic' && !adaptive) {
@@ -57,10 +61,11 @@ export function SyncMind() {
       }
     });
     function reconcile() {
-      const { mode, windowState } = policy.current;
+      const { mode, windowState, resting } = policy.current;
       const visible = ready && inView && windowState.visible;
       if (visible) draw();
-      loop.setRunning(visible && renderer !== null && mode !== 'reduced' && mode !== 'off');
+      loop.setRunning(visible && renderer !== null && mode !== 'reduced' && mode !== 'off'
+        && !(resting && pace === 0));
     }
     function resize() {
       const rect = surface.getBoundingClientRect();

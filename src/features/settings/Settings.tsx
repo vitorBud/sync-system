@@ -94,7 +94,7 @@ export function Settings({ onOpenDevices, onOpenSetup }: { onOpenDevices: () => 
     <div className="module-panel glass-surface preference-line">
       <div>
         <h2><label htmlFor="sync-motion">Movimento da interface</label></h2>
-        <p id="sync-motion-help">Controla a esfera e as transições. O movimento reduzido do sistema tem prioridade.</p>
+        <p id="sync-motion-help">Controla a esfera e as transições. Depois de 20 segundos sem uso, os efeitos de fundo descansam para poupar energia, menos no modo Completo. O movimento reduzido do sistema tem prioridade.</p>
         {systemReduced && <p role="status">O sistema está solicitando movimento reduzido.</p>}
       </div>
       <select className="orb-motion-select" id="sync-motion" value={preference} aria-describedby="sync-motion-help"

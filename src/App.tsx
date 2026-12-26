@@ -194,7 +194,7 @@ export function App() {
   };
 
   return <ConnectProvider><RemoteComputersProvider><RemoteProvider><div className="app-window" data-chrome={macTitlebar ? 'mac' : 'custom'} data-motion={motion.mode}
-    data-window-hidden={!motion.window.visible || undefined} onPointerDown={event => {
+    data-window-hidden={!motion.window.visible || undefined} data-resting={motion.resting || undefined} onPointerDown={event => {
       if (!native || event.button !== 0 || !(event.target instanceof Element)) return;
       if (!event.target.closest('.topbar, .sidebar') || event.target.closest('form, button, .window-actions')) return;
       setError('');

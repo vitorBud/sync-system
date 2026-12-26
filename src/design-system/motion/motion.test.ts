@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createFrameLoop } from './frameLoop.ts';
 import { effectiveMotion, parseMotionPreference } from './preferences.ts';
+import { easePace, REST_AFTER_MS, watchRest } from './rest.ts';
 import { latestVisibility, windowCanPaint } from './visibility.ts';
 
 test('modo automático preserva o padrão antigo e escolhas explícitas permanecem válidas', () => {
@@ -116,4 +117,39 @@ test('consultas antigas e resultados após desmontar não alteram a visibilidade
   queries[3].resolve(false);
   await flush();
   assert.deepEqual(received, [null, true]);
+});
+
+test('os efeitos de ambiente descansam sem uso e voltam na primeira interação', () => {
+  let now = 0;
+  let queued: { run: () => void; at: number } | undefined;
+  const target = new EventTarget();
+  const seen: boolean[] = [];
+  const stop = watchRest(target, value => seen.push(value), {
+    set: (run, ms) => queued = { run, at: now + ms }, clear: () => { queued = undefined; }, now: () => now });
+  const pass = (ms: number) => {
+    const end = now + ms;
+    while (queued && queued.at <= end) { const { run, at } = queued; queued = undefined; now = at; run(); }
+    now = end;
+  };
+  pass(15_000);
+  target.dispatchEvent(new Event('pointermove'));
+  pass(REST_AFTER_MS - 1);
+  assert.deepEqual(seen, []);
+  pass(1);
+  assert.deepEqual(seen, [true]);
+  target.dispatchEvent(new Event('keydown'));
+  assert.deepEqual(seen, [true, false]);
+  pass(REST_AFTER_MS);
+  assert.deepEqual(seen, [true, false, true]);
+  stop();
+  target.dispatchEvent(new Event('keydown'));
+  assert.equal(seen.length, 3);
+});
+
+test('um efeito desacelera até parar e retoma aos poucos', () => {
+  let pace = 1;
+  let frames = 0;
+  while (pace > 0) { pace = easePace(pace, true, 16); frames++; }
+  assert.ok(frames > 30 && frames < 200);
+  assert.ok(easePace(0, false, 16) > 0);
 });

@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, useSyn
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { native } from '../../platform/window';
 import { effectiveMotion, motionKey, motionQuery, parseMotionPreference, type MotionPreference } from './preferences';
+import { watchRest } from './rest';
 import { latestVisibility, windowCanPaint } from './visibility';
 
 type WindowMotion = {
@@ -113,6 +114,8 @@ type MotionContext = {
   mode: MotionPreference;
   systemReduced: boolean;
   window: WindowMotion;
+  /** Ninguém interage há um tempo: o que é só ambiente descansa. */
+  resting: boolean;
   setPreference: (mode: MotionPreference) => void;
   orb: { current: OrbDiagnostics | null };
 };
@@ -127,16 +130,20 @@ export function MotionProvider({ children }: { children: ReactNode }) {
   const systemReduced = useSyncExternalStore(subscribeSystem, readSystem, () => false);
   const window = useWindowMotion();
   const orb = useRef<OrbDiagnostics | null>(null);
+  const [idle, setIdle] = useState(false);
+  useEffect(() => watchRest(globalThis.window, setIdle), []);
+  // Quem escolheu o movimento completo não quer que ele pare.
+  const resting = idle && preference !== 'full';
 
   const value = useMemo(() => ({
-    preference, systemReduced, window, orb,
+    preference, systemReduced, window, resting, orb,
     mode: effectiveMotion(preference, systemReduced),
     setPreference(mode: MotionPreference) {
       setPreference(mode);
       try { localStorage.setItem(motionKey, mode); }
       catch { /* The current session still keeps this choice. */ }
     },
-  }), [preference, systemReduced, window]);
+  }), [preference, systemReduced, window, resting]);
 
   return <Motion.Provider value={value}>{children}</Motion.Provider>;
 }
