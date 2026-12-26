@@ -40,7 +40,7 @@ Etapa 8 concluída no código, enviada até o `d6d3387` e aprovada no CI dos doi
 | 25/12/2026, `d6d3387` | Aprovado: 271 aprovados e 1 ignorado | Aprovado: 279 aprovados e 1 ignorado |
 | 25/12/2026, `83925bf` | Reprovado: 269 aprovados, 2 reprovados e 1 ignorado. O mesmo commit passou no Windows pela tag `v0.7.0` | Aprovado |
 
-No `83925bf`, os dois testes falharam só em uma das duas execuções. A limpeza recusou uma pasta porque a listagem do Windows trouxe uma data atrasada, corrigido no código. O pareamento não concluiu em 12 segundos, sem causa confirmada: não se repetiu em 16 rodadas com carga no macOS. O teste agora espera 40 segundos, dentro do prazo real de 75, e mostra o motivo de cada lado.
+No `83925bf`, os dois testes falharam só em uma das duas execuções. A limpeza recusou uma pasta como alterada. A causa mais provável é a data atrasada que a listagem do Windows pode trazer, e a conferência agora consulta cada item diretamente. O pareamento não concluiu em 12 segundos, sem causa confirmada: não se repetiu em 16 rodadas com carga no macOS. O teste agora espera 40 segundos, dentro do prazo real de 75, e mostra o motivo de cada lado.
 
 As 11 primeiras falhas vinham da cópia feita antes de migrar um banco. O `8346dab` as corrigiu, e a execução seguinte confirmou no Windows.
 

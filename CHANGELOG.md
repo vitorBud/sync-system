@@ -10,7 +10,7 @@
 - Um painel resume os computadores cadastrados, os que responderam, o que aguarda você e as transferências.
 - As telas se ajustam à largura do conteúdo, e não só à da janela.
 - No alto contraste do sistema, o item escolhido ganha contorno.
-- No Windows, a limpeza não recusa mais uma pasta de dependências só porque a listagem do sistema trouxe uma data atrasada.
+- No Windows, a limpeza consulta a data de cada item de uma pasta diretamente, porque a listagem do sistema pode trazê-la atrasada e causar uma recusa sem motivo.
 
 ## 0.7.0 · Automações, área de transferência, acesso remoto e armazenamento · 25/12/2026
 
