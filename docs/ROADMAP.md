@@ -6,8 +6,8 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 
 ## Situação atual
 
-- **Versão preparada para publicação:** 0.2.3, em 21/12/2026, com a central de comandos e parte do checkpoint 2. A 0.2.0 não foi distribuída.
-- **Em desenvolvimento, sem publicação:** a fundação comum das próximas versões está implementada: negociação de funções, cópias de segurança, registro de ações, eventos internos e notificações. O andamento fica em [PROGRESSO.md](PROGRESSO.md).
+- **Versão preparada para publicação:** 0.7.0, em 25/12/2026. Reúne a fundação comum, automações, área de transferência, acesso remoto e armazenamento. A numeração segue o tema mais avançado; o Assistant (0.3.0) está no código, fora da interface.
+- **Em desenvolvimento:** o andamento fica em [PROGRESSO.md](PROGRESSO.md).
 - **Ainda pendente:** o restante dos checkpoints 2 a 5 e a validação física de Anywhere e Bridge, que seguem em correções após a 0.2.0.
 - **Base automatizada:** 54 testes no frontend e 83 no Rust, todos aprovados no Windows em 21/12/2026. A partir da 0.2.3 eles rodam a cada alteração também num Mac Apple Silicon do GitHub.
 - **Validado em equipamento real, 20/12/2026:** busca compartilhada e envio de arquivo pedido pelo Memory, do Windows para o macOS, na LAN.
@@ -19,10 +19,10 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 | --- | --- | --- | --- |
 | 0.2.0 | Anywhere e consolidação | Em andamento | Validação física |
 | 0.3.0 | Assistant | Planejada | 0.2.0 estável |
-| 0.4.0 | Automation | Implementada na branch, sem publicação | Contratos do Assistant |
-| 0.5.0 | Clipboard | Implementada na branch, sem publicação | Connect estável |
-| 0.6.0 | Remote | Implementada na branch, sem publicação; Windows experimental | Transporte e permissões maduros |
-| 0.7.0 | Storage | Implementada na branch, sem publicação | Personal Index ampliado |
+| 0.4.0 | Automation | Publicada na 0.7.0, em validação | Contratos do Assistant |
+| 0.5.0 | Clipboard | Publicada na 0.7.0, em validação | Connect estável |
+| 0.6.0 | Remote | Publicada na 0.7.0, em validação; Windows experimental | Transporte e permissões maduros |
+| 0.7.0 | Storage | Publicada na 0.7.0, em validação | Personal Index ampliado |
 | 0.8.0 | Workspace | Planejada | Memory, Connect e Git |
 | Contínua | Gaming | Parcial | APIs oficiais de cada plataforma |
 | 0.9.0 | Optimization | Planejada | Funcionalidades principais prontas |
@@ -53,7 +53,7 @@ Resolve D5, D12 e D15 e mede D18. **D5 e D12 implementados na 0.2.3, D15 e a med
 
 ### Checkpoint 3 · Anywhere simples e validado
 
-Resolve D4, D9 e D10. A conexão pela internet sem VPN está implementada na branch, sem publicação ([detalhes](internet.md)).
+Resolve D4, D9 e D10. A conexão pela internet sem VPN faz parte da 0.7.0 ([detalhes](internet.md)).
 
 - Sugestão do endereço privado e da porta, com cópia protegida.
 - Teste de rota com uma resposta clara.

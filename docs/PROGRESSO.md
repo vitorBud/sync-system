@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 8 concluída no código, enviada até o `d6d3387` e aprovada no CI dos dois sistemas. Um novo envio precisa de nova autorização. Próximo: etapa 9, Workspace, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 8 concluída no código, enviada até o `d6d3387` e aprovada no CI dos dois sistemas. Em 25/12/2026, o usuário pediu a publicação da atualização para todos os aparelhos: versão 0.7.0, pela tag `v0.7.0` nesta branch, sem merge na `main`. Pediu também o redesenho da interface antes da etapa 9. Outra publicação precisa de nova autorização. Próximo: redesenho e depois etapa 9, Workspace, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## CI do GitHub
 

@@ -14,7 +14,7 @@ jobs:
   windows:
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 75
     permissions:
       contents: write
     outputs:
@@ -65,8 +65,8 @@ jobs:
       !cancelled() && github.ref_type == 'tag' &&
       (needs.windows.result == 'success' ||
       (needs.windows.result == 'skipped' && startsWith(github.ref_name, 'resume-v')))
-    runs-on: macos-15-intel
-    timeout-minutes: 30
+    runs-on: macos-15
+    timeout-minutes: 75
     permissions:
       contents: write
     steps:

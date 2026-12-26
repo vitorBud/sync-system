@@ -2,6 +2,8 @@
 
 ## Não publicado
 
+## 0.7.0 · Automações, área de transferência, acesso remoto e armazenamento · 25/12/2026
+
 - Cada computador informa ao outro quais funções suporta. Um computador com a 0.2.3 continua pareado, com as mesmas permissões e cópias, e as funções que faltam mostram "Atualize o SYNC neste computador".
 - Antes de mudar o formato de um banco local, o SYNC guarda uma cópia dele. Se um banco não abrir, a tela oferece a restauração. A Memória volta pausada, e o Connect volta com os compartilhamentos e o Bridge desligados. São mantidas até três cópias por banco, por até 30 dias, e revogar uma pasta ou apagar o histórico apaga também as cópias.
 - Automações escritas por outra versão ficam guardadas e desativadas, em vez de sumirem ao salvar. A tela mostra quais são e permite excluí-las.
