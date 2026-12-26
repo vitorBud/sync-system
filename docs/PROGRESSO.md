@@ -25,7 +25,7 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 
 ## Ponto exato
 
-Etapa 8 concluída no código, enviada até o `d6d3387` e aprovada no CI dos dois sistemas. Em 25/12/2026, o usuário pediu a publicação da atualização para todos os aparelhos: versão 0.7.0, pela tag `v0.7.0` nesta branch, sem merge na `main`. Pediu também o redesenho da interface antes da etapa 9. Outra publicação precisa de nova autorização. Próximo: redesenho e depois etapa 9, Workspace, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 8 concluída no código, enviada até o `d6d3387` e aprovada no CI dos dois sistemas. Em 25/12/2026, o usuário pediu a publicação da atualização para todos os aparelhos: versão 0.7.0, pela tag `v0.7.0` nesta branch, sem merge na `main`. Pediu também o redesenho da interface antes da etapa 9, feito e commitado sem envio. Enviar e publicar o redesenho precisa de nova autorização. Próximo: etapa 9, Workspace, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## CI do GitHub
 
@@ -203,6 +203,23 @@ O `aeb28d9`, com as etapas 6 e 7, passou nos dois sistemas. O `d6d3387`, com a e
 
 **Não executado:** restaurar itens da Lixeira, uma pasta pessoal real, iCloud e OneDrive, um segundo disco, os pedidos de permissão do macOS e a tela num Windows real.
 
+## Redesenho da interface
+
+Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel escuro com brilho laranja e esfera em malha, e um mapa em constelação com nós azuis e violeta. Elas serviram de direção, sem copiar telas, textos ou marcas.
+
+| Item | Feito |
+| --- | --- |
+| Base | Cores, superfícies, cantos e fonte em `tokens.css`, com as regras em [motion-system.md](motion-system.md). Todas as telas usam os mesmos tokens. |
+| Navegação | `Sidebar.tsx` no lugar do dock, com grupos. A barra superior mostra onde a pessoa está. |
+| Visão Geral | `constellation.ts` calcula o mapa e `DeviceMap.tsx` o desenha. `useHomeFacts.ts` lê os estados pelos comandos que já existiam. Nenhum comando novo no Rust. |
+| Esfera | Malha em Canvas 2D no lugar do shader WebGL. |
+| Ícone | O mesmo desenho de `SyncMark.tsx`, em `src-tauri/icons`. |
+| Privacidade | A tela de Armazenamento deixou de usar a impressão digital do outro computador em identificadores internos da página. Ela não aparecia, mas não precisava estar ali. |
+
+**Verificado no Chromium, com dados simulados:** as 9 telas em 1160×760 e 760×540, com movimento normal e reduzido, sem erro no console; mapa com 0, 2, 5 e 8 computadores; lista; seleção; central de comandos; configuração inicial; limpeza do armazenamento; sessão remota; pedidos pendentes; barra da janela no estilo do Windows; foco visível em cada item do menu e da barra.
+
+**Não executado:** a interface no WKWebView e no WebView2 do aplicativo instalado, alto contraste do Windows, leitor de tela e consumo de bateria. Roteiro U1 em [VALIDACAO.md](VALIDACAO.md).
+
 ## Decisões
 
 | Etapa | Decisão | Motivo |
@@ -274,6 +291,10 @@ O `aeb28d9`, com as etapas 6 e 7, passou nos dois sistemas. O `d6d3387`, com a e
 | 8 | Só análises pedidas pela pessoa | Ler o disco em segundo plano gastaria bateria e surpreenderia. |
 | 8 | No disco do sistema, só a pasta pessoal | O resto pertence ao sistema e aos programas. |
 | 8 | Outros computadores veem totais, sem nomes de discos ou pastas | É o suficiente para saber onde falta espaço. |
+| UI | Laranja para a ação da pessoa, azul e violeta para dados e conexão | Uma cor por significado deixa claro onde clicar. |
+| UI | Azul e violeta nunca separam estados sozinhos | São próximos para quem não distingue bem as cores. Forma, traço e texto também mudam. |
+| UI | O mapa só mostra o que o SYNC confirmou | Um mapa bonito com ligações inventadas enganaria. |
+| UI | A esfera saiu do WebGL | Fios em Canvas 2D custam cerca de 0,3 ms por quadro e funcionam sem aceleração. |
 
 ## Dependências
 
@@ -298,3 +319,4 @@ O `aeb28d9`, com as etapas 6 e 7, passou nos dois sistemas. O `d6d3387`, com a e
 | 7 | `windows` 0.62 (MIT ou Apache-2.0), só no Windows | Captura, Media Foundation e som usam COM, que o `windows-sys` não cobre com segurança. |
 | 8 | Recursos `NSError`, `NSFileManager` e `NSURL` do `objc2-foundation` | Mandar à Lixeira e reconhecer itens do iCloud pelas APIs da Apple. |
 | 8 | Recursos `Win32_System_Com` e `Win32_UI_Shell` do `windows`, e `windows-core` 0.62 (MIT ou Apache-2.0) direto, que já vinha com ele | Usar a Lixeira do Windows com um vigia que recusa a exclusão definitiva. |
+| UI | `@fontsource-variable/figtree` 6.0.0 (OFL-1.1) | Fonte da interface, embutida no aplicativo. Nada é baixado de fora ao abrir. |

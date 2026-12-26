@@ -2,6 +2,13 @@
 
 ## Não publicado
 
+- Interface nova em todo o aplicativo: fundo grafite com brilho de brasa, superfícies mais claras no lugar de sombras, cantos menores, a fonte Figtree e ícone novo. O laranja marca o que você pode fazer. O azul e o violeta mostram dados e conexões.
+- O dock deu lugar a um menu lateral com nomes, separado em "Entre computadores", "Neste computador" e "SYNC". Em janelas estreitas, ele vira uma coluna de ícones.
+- A Visão Geral é um mapa: este computador no centro, os módulos com o estado de cada um à esquerda e os outros computadores à direita. A linha cheia e azul só aparece com comunicação confirmada. Os pontos violeta mostram as funções ligadas entre os dois, também em texto ao selecionar.
+- Um painel resume os computadores cadastrados, os que responderam, o que aguarda você e as transferências.
+- As telas se ajustam à largura do conteúdo, e não só à da janela.
+- No alto contraste do sistema, o item escolhido ganha contorno.
+
 ## 0.7.0 · Automações, área de transferência, acesso remoto e armazenamento · 25/12/2026
 
 - Cada computador informa ao outro quais funções suporta. Um computador com a 0.2.3 continua pareado, com as mesmas permissões e cópias, e as funções que faltam mostram "Atualize o SYNC neste computador".

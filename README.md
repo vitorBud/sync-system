@@ -35,7 +35,7 @@ Se o Cargo não for encontrado após instalar Rust, reabra o VS Code para atuali
 - **Automações** executa sequências por horário, programa, computador, rede, arquivo novo ou transferência, com autorização para as ações sensíveis. Veja [docs/automations.md](docs/automations.md).
 - **Área de transferência** envia textos, links e imagens entre computadores pareados, por pedido ou automaticamente. Começa desligada. Veja [docs/clipboard.md](docs/clipboard.md).
 - **Armazenamento** mostra o que ocupa espaço nas pastas autorizadas e manda para a Lixeira só o que você confirmar. Veja [docs/storage.md](docs/storage.md).
-- Use o dock inferior para alternar entre **Visão Geral**, **Dispositivos**, **Área de transferência**, **Memória**, **Armazenamento**, **Biblioteca de jogos**, **Automações**, **Tutoriais** e **Configurações**. Em **Configurações**, você encontra a versão instalada e as atualizações da versão distribuída.
+- Use o menu lateral para alternar entre **Visão Geral**, **Dispositivos**, **Área de transferência**, **Memória**, **Armazenamento**, **Biblioteca de jogos**, **Automações**, **Tutoriais** e **Configurações**. Em **Configurações**, você encontra a versão instalada e as atualizações da versão distribuída.
 - Em **Configurações → Movimento da esfera**, escolha acompanhar o sistema, reduzir o movimento ou usar a esfera parada. A preferência do sistema por movimento reduzido tem prioridade.
 - A janela começa em 1160 × 760, com mínimo de 760 × 540. No macOS, os cantos e os botões à esquerda usam a moldura do sistema. No Windows, a janela restaurada usa recorte com transparência. Ao sair normalmente, o Sync guarda o tamanho e a posição da janela no modo restaurado. A bandeja oferece Mostrar, Minimizar e Sair. O botão vermelho do macOS e o Alt+F4 do Windows minimizam: o Connect, a Memória e as automações continuam. Para encerrar, use **Sair** na barra superior ou na bandeja, ou ⌘Q no macOS.
 
@@ -57,7 +57,7 @@ Consulte [núcleo de dispositivos e ações](docs/architecture.md).
 
 O frontend apresenta o catálogo e solicita ações ao núcleo. O RustDesk abre e autentica as conexões de acesso remoto.
 
-O SYNC Memory usa um banco SQLite local por instalação. Abra **Memória** no dock para consultar a Timeline ou a Lista. Em **Privacidade**, você pode autorizar separadamente o uso de aplicativos, as atividades de arquivos e os novos arquivos em Downloads. Para arquivos e Downloads, selecione as pastas que o SYNC pode observar. Consulte os requisitos e o roteiro de testes na [documentação do Memory](docs/memory.md).
+O SYNC Memory usa um banco SQLite local por instalação. Abra **Memória** no menu para consultar a Timeline ou a Lista. Em **Privacidade**, você pode autorizar separadamente o uso de aplicativos, as atividades de arquivos e os novos arquivos em Downloads. Para arquivos e Downloads, selecione as pastas que o SYNC pode observar. Consulte os requisitos e o roteiro de testes na [documentação do Memory](docs/memory.md).
 
 ## Verificação
 

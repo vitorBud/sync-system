@@ -258,6 +258,14 @@ Use só arquivos criados para o teste. Copie um arquivo de 300 MB para Downloads
 ### L4. Totais entre computadores (dois quaisquer)
 1. Peça os totais sem permissão, depois com ela, e depois de retirá-la. **Esperado:** recusa explicada, totais sem nenhum nome e recusa de novo.
 
+### U1. Interface nova (os três)
+1. Abra cada item do menu lateral com a janela grande e depois no tamanho mínimo. **Esperado:** nada cortado, e no tamanho mínimo o menu vira uma coluna de ícones com o nome ao passar o mouse.
+2. Na Visão Geral, compare o mapa com a realidade: um computador ligado com o SYNC aberto, um desligado e um sem Connect. **Esperado:** linha azul e cheia só no primeiro. Selecione cada um e confira as funções listadas.
+3. Arraste a janela pela barra superior e pelo espaço vazio do menu. Minimize, maximize e feche. No Mac, confira que os três botões não cobrem o logotipo.
+4. Percorra o menu com Tab e Enter. **Esperado:** contorno laranja sempre visível.
+5. No Windows, ligue um tema de contraste. **Esperado:** o item escolhido aparece com contorno e os textos continuam legíveis.
+6. Deixe a Visão Geral aberta por 5 minutos e anote processador e memória em "Uso do computador".
+
 ## Resultados
 
 | Data | Roteiro | Versões | Computadores | Resultado |

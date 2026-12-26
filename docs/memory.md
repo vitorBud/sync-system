@@ -102,7 +102,7 @@ O Connect só refaz a lista compartilhada quando muda algo que aquele computador
 
 ## Interface da memória
 
-Use **Memória** no dock para abrir a Timeline ou a Lista. As duas visualizações usam as mesmas páginas de registros. O seletor consulta um dia do calendário local, convertido em UTC no IPC. A posição de cada registro segue a ordem cronológica, com distância visual uniforme para preservar a legibilidade. Cada sessão aparece no dia em que começou.
+Use **Memória** no menu para abrir a Timeline ou a Lista. As duas visualizações usam as mesmas páginas de registros. O seletor consulta um dia do calendário local, convertido em UTC no IPC. A posição de cada registro segue a ordem cronológica, com distância visual uniforme para preservar a legibilidade. Cada sessão aparece no dia em que começou.
 
 A consulta combina eventos e sessões com filtros parametrizados. Aceita intervalos de até 32 dias e páginas de até 100 registros. O cursor ordena por horário, tipo de registro e ID, inclusive quando vários registros têm o mesmo horário. A resposta usa os campos necessários para os detalhes e omite o JSON de metadados. A interface usa o fuso local e calcula a duração das sessões encerradas.
 
@@ -133,7 +133,7 @@ O refinamento foi conferido no Chromium do Windows com IPC simulado em 760×540,
 
 ## M2 · Mapa da memória
 
-- **Visão Geral** abre o mapa pelo SyncMind ou pelo atalho. O dock global mantém a navegação do aplicativo. A busca da Memória pode receber foco com **Ctrl+K** ou **Cmd+K** quando o módulo está aberto.
+- **Visão Geral** abre o mapa pelo SyncMind ou pelo atalho. O menu lateral mantém a navegação do aplicativo. A busca da Memória pode receber foco com **Ctrl+K** ou **Cmd+K** quando o módulo está aberto.
 - **Mapa** usa SVG para filamentos e botões HTML para os nós. A exploração começa pelas categorias, abre em ramos de até quatro nós por página e oferece uma lista com o mesmo conteúdo. O painel contextual reutiliza localizações e ações autorizadas. As conexões distinguem categoria, evidência direta, sugestão temporal e registro original.
 - **Fontes do mapa** incluem projetos autorizados, consultas de histórico dos últimos 30 dias, leitura Git sob demanda, identidade da instalação, cadastros em Dispositivos e catálogo da Biblioteca. As ramificações de histórico usam a primeira página de cada consulta. A busca completa e as páginas adicionais continuam em **Explorar**. Cadastros de dispositivos representam configuração e identidade, com presença remota indisponível nesta etapa.
 - **Timeline** oferece Momentos e Atividades em linha horizontal ou lista. Os Momentos usam os agrupamentos existentes. **Explorar** apresenta resultados por categoria, contexto e abertura do registro no mapa. **Insights** compara períodos usando os resumos existentes. A busca, a Timeline e os Insights guardam seus próprios filtros. **Fontes e privacidade** organiza o consentimento e as pastas por fonte, com pausa, retenção, exclusões e histórico no mesmo painel.
