@@ -7,7 +7,6 @@ export type DeviceKind = 'windows-desktop' | 'windows-notebook' | 'mac';
 export type RemoteComputer = {
   deviceId: string;
   name: string;
-  rustdeskId: string | null;
   kind: DeviceKind | null;
   systemName: string | null;
   connectFingerprint: string | null;
@@ -17,20 +16,10 @@ export type RemoteDraft = Omit<RemoteComputer, 'deviceId' | 'systemName'> & { de
 
 export type RemoteState = {
   settings: { computers: RemoteComputer[] };
-  clientInstalled: boolean;
-  localId: string | null;
 };
 
 export function readRemoteComputers() {
   return invoke<RemoteState>('remote_computers');
-}
-
-export function probeLocalRustDesk() {
-  return invoke<string | null>('probe_local_rustdesk');
-}
-
-export function connectRemoteComputer(deviceId: string) {
-  return invoke<void>('connect_remote_computer', { deviceId });
 }
 
 export function saveRemoteComputer(draft: RemoteDraft) {

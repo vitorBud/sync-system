@@ -7,7 +7,7 @@ Duração: cerca de 90 segundos. Mostre dois computadores de verdade, um Windows
 - Só grave uma função depois de o teste dela em [VALIDACAO.md](VALIDACAO.md) passar nesses computadores. O que não funcionou fica de fora.
 - Use uma conta de teste em cada computador, com arquivos, projeto e nomes inventados.
 - Feche mensagens, e-mail e navegador. Ligue o Não Perturbe.
-- Deixe os dados protegidos ocultos, como o SYNC já faz. Confira quadro a quadro se aparece um endereço, um código do RustDesk ou o nome da rede.
+- Deixe os dados protegidos ocultos, como o SYNC já faz. Confira quadro a quadro se aparece um endereço ou o nome da rede.
 - Grave em 1920 × 1080, com a janela do SYNC em 1160 × 760 e o cursor visível.
 
 ## Cenas

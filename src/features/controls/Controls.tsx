@@ -137,7 +137,7 @@ export function Controls({ onOpenGuide, entry }: {
         </>}
         {native && <button type="button" className="hub-row hub-row-add" disabled={!remote || !!draft} onClick={() => setDraft(emptyDraft)}>
           <span className="hub-row-emblem"><Icon name="add" /></span>
-          <span className="hub-row-copy"><strong>Adicionar computador</strong><small>Pelo ID RustDesk ou Connect</small></span>
+          <span className="hub-row-copy"><strong>Adicionar computador</strong><small>Um que já foi pareado</small></span>
         </button>}
       </nav>
 

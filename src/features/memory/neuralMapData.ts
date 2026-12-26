@@ -58,10 +58,9 @@ async function existingBranch(category: MapCategory, historyAvailable: boolean):
     if (identity.status === 'fulfilled') nodes[0] = { ...nodes[0], identifier: identity.value?.id };
     const devices = projectDevices(remote.status === 'fulfilled' ? remote.value.settings.computers : [],
       connect.status === 'fulfilled' ? connect.value.peers : []);
-    const mapped: MapNode[] = devices.map(({ id, label, computer, peer }) => peer
+    const mapped: MapNode[] = devices.map(({ id, label, peer }) => peer
       ? { id: 'device:' + id, label, kind: 'sharedDevice', icon: 'devices', relation: 'confirmed', peer }
-      : { id: 'device:' + id, label, kind: 'device', icon: 'devices', relation: 'group', local: false,
-        identifier: computer?.rustdeskId ?? undefined });
+      : { id: 'device:' + id, label, kind: 'device', icon: 'devices', relation: 'group', local: false });
     return { nodes: [...nodes, ...mapped], note: remote.status === 'rejected' ? 'Cadastros de outros computadores indisponíveis.' : undefined };
   }
   if (category === 'games') {

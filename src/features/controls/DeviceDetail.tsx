@@ -1,8 +1,7 @@
-import { invoke } from '../../platform/invoke.ts';
 import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
 import { Icon, type IconName } from '../../components/layout/Icon';
-import { deviceAvailability, pairedNames, routeLabel, rustdeskConfigured, rustdeskStatus, type RemoteDevice } from '../../core/connectivity';
+import { deviceAvailability, pairedNames, routeLabel, type RemoteDevice } from '../../core/connectivity';
 import type { Capability, Device, Settings } from '../../core/devices';
 import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { SensitiveInput, SensitiveValue } from '../../design-system/privacy/SensitiveValue';
@@ -129,7 +128,6 @@ export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy
   onWake: () => void;
   onEdit: () => void;
 }) {
-  const { remote, attempts, connect, busy: remoteBusy } = useRemoteComputers();
   const { status, refresh } = useConnect();
   const { overview: access, choose } = useRemote();
   const [busy, setBusy] = useState(false);
@@ -137,12 +135,12 @@ export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy
   const [bridge, setBridge] = useState(false);
   const [unpair, setUnpair] = useState(false);
   const { peer, computer } = device;
-  const attempt = attempts[device.id];
-  const present = deviceAvailability(device, attempt);
+  const present = deviceAvailability(device);
   const online = peer?.state === 'online' && peer.operationsReady !== false;
-  const canAccess = !!computer && !!remote?.clientInstalled && rustdeskConfigured(computer, remote.localId);
   // Sem resposta ainda, o próprio pedido diz se o outro lado sabe mostrar a tela.
   const canView = online && access?.peers.find(item => item.fingerprint === peer?.fingerprint)?.supported !== false;
+  const viewHint = canView ? 'Ver e controlar pelo próprio SYNC' : online ? 'O SYNC do outro computador precisa ser atualizado'
+    : peer ? 'Disponível quando este computador responder ao Connect' : 'Pareie este computador no SYNC Connect';
   const canBridge = !!peer && peer.state !== 'online' && bridgeAvailable(status);
   const setup: Setup | undefined = setups.find(item => item.id === computer?.kind) ?? computerSetup(device.label);
 
@@ -167,13 +165,8 @@ export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy
         </div>
       </div>
       <div className="hub-actions" role="group" aria-label="Ações principais">
-        <ActionTile icon="connect" tone="primary" label={attempt?.state === 'starting' ? 'Abrindo…' : 'Acessar'}
-          disabled={!canAccess || remoteBusy} hint={canAccess ? 'Abrir acesso remoto pelo RustDesk' : rustdeskStatus(device, remote)}
-          onClick={() => void connect(device.id)} />
-        {peer && <ActionTile icon="eye" label="Ver a tela" disabled={!canView}
-          hint={canView ? 'Ver e controlar pelo próprio SYNC' : online ? 'O SYNC do outro computador precisa ser atualizado'
-            : 'Disponível quando este computador responder ao Connect'}
-          onClick={() => choose({ fingerprint: peer.fingerprint, label: device.label })} />}
+        <ActionTile icon="eye" tone="primary" label="Ver a tela" disabled={!canView} hint={viewHint}
+          onClick={() => { if (peer) choose({ fingerprint: peer.fingerprint, label: device.label }); }} />
         {([false, true] as const).map(folder => <ActionTile key={String(folder)} icon={folder ? 'folder' : 'send'}
           label={folder ? 'Enviar pasta' : 'Enviar'} disabled={!online || busy}
           hint={online ? `Enviar ${folder ? 'pastas' : 'arquivos'} para este computador` : 'Disponível quando este computador responder ao Connect'}
@@ -187,10 +180,8 @@ export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy
           hint={wake ? wake.action.reason ?? 'Enviar Wake-on-LAN pela rede local' : 'Despertar por outro computador ligado em casa'}
           onClick={() => wake ? onWake() : setBridge(true)} />}
         <ActionTile icon="edit" label={computer ? 'Editar' : 'Cadastrar'}
-          hint={computer ? 'Nome, tipo e ID RustDesk' : 'Dar um nome e vincular ao RustDesk'} onClick={onEdit} />
+          hint={computer ? 'Nome, tipo e vínculo com o Connect' : 'Dar um nome e escolher o tipo'} onClick={onEdit} />
       </div>
-      {attempt && <p role={attempt.state === 'failed' ? 'alert' : 'status'}
-        className={'control-feedback' + (attempt.state === 'starting' ? ' motion-loading' : '')}>{attempt.message}</p>}
       {device.successor ? <RelinkDevice peer={device.successor} known={computer} candidates={[]} />
         : peer && !computer && <RelinkDevice peer={peer} candidates={candidates} />}
       {peer?.updateRequired && <p role="status" className="control-feedback">{updateRequiredText}</p>}
@@ -199,7 +190,7 @@ export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy
 
     {peer ? <SharedMemoryCard peer={peer} busy={busy} perform={perform} />
       : <Card icon="memory" title="Memória compartilhada">
-        <p className="hub-empty">Pareie este computador no SYNC Connect para pesquisar e trocar arquivos com ele.</p>
+        <p className="hub-empty">Pareie este computador no SYNC Connect para ver a tela, pesquisar e trocar arquivos com ele.</p>
       </Card>}
 
     {peer && native && <Card icon="eye" title="Acesso à sua tela">
@@ -209,13 +200,12 @@ export function RemoteDetail({ device, localSetup, candidates, wake, controlBusy
     <Card icon="route" title="Conexão">
       <Facts rows={[
         ['Rota', peer ? routeLabel(peer.route) ?? peerLabels[peer.state] : 'Sem pareamento no Connect'],
-        ['RustDesk', computer?.rustdeskId ? <SensitiveValue kind="rustdesk" label="ID RustDesk cadastrado" value={computer.rustdeskId} /> : 'Não cadastrado'],
         ...(peer && computer ? [['No Connect', <SensitiveValue kind="name" label="Nome anunciado no Connect" value={peer.name} />] as [string, ReactNode]] : []),
         ...(computer?.systemName ? [['Sistema', <SensitiveValue kind="name" label="Nome do sistema" value={computer.systemName} />] as [string, ReactNode]] : []),
       ]} />
       <div className="hub-disclosures">
         {peer && status?.active && <AnywherePeer peer={peer} status={status} busy={busy} perform={perform} refresh={refresh} />}
-        <ConnectivityDetails device={device} remote={remote} attempt={attempt} wake={wake?.device} />
+        <ConnectivityDetails device={device} access={viewHint} wake={wake?.device} />
       </div>
       {peer && <footer className="hub-card-footer">
         <span />
@@ -251,9 +241,9 @@ export function LocalDetail({ setup, localDevice, shutdown, wake, settings, cont
   onWake: () => void;
   onSaveSettings: (settings: Settings) => Promise<boolean>;
   onRefresh: () => void;
-  onGuide?: (topic: 'remote' | 'wol') => void;
+  onGuide?: (topic: 'wol') => void;
 }) {
-  const { remote, loading, refresh: refreshRemote } = useRemoteComputers();
+  const { remote } = useRemoteComputers();
   const { status, refresh } = useConnect();
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>(null);
@@ -271,7 +261,6 @@ export function LocalDetail({ setup, localDevice, shutdown, wake, settings, cont
     } finally { refresh(); setBusy(false); }
   }
 
-  const localId = remote?.localId;
   const names = pairedNames(remote?.settings.computers ?? [], status?.peers ?? []);
   const chosenName = name ?? (status?.localName || setup?.label || '');
   return <div className="hub-detail-grid" key="local">
@@ -286,22 +275,10 @@ export function LocalDetail({ setup, localDevice, shutdown, wake, settings, cont
         </div>
       </div>
       <div className="hub-actions" role="group" aria-label="Ações deste computador">
-        {localId ? <ActionTile icon="copy" tone="primary" label="Copiar ID" hint="Copiar seu ID RustDesk para cadastrar em outro computador"
-          onClick={() => void perform(async () => {
-            await navigator.clipboard.writeText(localId);
-            setFeedback({ text: 'ID copiado. Cole no SYNC do outro computador.' });
-          })} />
-          : <ActionTile icon="sync" label={loading ? 'Verificando…' : 'Verificar ID'} disabled={!native || loading}
-            hint="Procurar o ID do RustDesk deste computador" onClick={() => void refreshRemote(true)} />}
-        {remote?.clientInstalled ? <ActionTile icon="connect" label="RustDesk" hint="Abrir o RustDesk"
-          onClick={() => void perform(() => invoke('open_remote_client'))} />
-          : native && <ActionTile icon="updates" label="Instalar" hint="Instalar o RustDesk"
-            onClick={() => void perform(() => invoke('open_rustdesk_guide'))} />}
         <ActionTile icon="edit" label="Identificar" hint="Escolher o tipo deste computador" onClick={onIdentify} />
         {shutdown && <ActionTile icon="power" tone="danger" label="Desligar" disabled={controlBusy || !shutdown.enabled}
           hint={shutdown.reason ?? 'Desligar este computador'} onClick={onShutdown} />}
       </div>
-      {localId && <p className="hub-hero-note">Seu ID RustDesk <SensitiveValue kind="rustdesk" label="Seu ID RustDesk" value={localId} /></p>}
       <Message feedback={feedback} />
     </section>
 

@@ -38,7 +38,6 @@ Cada parte abaixo responde que não está disponível. Nenhuma tenta um caminho 
 | Suspender, manter acordado e perceber suspensão ou bloqueio | `systemd-logind` |
 | Início com o sistema | Arquivo em `~/.config/autostart` |
 | Reconhecer a rede de casa | Endereço do roteador, sem guardá-lo |
-| RustDesk | Localizar o programa instalado |
 | Outras lojas de jogos | Epic, GOG e as demais não têm cliente oficial para Linux |
 | Atualização automática | Um pacote publicado e assinado. O arquivo de versões não tem Linux |
 

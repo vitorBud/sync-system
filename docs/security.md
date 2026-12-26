@@ -30,7 +30,7 @@ Os bancos do SYNC não são cifrados. Quem entra na conta da pessoa no sistema c
 
 ## Comandos da interface
 
-Os 253 comandos registrados foram revistos em 26/12/2026. Os últimos oito tratam do idioma, do reinício, de bancos danificados, da página de opiniões e do arquivo de licenças, e nenhum recebe caminho, endereço ou texto livre.
+Os 249 comandos registrados foram revistos em 26/12/2026, já sem os quatro do RustDesk. Os últimos oito tratam do idioma, do reinício, de bancos danificados, da página de opiniões e do arquivo de licenças, e nenhum recebe caminho, endereço ou texto livre.
 
 - `desktop::may_call` decide antes de qualquer comando. A janela principal usa todos. O aviso de acesso remoto usa quatro: consultar, mover, encerrar e ler o idioma. Qualquer outra janela não usa nenhum. Antes, oito comandos sem essa conferência, entre eles o de salvar ajustes, aceitavam qualquer janela do aplicativo.
 - Nenhum comando recebe SQL, um programa ou uma linha de comando para o terminal. Caminhos vêm da janela do sistema ou de um item que o SYNC já conhece.

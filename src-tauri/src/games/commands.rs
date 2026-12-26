@@ -363,7 +363,7 @@ impl Way {
         let registered = remote_computers::registered(&self.app).ok()?;
         let same = registered
             .entries()
-            .any(|(id, _, fingerprint, _)| id == target && fingerprint == Some(&*self.fingerprint));
+            .any(|(id, _, fingerprint)| id == target && fingerprint == Some(&*self.fingerprint));
         same.then(|| {
             self.act(&Action::WakeDevice {
                 expected_target: Some(target.clone()),

@@ -5,7 +5,7 @@ import './sensitive.css';
 
 const masks = {
   ipv4: '•••.•••.•••.•••', ipv6: '••••:••••:••••', endpoint: '••••••••:•••••',
-  mac: '••:••:••:••:••:••', rustdesk: '••• ••• •••', pairing: '•••• ••••',
+  mac: '••:••:••:••:••:••', pairing: '•••• ••••',
   identifier: '••••••••••••', secret: '••••••••••••', path: '••••••••••', name: '••••••••',
 };
 type Presentation = { kind: keyof typeof masks; label: string; mask?: string; className?: string };

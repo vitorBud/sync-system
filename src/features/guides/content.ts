@@ -51,18 +51,6 @@ export const guides: Record<GuideTopic, Guide> = {
     tip: '“Entrar sem ninguém aceitar” serve para um computador seu sem ninguém por perto. Tem prazo e só pode ser ligado nele mesmo.',
     target: 'devices', action: 'Abrir Dispositivos',
   },
-  remote: {
-    subtitle: 'Abra pelo SYNC um computador que já usa o RustDesk.',
-    needs: ['O RustDesk instalado nos dois computadores. O que será acessado precisa estar ligado e com o RustDesk aberto.'],
-    steps: [
-      { title: 'Instale o RustDesk', detail: 'Use o botão do site neste tutorial. No Windows, clique em Instalar dentro dele. No Mac, arraste-o para Aplicativos e autorize Gravação de Tela e Acessibilidade.' },
-      { title: 'Pegue o ID do outro computador', detail: 'É o número mostrado na janela do RustDesk. Se o SYNC estiver aberto lá, ele também mostra o número em “Dispositivos”, como “Seu ID RustDesk”.' },
-      { title: 'Cadastre o computador', detail: 'Em “Dispositivos”, use “Adicionar computador”, escolha um nome e cole o ID.' },
-      { title: 'Conecte', detail: 'Abra o cadastro e use “Acessar”. O pedido vai para o RustDesk, que mostra o estado da conexão e pede a senha ou a aprovação do outro lado.' },
-    ],
-    tip: 'O SYNC não vê nem guarda a senha do RustDesk. Ele só confirma que entregou o pedido ao programa.',
-    target: 'devices', action: 'Abrir Dispositivos',
-  },
   wol: {
     subtitle: 'Acorde o PC pela rede e, se quiser, siga direto para o acesso remoto.',
     needs: ['O PC ligado ao roteador por cabo, com Wake-on-LAN ativo na placa-mãe e no Windows.', 'Outro equipamento ligado na mesma rede para enviar o pedido.'],

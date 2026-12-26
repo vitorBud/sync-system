@@ -124,7 +124,7 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 ### I1. Computador reinstalado (Avell e MacBook)
 1. No Avell, com os dois pareados e o cadastro vinculado, abra o SYNC com outra conta do Windows e pareie de novo com o Mac.
 2. No Mac, abra Dispositivos. **Esperado:** o pareamento novo oferece "Vincular a um cadastro", ou o próprio cartão do Avell pede a confirmação.
-3. Desligue o SYNC da conta antiga e vincule ao cadastro do Avell. **Esperado:** um só cartão, com o mesmo nome, RustDesk e despertar, e nenhuma pasta compartilhada até você escolher de novo.
+3. Desligue o SYNC da conta antiga e vincule ao cadastro do Avell. **Esperado:** um só cartão, com o mesmo nome e despertar, e nenhuma pasta compartilhada até você escolher de novo.
 
 ### P1. Pastas autorizadas (PC Gamer com segundo disco e MacBook)
 1. Antes de atualizar, anote quais pastas estão no histórico e no Índice pessoal. Atualize e abra Memória, Fontes e privacidade. **Esperado:** cada pasta aparece uma vez, com as mesmas permissões de antes.
@@ -230,11 +230,7 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 4. Feche e abra o SYNC. **Esperado:** continua conectado. Volte depois de uma hora e pergunte de novo. **Esperado:** funciona sem nova entrada.
 5. Remova o SYNC nos ajustes do ChatGPT e pergunte. **Esperado:** o SYNC pede para entrar de novo.
 
-### S2. IA de emergência (computador com Ollama)
-1. Em "IA do Assistente", escolha um modelo de até 3 GB. **Esperado:** um modelo grande aparece como pesado.
-2. Desligue a internet, pergunte e use "Perguntar à IA de emergência". **Esperado:** resposta local. Cerca de um minuto depois, `ollama ps` fica vazio.
-
-### S3. Permissão do dono (dois computadores)
+### S2. Permissão do dono (dois computadores)
 1. No Assistente do Mac, pergunte por um arquivo do PC Gamer. **Esperado:** ele diz que há itens que o dono não autorizou.
 2. No PC Gamer, ligue "Pode enviar as cópias recebidas daqui a uma IA externa" para o Mac e repita. **Esperado:** o arquivo aparece.
 3. Desligue e repita na mesma conversa, com os dois conectados. **Esperado:** a conversa não continua.

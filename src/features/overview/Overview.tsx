@@ -5,7 +5,7 @@ import { maskedText } from '../../design-system/privacy/textPatterns';
 import { Dialog, DialogDismiss, type CloseDialog } from '../../components/Dialog';
 import { Icon } from '../../components/layout/Icon';
 import type { PanelView } from '../../components/layout/navigation';
-import { deviceAvailability, projectDevices, rustdeskConfigured } from '../../core/connectivity';
+import { deviceAvailability, projectDevices } from '../../core/connectivity';
 import { native } from '../../platform/window';
 import { type RemoteComputer } from '../controls/api';
 import { useRemoteComputers } from '../controls/useRemoteComputers';
@@ -24,7 +24,7 @@ import { ContinueStrip } from '../workspace/ContinueStrip';
 import type { WorkspaceEntry } from '../workspace/Workspace';
 import './overview.css';
 
-type ListedDevice = Pick<MapDevice, 'label' | 'setup' | 'peer' | 'successor' | 'attempt'> & { id: string | null };
+type ListedDevice = Pick<MapDevice, 'label' | 'setup' | 'peer' | 'successor'> & { id: string | null };
 
 function DeviceRow({ device, selected, detailsId, onSelect }: {
   device: ListedDevice | { id: null; label: string; setup?: Setup };
@@ -33,7 +33,7 @@ function DeviceRow({ device, selected, detailsId, onSelect }: {
   onSelect: () => void;
 }) {
   const local = device.id === null;
-  const current = deviceAvailability({ ...device, id: device.id ?? 'local' }, 'attempt' in device ? device.attempt : undefined);
+  const current = deviceAvailability({ ...device, id: device.id ?? 'local' });
   return <button className="ecosystem-device glass-surface" type="button" data-local={local || undefined}
     data-state={local ? undefined : current.state} aria-pressed={selected} aria-controls={selected ? detailsId : undefined} onClick={onSelect}>
     <SetupIcon setup={device.setup} />
@@ -52,9 +52,9 @@ export function Overview({ onOpenDevices, onNavigate, onOpenWorkspace }: {
   const setup = useLocalSetup();
   const { status: connect } = useConnect();
   const [editingSetup, setEditingSetup] = useState(false);
-  const { remote, loading, error: loadError, busy, attempts, refresh, connect: openRustDesk, remove } = useRemoteComputers();
+  const { remote, loading, error: loadError, busy, refresh, remove } = useRemoteComputers();
   const power = useControlCenter();
-  const { overview: access } = useRemote();
+  const { overview: access, choose } = useRemote();
   const home = useHomeFacts();
   const [mode, setMode] = useState<'map' | 'list'>('map');
   // null is the local computer. undefined leaves the map without a selection.
@@ -72,11 +72,11 @@ export function Overview({ onOpenDevices, onNavigate, onOpenWorkspace }: {
     const fingerprint = device.peer?.fingerprint;
     const same = (item: { fingerprint: string }) => item.fingerprint === fingerprint;
     return {
-      ...device, setup: setups.find(setup => setup.id === device.computer?.kind), attempt: attempts[device.id],
+      ...device, setup: setups.find(setup => setup.id === device.computer?.kind),
       links: deviceLinks(device, {
         clipboard: home.clipboard?.enabled ? home.clipboard.peers.find(same) : undefined, remote: access?.peers.find(same),
         projects: home.workspace?.spaces.filter(space => space.links.some(link => link.peer === fingerprint && link.allowed)).length,
-        storage: home.storagePeers?.find(same)?.allowed, rustdesk: rustdeskConfigured(device.computer, remote?.localId),
+        storage: home.storagePeers?.find(same)?.allowed,
         wake: !!device.computer && power.settings?.wakeTarget?.deviceId === device.computer.deviceId,
       }),
     };
@@ -92,7 +92,8 @@ export function Overview({ onOpenDevices, onNavigate, onOpenWorkspace }: {
   const selectedDevice = diagram.find(device => device.id === selectedId);
   const selected = selectedDevice?.computer;
   const selectedPeer = selectedDevice?.peer;
-  const lastAttempt = selectedDevice?.attempt;
+  const canView = selectedPeer?.state === 'online' && selectedPeer.operationsReady !== false
+    && access?.peers.find(item => item.fingerprint === selectedPeer.fingerprint)?.supported !== false;
   const local = { id: null, label: setup?.label || 'Este computador', setup };
   const showDetails = selectedId === null || selectedDevice !== undefined;
   const wakeLinked = selected !== undefined && power.settings?.wakeTarget?.deviceId === selected.deviceId;
@@ -152,23 +153,18 @@ export function Overview({ onOpenDevices, onNavigate, onOpenWorkspace }: {
         {(selectedPeer?.name || (selectedId === null && connect?.localName)) && <SensitiveValue kind="name"
           label="Nome anunciado pelo Connect" value={selectedPeer?.name ?? connect?.localName ?? ''} />}
         {selectedPeer && <span>{peerLabels[selectedPeer.state]}</span>}
-        {selected?.rustdeskId && <span>RustDesk <SensitiveValue kind="rustdesk" label="ID RustDesk cadastrado" value={selected.rustdeskId} /></span>}
-        {selectedId === null && remote?.localId && <span>Seu ID RustDesk <SensitiveValue kind="rustdesk" label="Seu ID RustDesk" value={remote.localId} /></span>}
-        {selectedId === null && !remote?.localId && setup && <span>Dispositivo atual</span>}
+        {selectedId === null && setup && <span>Dispositivo atual</span>}
       </div>
     </div>
     <div className="ecosystem-actions">
+      {selectedDevice && selectedPeer && canView && <button className="ui-button ui-button-primary ecosystem-action" type="button"
+        onClick={() => choose({ fingerprint: selectedPeer.fingerprint, label: selectedDevice.label })}>
+        <Icon name="eye" /> Ver a tela
+      </button>}
       {selectedPeer && <button className="ui-button ecosystem-action" type="button" onClick={() => onOpenDevices({ type: 'connect' })}>
         <Icon name="connect" /> Gerenciar Connect
       </button>}
       {selected && <>
-        {remote?.clientInstalled && rustdeskConfigured(selected, remote.localId)
-          ? <button className="ui-button ui-button-primary ecosystem-action" type="button" disabled={busy}
-              onClick={() => void openRustDesk(selected.deviceId)}><Icon name="connect" />
-              {lastAttempt?.state === 'starting' ? 'Abrindo…' : 'Conectar pelo RustDesk'}</button>
-          : <button className="ui-button ecosystem-action" type="button" onClick={() => onOpenDevices({ type: 'edit', id: selected.deviceId })}>
-              <Icon name="connect" /> Configurar RustDesk
-            </button>}
         {wakeLinked && <button className="ui-button ecosystem-action" type="button"
           disabled={!!power.busy || !wakeAction?.enabled} title={wakeAction?.reason ?? undefined}
           onClick={() => void wakeSelected(selected.deviceId)}>
@@ -187,8 +183,6 @@ export function Overview({ onOpenDevices, onNavigate, onOpenWorkspace }: {
     {!!selectedDevice?.links.length && <ul className="ecosystem-links" aria-label="Ligado entre este computador e o escolhido">
       {selectedDevice.links.map(link => <li key={link.id}><Icon name={link.icon} />{link.text}</li>)}
     </ul>}
-    {lastAttempt && <p role={lastAttempt.state === 'failed' ? 'alert' : 'status'}
-      className={'control-feedback' + (lastAttempt.state === 'starting' ? ' motion-loading' : '')}>{lastAttempt.message}</p>}
     {wakeLinked && !wakeAction?.enabled && <p className="control-feedback">
       {wakeTarget?.detail ?? 'Ainda não foi possível verificar a rota do despertar.'}
     </p>}

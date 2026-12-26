@@ -1,11 +1,10 @@
-import type { RemoteComputer, RemoteState } from '../features/controls/api.ts';
+import type { RemoteComputer } from '../features/controls/api.ts';
 import type { Peer } from '../features/connect/api.ts';
 import { maskedText } from '../design-system/privacy/textPatterns.ts';
 
 export type RemoteDevice = { id: string; label: string; computer?: RemoteComputer; peer?: Peer;
   /** Novo pareamento do mesmo computador, com outra chave, à espera de confirmação. */
   successor?: Peer };
-export type ConnectionAttempt = { state: 'starting' | 'handedOff' | 'failed'; message: string };
 
 export function isDeviceLabel(name: string) {
   const value = name.trim();
@@ -15,10 +14,6 @@ export function isDeviceLabel(name: string) {
 
 export function deviceLabel(name: string) {
   return isDeviceLabel(name) ? name.trim() : 'Computador cadastrado';
-}
-
-export function rustdeskConfigured(computer: RemoteComputer | undefined, localId?: string | null) {
-  return !!computer?.rustdeskId && /^[1-9]\d{0,15}$/.test(computer.rustdeskId) && computer.rustdeskId !== localId;
 }
 
 export function projectDevices(computers: readonly RemoteComputer[], peers: readonly Peer[]): RemoteDevice[] {
@@ -47,8 +42,7 @@ export function pairedNames(computers: readonly RemoteComputer[], peers: readonl
     ? `${label} (Connect ${peers.findIndex(peer => peer.fingerprint === key) + 1})` : label]));
 }
 
-export function availability(peer: Peer | undefined, attempt?: ConnectionAttempt) {
-  if (attempt?.state === 'starting') return { state: 'trying', label: 'Abrindo RustDesk…' } as const;
+export function availability(peer: Peer | undefined) {
   if (peer?.state === 'online') return { state: 'available', label: routeLabel(peer.route) ?? 'Connect respondeu' } as const;
   if (peer?.state === 'connecting' || peer?.state === 'reconnecting') return { state: 'trying', label: 'Consultando Connect…' } as const;
   if (peer?.state === 'identityChanged' || peer?.state === 'trustRevoked') return { state: 'unavailable', label: 'Verifique o pareamento' } as const;
@@ -57,10 +51,10 @@ export function availability(peer: Peer | undefined, attempt?: ConnectionAttempt
 }
 
 /** Estado de um cartão, incluindo o pareamento novo que ainda precisa ser confirmado. */
-export function deviceAvailability(device: RemoteDevice, attempt?: ConnectionAttempt) {
-  return device.successor && attempt?.state !== 'starting'
+export function deviceAvailability(device: RemoteDevice) {
+  return device.successor
     ? { state: 'unavailable', label: 'Confirme o novo pareamento' } as const
-    : availability(device.peer, attempt);
+    : availability(device.peer);
 }
 
 /** Cadastros que podem ser o mesmo computador de um pareamento sem cadastro. */
@@ -75,12 +69,4 @@ const routeLabels = {
 
 export function routeLabel(route: Peer['route']) {
   return route ? routeLabels[route] : undefined;
-}
-
-export function rustdeskStatus(device: RemoteDevice, remote: RemoteState | undefined) {
-  if (device.computer?.rustdeskId && device.computer.rustdeskId === remote?.localId) return 'Este cadastro usa o ID desta máquina.';
-  if (!rustdeskConfigured(device.computer)) return 'Cadastre o ID exibido no RustDesk do outro computador.';
-  if (!remote) return 'Aguardando verificação do cliente RustDesk.';
-  if (!remote.clientInstalled) return 'Instale o RustDesk neste computador para solicitar acesso.';
-  return 'Pode solicitar acesso pelo RustDesk. O cliente confirma a sessão e a autenticação.';
 }

@@ -71,9 +71,6 @@ pub(crate) enum Action {
         entity: String,
         revision: i64,
     },
-    OpenRemoteAccess {
-        device: String,
-    },
     LaunchGame {
         game: String,
     },
@@ -242,13 +239,6 @@ pub(crate) static CATALOG: &[Spec] = &[
         permission: Permission::SharedFile,
     },
     Spec {
-        id: "open_remote_access",
-        title: "Abrir acesso remoto",
-        description: "Entrega o pedido de acesso ao RustDesk. A sessão é confirmada no próprio RustDesk.",
-        risk: Risk::Reversible,
-        permission: Permission::ThisComputer,
-    },
-    Spec {
         id: "launch_game",
         title: "Abrir jogo",
         description: "Abre um jogo do catálogo deste computador.",
@@ -329,7 +319,6 @@ impl Action {
             Self::WakeDevice { .. } => "wake_device",
             Self::RequestWake { .. } => "request_wake",
             Self::RequestFile { .. } => "request_file",
-            Self::OpenRemoteAccess { .. } => "open_remote_access",
             Self::LaunchGame { .. } => "launch_game",
             Self::OpenProject { .. } => "open_project",
             Self::ProposeAutomation { .. } => "propose_automation",
@@ -383,7 +372,6 @@ mod tests {
                 "request_file",
                 json!({ "device": "x", "entity": "y", "revision": 1 }),
             ),
-            ("open_remote_access", json!({ "device": "x" })),
             ("launch_game", json!({ "game": "x" })),
             ("open_project", json!({ "project": "x", "editor": true })),
             (

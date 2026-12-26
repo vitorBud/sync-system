@@ -36,7 +36,7 @@ export function RelinkDevice({ peer, known, candidates }: {
               {candidates.map(device => <option key={device.id} value={device.id}>{device.label}</option>)}
             </select>
           </label>}
-        <p className="sync-dialog-description">Nome, tipo, RustDesk e despertar continuam iguais. O pareamento antigo sai, e as permissões dele não passam para o novo: escolha de novo o que compartilhar e refaça o Bridge, se usar.</p>
+        <p className="sync-dialog-description">Nome, tipo e despertar continuam iguais. O pareamento antigo sai, e as permissões dele não passam para o novo: escolha de novo o que compartilhar e refaça o Bridge, se usar.</p>
         {error && <p className="control-feedback" role="alert">{error}</p>}
         <div className="sync-dialog-actions">
           <DialogDismiss className="ui-button" disabled={busy}>Cancelar</DialogDismiss>

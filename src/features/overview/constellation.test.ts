@@ -25,15 +25,15 @@ test('nada sai do mapa nem se sobrepõe, em todos os tamanhos e quantidades', ()
 test('as ligações mostram só o que está ligado', () => {
   const sync = { sharedFiles: 0, receivedFiles: 0 };
   const device = { id: 'a', label: 'PC', peer: { sync } } as unknown as RemoteDevice;
-  const off = { rustdesk: false, wake: false };
+  const off = { wake: false };
   assert.deepEqual(deviceLinks(device, off), []);
   assert.deepEqual(deviceLinks(device, { ...off, clipboard: { send: false, receive: false },
     remote: { permission: { view: false, control: false, audio: false }, unattended: false }, storage: false }), []);
   const links = deviceLinks({ ...device, peer: { sync: { sharedFiles: 40, receivedFiles: 0 } } } as unknown as RemoteDevice, {
-    rustdesk: true, wake: true, storage: true, projects: 2, clipboard: { send: false, receive: true },
+    wake: true, storage: true, projects: 2, clipboard: { send: false, receive: true },
     remote: { permission: { view: true, control: true, audio: false }, unattended: true },
   });
-  assert.deepEqual(links.map(link => link.id), ['files', 'clipboard', 'workspace', 'remote', 'storage', 'rustdesk', 'wake']);
+  assert.deepEqual(links.map(link => link.id), ['files', 'clipboard', 'workspace', 'remote', 'storage', 'wake']);
   assert.equal(links[2].text, 'Divide 2 projetos no Workspace');
   // Entrada sem aceite precisa aparecer por extenso.
   assert.equal(links[3].text, 'Pode ver e controlar esta tela, sem ninguém aceitar');

@@ -124,13 +124,6 @@ impl Effects for Desktop {
                     Value::Bool(queued),
                 ))
             }
-            Action::OpenRemoteAccess { device } => {
-                remote_computers::open_access(app, device)?;
-                Ok(Outcome::requested(
-                    "Pedido entregue ao RustDesk. Confira a janela dele.",
-                    Value::Null,
-                ))
-            }
             Action::LaunchGame { game } => app
                 .state::<Games>()
                 .launch(app, game)

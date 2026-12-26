@@ -2,11 +2,11 @@ import { useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from '
 import { Icon, type IconName } from '../../components/layout/Icon';
 import type { PanelView } from '../../components/layout/navigation';
 import { SyncOrb } from '../../components/SyncOrb/SyncOrb';
-import { deviceAvailability, type ConnectionAttempt, type RemoteDevice } from '../../core/connectivity';
+import { deviceAvailability, type RemoteDevice } from '../../core/connectivity';
 import { SetupIcon, type Setup } from './LocalSetup';
 import { mapCapacity, placeConstellation, type Link } from './constellation';
 
-export type MapDevice = RemoteDevice & { setup?: Setup; attempt?: ConnectionAttempt; links: Link[] };
+export type MapDevice = RemoteDevice & { setup?: Setup; links: Link[] };
 type Module = { id: PanelView; label: string; icon: IconName; state: string; on: boolean };
 
 /** Largura a partir da qual a legenda e os números ficam ao lado do mapa. */
@@ -80,7 +80,7 @@ export function Constellation({ local, computers, modules, selected, detailsId, 
           d={between(core, place.modules[index], core.r + 4, 17)} />)}
         {shown.map((device, index) => {
           const node = place.computers[index];
-          const { state } = deviceAvailability(device, device.attempt);
+          const { state } = deviceAvailability(device);
           const path = between(core, node, core.r + 4, 18);
           return <g key={device.id} className="constellation-link" data-state={state} data-selected={device.id === selected || undefined}>
             {node.links.map((link, order) => <path key={device.links[order].id} className="constellation-branch" d={between(node, link, 17, 11)} />)}
@@ -105,7 +105,7 @@ export function Constellation({ local, computers, modules, selected, detailsId, 
 
       {shown.map((device, index) => {
         const node = place.computers[index];
-        const current = deviceAvailability(device, device.attempt);
+        const current = deviceAvailability(device);
         return <button key={device.id} className="constellation-computer" type="button" style={at(node)} data-state={current.state}
           aria-pressed={device.id === selected} aria-controls={device.id === selected ? detailsId : undefined}
           aria-description={device.links.length ? `Ligado entre vocês: ${device.links.map(link => link.text).join('. ')}` : undefined}

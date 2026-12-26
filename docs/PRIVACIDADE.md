@@ -36,7 +36,7 @@ Os bancos de dados do SYNC não têm cifra própria. Quem entra na sua conta do 
 | Um servidor de passagem escolhido por você | O endereço de cada computador, quando conversam e quantos dados passam. Nunca o conteúdo | Só depois de configurar a conexão pela internet |
 | O servidor do seu repositório Git | O que o próprio Git envia | Só quando você pede e confirma |
 
-Cada empresa trata o que recebe pela própria política. O RustDesk é outro programa, com a política dele. O SYNC só o abre com o identificador que você cadastrou.
+Cada empresa trata o que recebe pela própria política.
 
 **Na rede local**, com o SYNC Connect ligado, o computador anuncia o nome que você deu a ele e uma impressão digital da chave, para os outros o encontrarem. Quem está na mesma rede pode ver esse anúncio.
 

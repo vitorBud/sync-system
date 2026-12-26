@@ -38,7 +38,7 @@ Cada computador tem uma chave própria e um identificador de instalação, guard
 
 Se a chave não puder ser aberta, o Connect fica desativado e explica o motivo, sem criar outra em silêncio. **Criar nova identidade** pede confirmação, remove os pareamentos deste computador e exige parear de novo.
 
-Quando um computador já cadastrado é pareado com outra chave, o cartão dele mostra **Confirme o novo pareamento**. Depois de **Revisar e vincular**, o cadastro mantém nome, tipo, RustDesk e despertar, e o pareamento antigo sai. As permissões antigas nunca passam para a chave nova. Se o SYNC não reconhecer a instalação, o pareamento novo oferece **Vincular a um cadastro**. Um cadastro cujo computador está respondendo não pode ser substituído.
+Quando um computador já cadastrado é pareado com outra chave, o cartão dele mostra **Confirme o novo pareamento**. Depois de **Revisar e vincular**, o cadastro mantém nome, tipo e despertar, e o pareamento antigo sai. As permissões antigas nunca passam para a chave nova. Se o SYNC não reconhecer a instalação, o pareamento novo oferece **Vincular a um cadastro**. Um cadastro cujo computador está respondendo não pode ser substituído.
 
 ## Arquitetura
 
@@ -67,18 +67,18 @@ Próxima ação: executar esse roteiro físico, incluindo a proteção da chave 
 ## Conectividade fora da rede
 
 - **SYNC Connect.** O Anywhere usa a LAN primeiro e permite autorizar uma rota IPv4 privada para um dispositivo já pareado. Memory e transferências preservam as permissões existentes. A autenticação confirma a identidade mesmo quando o endereço muda. [Configurar Anywhere e testar no hotspot](anywhere.md)
-- **RustDesk.** O SYNC encaminha a solicitação pelo ID cadastrado, inclusive sem comunicação no Connect. O cliente RustDesk resolve alcance, autenticação e resultado da sessão. O destino precisa estar ligado e preparado para aceitar a conexão. [RustDesk Client](https://rustdesk.com/docs/en/client/)
+- **Acesso remoto.** Usa a mesma conexão autenticada do Connect, em qualquer rota já autorizada. O destino precisa estar ligado, com a sessão aberta e a permissão concedida. [Acesso remoto](remote.md)
 - **Wake-on-LAN.** O envio local usa uma interface ativa da sub-rede do destino. O SYNC Bridge permite pedir esse envio de outro computador pareado, com autorização explícita para o alvo. O pacote confirma o envio no Bridge, e a presença do Connect confirma separadamente que houve resposta do destino. Para reaproveitar um recurso de roteador ou da Alexa, identifique primeiro o mecanismo de envio. [Configurar Bridge](anywhere.md#configurar-o-bridge)
 
 O aviso **Sem rota local** compara o broadcast configurado com as interfaces ativas. Um prefixo igual em duas redes, sozinho, não confirma que o equipamento está em casa. O Bridge restringe o envio ao broadcast específico de uma interface elegível.
 
-### Roteiro de referência da v0.1.13
+### Roteiro de conectividade
 
-Use este roteiro para comparar o comportamento da versão publicada anterior com os testes do Anywhere.
+Use este roteiro para conferir nomes, presença e rotas dentro e fora de casa.
 
 1. Na rede doméstica, confirme que os três cadastros mostram os nomes escolhidos. Em **Dispositivos**, vincule os pareamentos aos cadastros correspondentes e vincule o alvo do Wake-on-LAN ao PC Gamer. Faça uma consulta compartilhada do Memory como referência.
-2. Com o Avell suspenso, selecione-o na Home e solicite acesso. Confira a mensagem e eventuais erros na janela do RustDesk. Repita com o PC Gamer desligado. Feche e reabra o SYNC e confira os mesmos nomes e vínculos.
-3. Com o MacBook ligado na rede doméstica, use **Enviar despertar** no PC Gamer. Confira a espera na Home e verifique fisicamente se o PC ligou. Quando pareado, aguarde uma comunicação confirmada pelo Connect e só então valide a sessão no RustDesk.
-4. Conecte o MacBook a um hotspot ou à rede de trabalho enquanto o PC Gamer estiver ligado e com RustDesk pronto. Solicite acesso mesmo com o Connect sem comunicação. Confira o resultado no RustDesk. Teste também com o PC desligado e o Avell suspenso. O nome e a posição dos cartões devem permanecer estáveis.
-5. Salve o broadcast específico de casa e, na segunda rede, confira **Sem rota local** no diagnóstico quando os prefixos diferirem. Se houver um roteador com despertar autorizado ou um equipamento doméstico acessível por VPN, use esse mecanismo para enviar o pacote dentro de casa e depois repita a conexão RustDesk. Se ambos os aparelhos de casa estiverem desligados e o roteador não oferecer o recurso, o cenário exige infraestrutura adicional.
+2. Com o Avell suspenso, selecione-o na Home e confira que **Ver a tela** não aparece, porque ele não responde. Repita com o PC Gamer desligado. Feche e reabra o SYNC e confira os mesmos nomes e vínculos.
+3. Com o MacBook ligado na rede doméstica, use **Enviar despertar** no PC Gamer. Confira a espera na Home e verifique fisicamente se o PC ligou. Quando pareado, aguarde uma comunicação confirmada pelo Connect e só então use **Ver a tela**.
+4. Conecte o MacBook a um hotspot ou à rede de trabalho enquanto o PC Gamer estiver ligado, com uma rota externa autorizada. Use **Ver a tela** e confira o aceite no PC. Teste também com o PC desligado e o Avell suspenso. O nome e a posição dos cartões devem permanecer estáveis.
+5. Salve o broadcast específico de casa e, na segunda rede, confira **Sem rota local** no diagnóstico quando os prefixos diferirem. Se houver um roteador com despertar autorizado ou um equipamento doméstico acessível por VPN, use esse mecanismo para enviar o pacote dentro de casa e depois repita **Ver a tela**. Se ambos os aparelhos de casa estiverem desligados e o roteador não oferecer o recurso, o cenário exige infraestrutura adicional.
 6. Volte à rede de casa, desconecte e reconecte o Wi-Fi e suspenda e retome o MacBook. Verifique mudanças de endereço local, presença e última comunicação. Repita a consulta Memory e, com um pareamento de teste, verifique que revogar o compartilhamento ou o pareamento bloqueia os acessos que dependem daquela permissão.

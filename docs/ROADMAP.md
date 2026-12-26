@@ -69,7 +69,7 @@ Resolve D4, D9 e D10. A conexão pela internet sem VPN faz parte da 0.7.0 ([deta
 
 Resolve D3 e D11.
 
-- Opção de abrir o RustDesk quando o despertar foi enviado e o SYNC do destino ainda não respondeu, sem afirmar que o PC está pronto.
+- Aviso, depois do envio, de que o SYNC do destino só responde após o login, sem afirmar que o PC está pronto. Até a 0.7.1, este ponto oferecia abrir o RustDesk.
 - Motivo da recusa visível: relógio, interface ambígua ou permissão.
 - Aviso sobre suspensão do computador usado como Bridge.
 - Identificação da integração da Alexa, se o usuário quiser aproveitá-la.
@@ -96,12 +96,12 @@ Relay próprio ou auto-hospedável e projetos em outros discos podem ficar para 
 
 Um assistente dentro do SYNC, ligado aos dados e dispositivos do usuário. Ele não será uma página do ChatGPT ou do Claude embutida.
 
-**Estado:** implementado na `feat/sync-1.0`, mas fora da interface por enquanto. Validação real pendente (S1 a S3). Funcionamento em [assistant.md](assistant.md).
+**Estado:** implementado na `feat/sync-1.0`, mas fora da interface por enquanto. Validação real pendente (S1 e S2). Funcionamento em [assistant.md](assistant.md).
 
 **Primeira entrega proposta, somente leitura:**
 
 - Chat nativo com histórico, streaming, Markdown e cancelamento.
-- ChatGPT como principal, pelo login oficial para outros aplicativos e com o plano da pessoa. Ollama só para emergência.
+- ChatGPT, pelo login oficial para outros aplicativos e com o plano da pessoa. A IA local de emergência foi retirada em 26/12/2026.
 - Ferramentas tipadas de consulta: `list_devices`, `get_device_status`, `search_memory`, `get_recent_context`, `get_project_status` e `get_transfer_status`.
 - Tela que mostra quais dados serão enviados, com consentimento por provedor.
 
@@ -137,7 +137,7 @@ Evolui o motor da 0.2.3, que tinha cinco gatilhos e quatro ações.
 
 ## 0.6.0 · SYNC Remote
 
-Acesso remoto próprio, em fases. O RustDesk continua disponível até a solução ser estável. As cinco fases estão na `feat/sync-1.0` ([detalhes](remote.md)); falta a validação entre computadores reais, e o Windows segue experimental.
+Acesso remoto próprio, em fases. O RustDesk saiu do SYNC em 26/12/2026, por decisão do usuário. As cinco fases estão na `feat/sync-1.0` ([detalhes](remote.md)); falta a validação entre computadores reais, e o Windows segue experimental.
 
 1. Captura autorizada e visualização na rede local.
 2. Mouse, teclado e controle da sessão.

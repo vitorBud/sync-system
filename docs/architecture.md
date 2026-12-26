@@ -9,15 +9,15 @@
 - `src-tauri/src/core` valida os comandos de energia e reúne ações, eventos, bancos e notificações.
 - `src-tauri/src/automations` guarda as regras, observa os gatilhos e executa as sequências.
 - `src-tauri/src/clipboard` lê e escreve a área de transferência, filtra o que não pode sair e guarda o histórico opcional. Veja [clipboard.md](clipboard.md).
-- `src-tauri/src/remote_computers.rs` carrega a lista de computadores e solicita a conexão ao RustDesk pelo ID salvo.
+- `src-tauri/src/remote_computers.rs` guarda a lista de computadores cadastrados.
 
 ## Dispositivos e configuração
 
 `local_pc` representa o computador desta instalação. O desligamento local exige confirmação na aba Dispositivos. `gamer_wake` representa o destino configurado para Wake-on-LAN e informa se há um destino salvo. O envio do pacote só confirma que o comando foi enviado.
 
-`controls.json` guarda MAC, endereço e vínculo opcional do Wake-on-LAN com o UUID do cadastro. `remote-computers.json` guarda UUID, nome de exibição, tipo escolhido, nome de sistema quando disponível, ID RustDesk e vínculo explícito à chave de um pareamento existente. O Connect mantém endereço, presença, UUID da instalação e identidade criptográfica no próprio banco. A leitura migra os cadastros antigos e grava os UUIDs em uma substituição atômica. As alterações do formulário operam sobre um registro pelo UUID, com o arquivo serializado no backend.
+`controls.json` guarda MAC, endereço e vínculo opcional do Wake-on-LAN com o UUID do cadastro. `remote-computers.json` guarda UUID, nome de exibição, tipo escolhido, nome de sistema quando disponível e vínculo explícito à chave de um pareamento existente. O ID do RustDesk gravado até a 0.7.1 continua no arquivo, sem uso e sem chegar à tela. O Connect mantém endereço, presença, UUID da instalação e identidade criptográfica no próprio banco. A leitura migra os cadastros antigos e grava os UUIDs em uma substituição atômica. As alterações do formulário operam sobre um registro pelo UUID, com o arquivo serializado no backend.
 
-O React projeta a lista por UUID e só combina um cadastro com presença quando há vínculo explícito à identidade criptográfica. O nome anunciado pertence à origem e fica protegido. Uma solicitação de acesso usa somente o ID RustDesk validado do cadastro. O cliente externo determina a rota, disponibilidade e autenticação da sessão. O SYNC serializa as solicitações e distingue encaminhamento de confirmação.
+O React projeta a lista por UUID e só combina um cadastro com presença quando há vínculo explícito à identidade criptográfica. O nome anunciado pertence à origem e fica protegido. O [acesso remoto](remote.md) usa a identidade do pareamento, e nunca o cadastro sozinho.
 
 `automation-rules.json` guarda as automações. Uma regra que esta versão não entende por inteiro fica no arquivo como estava, desativada, e aparece em "Regras de outra versão". Ela nunca é executada em parte nem apagada ao salvar. Um arquivo ilegível ou de versão mais nova não é substituído. O motor e a passagem das regras antigas estão em [automations.md](automations.md).
 
@@ -31,7 +31,7 @@ O React projeta a lista por UUID e só combina um cadastro com presença quando 
 | Reversível | um gesto | regra ativa | aprovação de uso único |
 | Sensível | confirmação própria | autorização na regra | aprovação de uso único |
 
-A aprovação vale para uma ação exata, por 120 segundos, e é consumida mesmo quando não serve. O resultado distingue `completed` de `requested`: um pedido entregue ao sistema, ao Bridge ou ao RustDesk nunca vira "concluído". `activity.sqlite3` registra ação, origem e resultado por até 90 dias ou 2.000 linhas, sem alvo nem conteúdo. Sem esse registro, uma ação sensível só roda por confirmação na tela.
+A aprovação vale para uma ação exata, por 120 segundos, e é consumida mesmo quando não serve. O resultado distingue `completed` de `requested`: um pedido entregue ao sistema ou ao Bridge nunca vira "concluído". `activity.sqlite3` registra ação, origem e resultado por até 90 dias ou 2.000 linhas, sem alvo nem conteúdo. Sem esse registro, uma ação sensível só roda por confirmação na tela.
 
 Para criar uma ação: acrescente a variante em `Action`, a entrada em `CATALOG` e o efeito em `effects.rs`. A autorização do domínio continua no serviço.
 

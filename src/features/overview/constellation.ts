@@ -55,7 +55,6 @@ export type LinkFacts = {
   storage?: boolean;
   /** Projetos divididos com este computador. */
   projects?: number;
-  rustdesk: boolean;
   wake: boolean;
 };
 
@@ -78,7 +77,6 @@ export function deviceLinks(device: RemoteDevice, facts: LinkFacts): Link[] {
     links.push({ id: 'remote', icon: 'eye', text: `Pode ver ${facts.remote.permission.control ? 'e controlar ' : ''}esta tela${facts.remote.unattended ? ', sem ninguém aceitar' : ''}` });
   }
   if (facts.storage) links.push({ id: 'storage', icon: 'storage', text: 'Pode ver os totais de armazenamento' });
-  if (facts.rustdesk) links.push({ id: 'rustdesk', icon: 'connect', text: 'Acesso pelo RustDesk configurado' });
   if (facts.wake) links.push({ id: 'wake', icon: 'power', text: 'Despertar pela rede configurado' });
   return links;
 }

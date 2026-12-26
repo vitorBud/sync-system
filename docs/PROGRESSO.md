@@ -121,7 +121,7 @@ A 0.7.1 foi publicada em 25/12/2026 para os dois sistemas. Na primeira tentativa
 | --- | --- |
 | Conversa, histórico e busca | Implementados, num banco próprio |
 | ChatGPT com o plano da pessoa | Implementado. Entrada, renovação e saída testadas contra um servidor simulado. Conta real: S1 |
-| IA de emergência (Ollama) | Implementada. Consultas reais com `qwen2.5-coder:14b` antes dos últimos ajustes; ele usou as consultas, com erros em algumas. O modelo de 3B não foi testado: S2 |
+| IA de emergência (Ollama) | Retirada em 26/12/2026, a pedido do usuário |
 | Consultas e ações com confirmação | Implementadas. As sete perguntas do plano passam com modelo simulado |
 | Consentimento, prévia e permissão do dono | Implementados e testados, incluindo a retirada no meio de uma conversa |
 
@@ -301,10 +301,12 @@ Pedido do usuário antes da etapa 11: analisar cada HD e SSD e separar o que é 
 | 3. Licenças | [Comparação e recomendação](LICENCAS.md). O `LICENSE` não foi criado |
 | 4. Assinatura | `scripts/signing.mjs` e `release.yml` preparados, desligados sem segredos. Custos em [ASSINATURA.md](ASSINATURA.md) |
 | 5. Site e vídeo | `site/`, com publicação só manual e desligada, e [roteiro](VIDEO.md) |
-| 6. Tutoriais | 14 assuntos. Os nomes citados são conferidos por um teste contra a interface, nos dois idiomas |
+| 6. Tutoriais | 14 assuntos, e 13 depois da saída do RustDesk. Os nomes citados são conferidos por um teste contra a interface, nos dois idiomas |
 | 7. Publicação | [RELEASE.md](RELEASE.md), com ordem, critérios e o que depende do usuário |
 
 **Verificações (26/12/2026, macOS ARM64):** `cargo test --locked --lib` 382 aprovados e 2 ignorados; `npm test` 146 aprovados; `npm run build` passou; `scripts/check-windows.sh` e `scripts/check-linux.sh` passaram, somente tipos; `scripts/check-dependencies.mjs` sem vulnerabilidade conhecida; `git diff --check` limpo; nenhum link local quebrado nos documentos. Um pacote de teste do macOS foi montado com a configuração de publicação e levou o arquivo de licenças. Ele não foi aberto.
+
+**Depois da retirada da IA local e do RustDesk (26/12/2026, macOS ARM64):** `cargo test --locked --lib` 378 aprovados e 1 ignorado; `npm test` 145 aprovados; `npm run build`, `scripts/check-windows.sh` e `scripts/check-linux.sh` passaram. Saíram os testes do que foi retirado, e os de cadastro foram refeitos para provar que um cadastro antigo sobrevive e que o ID não chega à tela. No Chromium, com dados simulados, em 1160 × 760 e 760 × 540 com movimento reduzido: Visão Geral, Dispositivos, cadastro sem pareamento, "Ligar e acessar" até o pedido de acesso e tutoriais. O acesso remoto entre computadores reais continua pendente (E1 a E5).
 
 **Verificado no Chromium:** o site em 1280 e 390 pixels de largura, sem pedidos a outros endereços e sem achados do axe; os botões novos de Configurações em 1160 × 760 e 760 × 540, em português e inglês, com respostas simuladas.
 
@@ -432,6 +434,9 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | 12 | O site não usa script, cookie nem arquivo de fora | Combina com a política de privacidade e dispensa aviso de cookies. |
 | 12 | O instalador de teste se chama `0.8.0-teste` | Vem antes da 0.8.0, então a versão pública aparece como atualização para quem testou. |
 | 12 | A próxima versão sugerida é a 0.8.0, com o que era da 0.9 | Foi tudo feito sobre a mesma base. Separar exigiria desfazer trabalho testado. |
+| 12 | A IA local saiu do código, e o ChatGPT continua fora da interface | Pedido do usuário em 26/12/2026. A autorização por categoria passa a valer sempre, sem exceção para um modelo daqui. |
+| 12 | O RustDesk saiu do SYNC | Pedido do usuário em 26/12/2026, porque existe o acesso remoto próprio. Perde-se o acesso à tela de login. Mostrar a tela de um Windows ainda precisa do teste em um computador real (E1 a E5). |
+| 12 | O ID antigo do RustDesk fica no arquivo, sem uso | A atualização não apaga o que a pessoa cadastrou, e o cadastro continua até ser pareado ou removido. |
 | UI | Laranja para a ação da pessoa, azul e violeta para dados e conexão | Uma cor por significado deixa claro onde clicar. |
 | UI | Azul e violeta nunca separam estados sozinhos | São próximos para quem não distingue bem as cores. Forma, traço e texto também mudam. |
 | UI | O mapa só mostra o que o SYNC confirmou | Um mapa bonito com ligações inventadas enganaria. |

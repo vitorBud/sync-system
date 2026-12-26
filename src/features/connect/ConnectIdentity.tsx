@@ -22,7 +22,7 @@ export function ConnectIdentity({ status, name, refresh }: { status: ConnectStat
     {open && <Dialog title="Criar nova identidade" busy={busy} onCancel={() => setOpen(false)}>
       {close => <>
         <p>Os outros computadores não reconhecem a chave nova. Os pareamentos, as permissões e as cópias recebidas deste computador saem, e você precisa parear de novo.</p>
-        <p className="sync-dialog-description">Cadastros, RustDesk, despertar e Memória continuam iguais. Se você restaurou uma conta ou um disco há pouco, reinicie o computador antes: a chave pode voltar.</p>
+        <p className="sync-dialog-description">Cadastros, despertar e Memória continuam iguais. Se você restaurou uma conta ou um disco há pouco, reinicie o computador antes: a chave pode voltar.</p>
         {error && <p className="control-feedback" role="alert">{error}</p>}
         <div className="sync-dialog-actions">
           <DialogDismiss className="ui-button" disabled={busy}>Cancelar</DialogDismiss>

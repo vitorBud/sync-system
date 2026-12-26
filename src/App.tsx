@@ -171,9 +171,7 @@ export function App() {
     event.preventDefault();
     const query = searchQuery.trim().toLowerCase();
     if (!query) return;
-    if (/rustdesk/.test(query)) {
-      openGuide('remote');
-    } else if (/acesso remoto/.test(query)) {
+    if (/acesso remoto/.test(query)) {
       openGuide('screen');
     } else if (/conectar|parear/.test(query)) {
       openGuide('start');

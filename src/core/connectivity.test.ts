@@ -1,16 +1,16 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { availability, deviceAvailability, deviceLabel, projectDevices, relinkCandidates, rustdeskConfigured, rustdeskStatus } from './connectivity.ts';
+import { availability, deviceAvailability, deviceLabel, projectDevices, relinkCandidates } from './connectivity.ts';
 import type { RemoteComputer } from '../features/controls/api.ts';
 import type { Peer } from '../features/connect/api.ts';
 
 const pc: RemoteComputer = {
   deviceId: '483ec96e-7540-4ee9-8a44-20dca3be357e', name: 'PC Gamer',
-  rustdeskId: '683294615', kind: 'windows-desktop', systemName: 'host-lab', connectFingerprint: 'a'.repeat(64),
+  kind: 'windows-desktop', systemName: 'host-lab', connectFingerprint: 'a'.repeat(64),
 };
 const avell: RemoteComputer = {
   ...pc, deviceId: '9b1a662a-ae0f-4ac3-974a-051d4539b9d8', name: 'Notebook Gamer Avell',
-  rustdeskId: '719823456', kind: 'windows-notebook', connectFingerprint: null,
+  kind: 'windows-notebook', connectFingerprint: null,
 };
 const fixture: Peer = {
   deviceId: '1b6c5767-8322-4abf-81b5-f4ff1963384a', fingerprint: pc.connectFingerprint!,
@@ -26,16 +26,6 @@ test('a Home conserva identidade, rótulo e posição quando a presença desapar
     [{ ...fixture, name: '683294615', state: 'reconnecting' } as const], [fixture]]) {
     assert.deepEqual(projectDevices(load(), observations).map(({ id, label }) => [id, label]), baseline);
   }
-});
-
-test('uma tentativa RustDesk cabe mesmo sem Connect; abrir o cliente não confirma a sessão', () => {
-  const [device] = projectDevices([pc], []);
-  assert.ok(rustdeskConfigured(device.computer));
-  assert.equal(availability(device.peer, { state: 'starting', message: '' }).state, 'trying');
-  assert.equal(availability(device.peer, { state: 'handedOff', message: '' }).state, 'unknown');
-  assert.equal(availability(device.peer, { state: 'failed', message: '' }).state, 'unknown');
-  assert.match(rustdeskStatus(device, { localId: null, clientInstalled: false, settings: { computers: [pc] } }), /Instale/);
-  assert.ok(!rustdeskConfigured(pc, pc.rustdeskId));
 });
 
 test('a Home mostra apenas o tipo de rota confirmado, sem expor o endpoint', () => {

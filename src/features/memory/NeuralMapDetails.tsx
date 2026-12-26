@@ -87,8 +87,8 @@ export function NeuralMapDetails({ node, onClose, onRecord, onProject, onNavigat
     {node.kind === 'device' && <>
       <p>{node.local ? 'Instalação atual do SYNC' : 'Computador cadastrado · Conexão não verificada'}</p>
       {node.deviceName && <p><SensitiveValue kind="name" label="Nome do computador" value={node.deviceName} /></p>}
-      {node.identifier && <dl className="memory-details"><div><dt>{node.local ? 'Identidade local' : 'ID RustDesk'}</dt>
-        <dd><SensitiveValue kind={node.local ? 'identifier' : 'rustdesk'} label={node.local ? 'Identidade local' : 'ID RustDesk'}
+      {node.identifier && <dl className="memory-details"><div><dt>Identidade local</dt>
+        <dd><SensitiveValue kind="identifier" label="Identidade local"
           value={node.identifier} /></dd></div></dl>}
       <button className="ui-button" type="button" onClick={() => onNavigate('devices')}>Abrir Dispositivos</button>
     </>}

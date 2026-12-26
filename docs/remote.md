@@ -1,6 +1,6 @@
 # Acesso remoto próprio
 
-Ver, controlar e ouvir um computador já pareado, sem outro programa. Tudo começa desligado. O RustDesk continua disponível em Dispositivos, com o botão **Acessar**.
+Ver, controlar e ouvir um computador já pareado, sem outro programa. Tudo começa desligado. Desde a 0.8.0, é o único acesso remoto do SYNC: o atalho para o RustDesk saiu.
 
 ## Usar
 
@@ -83,7 +83,8 @@ O modo de baixa latência decidiu a escolha: sem ele, o decodificador segura qua
 - **Som não verificado.** A medição não produziu som, porque o macOS exclui o som do próprio aplicativo.
 - Um aplicativo ou jogo em tela cheia pode cobrir o aviso. O atalho continua valendo.
 - Conteúdo protegido, como filmes, pode aparecer preto.
-- O SYNC não desperta nem desbloqueia o computador para abrir uma sessão.
+- A tela de entrada do sistema não aparece. O SYNC só responde depois do login, e um computador despertado de longe que para ali precisa de alguém para entrar.
+- O SYNC não desbloqueia o computador para abrir uma sessão. O despertar é um pedido separado.
 - `⌘` e `Ctrl` são trocados entre Mac e Windows, para copiar e colar funcionarem como de costume. "Teclas de jogo" envia cada tecla pela posição.
 
 O que falta conferir em computadores reais está em [VALIDACAO.md](VALIDACAO.md), roteiros E1 a E5.

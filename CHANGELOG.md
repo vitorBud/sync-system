@@ -28,10 +28,16 @@
 - Coleções, filtros por plataforma e computador, ordem por atividade, tempo ou espaço, e um resumo com o espaço em disco.
 - Uma biblioteca com milhares de jogos rola com mais fluidez.
 
+### Acesso remoto
+
+- **O RustDesk saiu do SYNC.** Dispositivos, a Visão Geral, "Ligar e acessar" e "Jogar lá" usam o acesso remoto do próprio SYNC, pelo botão **Ver a tela**. Os computadores precisam estar pareados, com a permissão ligada no que será visto.
+- Os computadores que você cadastrou pelo ID do RustDesk continuam na lista. Para acessá-los, pareie pelo SYNC Connect. O programa RustDesk instalado não é alterado e continua funcionando por conta própria.
+- O SYNC só responde depois do login. Ele não mostra a tela de entrada do Windows ou do Mac.
+
 ### Idioma e ajuda
 
 - **English:** a interface inteira em inglês, com avisos, erros e bandeja. O português continua como padrão. A escolha está em Configurações e no primeiro passo da configuração inicial.
-- Tutoriais refeitos: 14 assuntos, um para cada função, com atalho para a tela certa e uma página para resolver problemas. Todos aparecem na central de comandos.
+- Tutoriais refeitos: 13 assuntos, um para cada função, com atalho para a tela certa e uma página para resolver problemas. Todos aparecem na central de comandos.
 - Configurações ganhou **Enviar uma opinião**, que abre a página do projeto no GitHub, e **Licenças de terceiros**, com os avisos dos programas livres usados pelo SYNC.
 - Nomes, listas e regiões das telas revisados para leitores de tela.
 

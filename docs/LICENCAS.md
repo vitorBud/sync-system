@@ -26,7 +26,6 @@ As cinco opções são compatíveis com o que o SYNC usa hoje: 728 pacotes do Ru
 - Várias licenças pedem que o aviso delas acompanhe o programa. A partir da próxima versão, os instaladores levam esse arquivo, aberto em **Configurações → Licenças de terceiros**.
 - `node scripts/check-dependencies.mjs` recusa um pacote com licença fora da lista aceita.
 
-O RustDesk é um programa separado, que o SYNC só abre. A licença dele não alcança o código do SYNC.
 
 ## Recomendação: Apache-2.0
 

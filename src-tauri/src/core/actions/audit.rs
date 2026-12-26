@@ -101,6 +101,8 @@ impl Audit {
                             // Fora do catálogo: só a tela busca ou envia, com confirmação.
                             "git_fetch" => "Buscar commits do servidor",
                             "git_push" => "Enviar commits ao servidor",
+                            // Registros do RustDesk, usado até a 0.7.1.
+                            "open_remote_access" => "Abrir acesso remoto",
                             other => other,
                         },
                         |spec| spec.title,

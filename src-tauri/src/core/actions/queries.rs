@@ -129,7 +129,6 @@ pub(crate) struct Computer {
     pub(crate) reach: Reach,
     pub(crate) last_seen_at_utc_ms: Option<i64>,
     pub(crate) copied_at_utc_ms: Option<i64>,
-    pub(crate) remote_access: bool,
     /// É o destino do Wake-on-LAN salvo aqui.
     pub(crate) wake_here: bool,
 }
@@ -216,7 +215,6 @@ impl Sources<'_> {
             reach: Reach::ThisComputer,
             last_seen_at_utc_ms: None,
             copied_at_utc_ms: None,
-            remote_access: false,
             wake_here: false,
         }];
         let reach = |responding: bool| {
@@ -226,7 +224,7 @@ impl Sources<'_> {
                 Reach::NotResponding
             }
         };
-        for (id, name, fingerprint, remote_access) in self.registered.entries() {
+        for (id, name, fingerprint) in self.registered.entries() {
             let peer = fingerprint.and_then(|key| peers.remove(key));
             computers.push(Computer {
                 registered: Some(id.to_owned()),
@@ -237,7 +235,6 @@ impl Sources<'_> {
                     .map_or(Reach::Unknown, |peer| reach(peer.responding)),
                 last_seen_at_utc_ms: peer.as_ref().and_then(|peer| peer.last_seen_at_utc_ms),
                 copied_at_utc_ms: peer.as_ref().and_then(|peer| peer.copied_at_utc_ms),
-                remote_access,
                 wake_here: self.wake_target.as_deref() == Some(id),
             });
         }
@@ -250,7 +247,6 @@ impl Sources<'_> {
             reach: reach(peer.responding),
             last_seen_at_utc_ms: peer.last_seen_at_utc_ms,
             copied_at_utc_ms: peer.copied_at_utc_ms,
-            remote_access: false,
             wake_here: false,
         }));
         Ok(computers)
@@ -273,10 +269,10 @@ impl Sources<'_> {
     /// Nome escolhido no cadastro. O nome anunciado pelo outro computador fica em segundo plano.
     fn named(&self, mut found: Vec<Found>) -> Vec<Found> {
         for owner in found.iter_mut().filter_map(|item| item.owner.as_mut()) {
-            if let Some((id, name, _, _)) = self
+            if let Some((id, name, _)) = self
                 .registered
                 .entries()
-                .find(|(_, _, key, _)| *key == Some(owner.fingerprint.as_str()))
+                .find(|(_, _, key)| *key == Some(owner.fingerprint.as_str()))
             {
                 owner.name = name.to_owned();
                 owner.registered = Some(id.to_owned());

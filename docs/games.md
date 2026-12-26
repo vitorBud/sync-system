@@ -83,7 +83,7 @@ Cada computador decide, um por um, quem vê os jogos dele. Começa desligado e v
 | Confirmar a comunicação | Uma resposta autenticada dele, em até 5 minutos |
 | Abrir o acesso remoto | Você pede, e a sessão começa quando o outro lado aceita |
 
-O despertar usa o destino cadastrado em **Dispositivos** ou um [SYNC Bridge](connect.md) que já autorizou este computador. Sem nenhum dos dois, a tela explica e nada é enviado. Falta de resposta não quer dizer que o computador está desligado: ele pode estar na tela de senha, com o SYNC fechado. O acesso usa o [acesso remoto do SYNC](remote.md) ou, se o outro computador não o suportar, o RustDesk cadastrado.
+O despertar usa o destino cadastrado em **Dispositivos** ou um [SYNC Bridge](connect.md) que já autorizou este computador. Sem nenhum dos dois, a tela explica e nada é enviado. Falta de resposta não quer dizer que o computador está desligado: ele pode estar na tela de senha, com o SYNC fechado. O acesso usa o [acesso remoto do SYNC](remote.md). Se o outro computador ainda não o suportar, a tela pede para atualizar o SYNC de lá.
 
 ## Espaço em disco
 

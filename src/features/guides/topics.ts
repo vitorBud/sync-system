@@ -6,7 +6,6 @@ export const guideTopics = [
   { id: 'privacy', title: 'Privacidade e permissões', group: 'Começar', keywords: ['segurança', 'dados', 'revogar'] },
   { id: 'send', title: 'Enviar arquivos e pastas', group: 'Entre computadores', keywords: ['transferir', 'transferência'] },
   { id: 'screen', title: 'Ver e controlar outra tela', group: 'Entre computadores', keywords: ['acesso remoto', 'controle'] },
-  { id: 'remote', title: 'Acesso remoto com RustDesk', group: 'Entre computadores', keywords: ['rustdesk', 'controle'] },
   { id: 'wol', title: 'Despertar um computador', group: 'Entre computadores', keywords: ['ligar', 'acordar', 'wol', 'wake-on-lan', 'sync bridge'] },
   { id: 'away', title: 'Usar fora de casa', group: 'Entre computadores', keywords: ['vpn', 'internet', 'relay', 'servidor'] },
   { id: 'clipboard', title: 'Copiar aqui e colar lá', group: 'Entre computadores', keywords: ['área de transferência', 'clipboard'] },

@@ -8,9 +8,9 @@ import { setups } from '../overview/LocalSetup';
 import type { RemoteComputer, RemoteDraft } from './api';
 import { useRemoteComputers } from './useRemoteComputers';
 
-export const emptyDraft: RemoteDraft = { deviceId: null, name: '', kind: null, rustdeskId: null, connectFingerprint: null };
+export const emptyDraft: RemoteDraft = { deviceId: null, name: '', kind: null, connectFingerprint: null };
 
-/** Cadastro ou edição de um computador: nome de exibição, ID RustDesk, tipo e vínculo com o Connect. */
+/** Cadastro ou edição de um computador: nome de exibição, tipo e vínculo com o Connect. */
 export function ComputerDialog({ initial, onClose, onSaved, onRemove }: {
   initial: RemoteDraft;
   onClose: () => void;
@@ -34,7 +34,9 @@ export function ComputerDialog({ initial, onClose, onSaved, onRemove }: {
   const chosenPeer = options.find(({ peer }) => peer.fingerprint === draft.connectFingerprint);
   const edited = remote?.settings.computers.find(item => item.deviceId === draft.deviceId);
   const pending = busy || saving;
-  const valid = isDeviceLabel(draft.name) && !!(draft.rustdeskId || draft.connectFingerprint);
+  // Só um cadastro do antigo acesso remoto pode estar sem pareamento.
+  const unpaired = !!initial.deviceId && !initial.connectFingerprint;
+  const valid = isDeviceLabel(draft.name) && (unpaired || !!draft.connectFingerprint);
 
   function submit(event: FormEvent<HTMLFormElement>, close: (after?: () => void) => void) {
     event.preventDefault();
@@ -43,7 +45,6 @@ export function ComputerDialog({ initial, onClose, onSaved, onRemove }: {
     setError('');
     void save({
       deviceId: draft.deviceId, name: draft.name.trim(), kind: draft.kind,
-      rustdeskId: draft.rustdeskId?.replace(/\s/g, '').replace(/^0+/, '') ?? null,
       connectFingerprint: draft.connectFingerprint,
     }).then(() => close(() => onSaved(draft.deviceId)))
       .catch(cause => setError(typeof cause === 'string' ? maskedText(cause) : 'Não foi possível salvar o computador.'))
@@ -68,16 +69,14 @@ export function ComputerDialog({ initial, onClose, onSaved, onRemove }: {
           <select value={chosenPeer?.slot ?? (draft.connectFingerprint ? 'saved' : '')} disabled={pending}
             onChange={event => setDraft({ ...draft, connectFingerprint: event.target.value === '' ? null
               : options.find(option => option.slot === event.target.value)?.peer.fingerprint ?? draft.connectFingerprint })}>
-            <option value="">Sem vínculo</option>
+            {(unpaired || !draft.connectFingerprint) && <option value="">{unpaired ? 'Sem vínculo' : 'Escolha um pareamento'}</option>}
             {!chosenPeer && draft.connectFingerprint && <option value="saved">Pareamento anterior</option>}
             {options.map(({ peer, slot }) => <option key={peer.deviceId} value={slot}>Connect {slot.slice(5)}</option>)}
           </select>
         </label>
       </div>
       {chosenPeer && <small>Nome anunciado <SensitiveValue kind="name" label="Nome anunciado" value={chosenPeer.peer.name} /></small>}
-      <SensitiveInput kind="rustdesk" label="ID RustDesk do outro computador (opcional com Connect)" inputMode="numeric"
-        maxLength={24} disabled={pending} value={draft.rustdeskId ?? ''}
-        onChange={rustdeskId => setDraft({ ...draft, rustdeskId: rustdeskId.trim() ? rustdeskId : null })} />
+      {!options.length && !draft.connectFingerprint && <small>Nenhum computador pareado ainda. Ative o SYNC Connect nos dois e pareie-os primeiro.</small>}
       {error && <p className="control-feedback" role="alert">{error}</p>}
       <div className="sync-dialog-actions">
         {edited && <button type="button" className="ui-button ui-button-danger computer-dialog-remove" disabled={pending}

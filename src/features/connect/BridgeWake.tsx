@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Dialog, DialogDismiss } from '../../components/Dialog';
-import { rustdeskConfigured } from '../../core/connectivity';
+import { pairedNames } from '../../core/connectivity';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { useRemoteComputers } from '../controls/useRemoteComputers';
+import { useRemote } from '../remote/useRemote';
 import { connectApi, type BridgeAvailability, type Peer, type WakeReceipt } from './api';
 import { useConnect } from './useConnect';
 
@@ -41,20 +42,19 @@ export function BridgeWakeButton({ peer }: { peer: Peer }) {
 
 export function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => void }) {
   const { status } = useConnect();
-  const { remote, attempts, connect, busy: remoteBusy } = useRemoteComputers();
-  const candidate = remote?.settings.computers.find(item => item.connectFingerprint === target.fingerprint);
-  const accessId = remote?.clientInstalled && rustdeskConfigured(candidate, remote.localId) ? candidate?.deviceId : undefined;
+  const { remote } = useRemoteComputers();
+  const { overview: access, choose } = useRemote();
+  const canView = access?.peers.find(peer => peer.fingerprint === target.fingerprint)?.supported !== false;
+  const label = pairedNames(remote?.settings.computers ?? [], status?.peers ?? []).get(target.fingerprint) ?? 'Dispositivo pareado';
   const relays = status?.peers.filter(peer => peer.fingerprint !== target.fingerprint && peer.state === 'online' && peer.operationsReady !== false) ?? [];
   const [relay, setRelay] = useState(relays[0]?.fingerprint ?? '');
   const availableRelay = relays.some(peer => peer.fingerprint === relay);
   const [availability, setAvailability] = useState<BridgeAvailability>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  const [pending, setPending] = useState<{ since: number; access?: string }>();
-  const [openedAccess, setOpenedAccess] = useState<string>();
+  const [pending, setPending] = useState<{ since: number; access: boolean }>();
   const [sent, setSent] = useState(false);
   const operation = useRef(0);
-  const accessStarted = useRef(false);
   const livePeer = status?.peers.find(peer => peer.fingerprint === target.fingerprint);
   useEffect(() => () => { operation.current += 1; }, []);
 
@@ -75,24 +75,18 @@ export function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => v
     setPending(undefined);
     setSent(false);
     setMessage('O destino respondeu ao SYNC Connect.');
-    if (pending.access && pending.access === accessId && !accessStarted.current) {
-      accessStarted.current = true;
-      if (remoteBusy) setMessage('O destino respondeu. Aguarde a ação atual e abra o RustDesk em Dispositivos.');
-      else {
-        setOpenedAccess(pending.access);
-        void connect(pending.access).catch(() => setMessage('O destino respondeu. Não foi possível abrir o RustDesk.'));
-      }
-    }
-  }, [pending, livePeer, accessId, remoteBusy, connect]);
+    if (!pending.access) return;
+    if (!canView) { setMessage('O destino respondeu, mas o SYNC dele precisa ser atualizado para mostrar a tela.'); return; }
+    dismiss();
+    choose({ fingerprint: target.fingerprint, label });
+  }, [pending, livePeer, canView, label, target.fingerprint, dismiss, choose]);
 
   async function request(wake: boolean, openAfter = false) {
     if (busy || pending || !availableRelay) return;
     const run = ++operation.current;
     setBusy(true);
     setMessage('');
-    setOpenedAccess(undefined);
     setSent(false);
-    accessStarted.current = false;
     try {
       if (!wake) {
         const checked = await connectApi.checkBridge(relay, target.fingerprint);
@@ -105,7 +99,7 @@ export function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => v
         setMessage(wakeText[receipt.outcome]);
         if (receipt.received && receipt.outcome === 'sent') {
           setSent(true);
-          setPending({ since: Date.now(), access: openAfter ? accessId : undefined });
+          setPending({ since: Date.now(), access: openAfter });
         }
       }
     } catch {
@@ -137,20 +131,12 @@ export function BridgeWake({ target, dismiss }: { target: Peer; dismiss: () => v
       {availability === 'ready' && <>
         <button className="ui-button ui-button-primary" type="button" disabled={!availableRelay || busy || !!pending}
           onClick={() => void request(true)}>Enviar despertar</button>
-        {accessId && <button className="ui-button" type="button" disabled={!availableRelay || busy || !!pending || remoteBusy}
+        {canView && <button className="ui-button" type="button" disabled={!availableRelay || busy || !!pending}
           onClick={() => void request(true, true)}>Ligar e acessar</button>}
       </>}
     </div>
     {busy && <p role="status" className="motion-loading">Aguardando resposta do Bridge…</p>}
     {message && <p role="status">{message}</p>}
-    {sent && accessId && !openedAccess && <div className="connect-choice">
-      <p>O SYNC só responde depois do login. Se o computador já ligou e está na tela de entrada, tente pelo RustDesk.</p>
-      <button type="button" className="ui-button" disabled={remoteBusy} onClick={() => {
-        accessStarted.current = true;
-        setOpenedAccess(accessId);
-        void connect(accessId).catch(() => setMessage('Não foi possível abrir o RustDesk.'));
-      }}>Abrir o RustDesk agora</button>
-    </div>}
-    {openedAccess && attempts[openedAccess] && <p role="status">{attempts[openedAccess].message}</p>}
+    {sent && <p className="module-note">O SYNC só responde depois do login. Se o computador ligou e parou na tela de entrada, alguém precisa entrar nele.</p>}
   </Dialog>;
 }

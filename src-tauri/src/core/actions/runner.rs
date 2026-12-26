@@ -404,8 +404,8 @@ mod tests {
     fn the_audit_tells_a_refusal_from_a_request_and_never_stores_the_target() {
         let (directory, core) = core();
         let effects = Fake::default();
-        let secret = Action::OpenRemoteAccess {
-            device: "alvo-privado".into(),
+        let secret = Action::LaunchGame {
+            game: "alvo-privado".into(),
         };
         core.run(
             &effects,
