@@ -13,6 +13,12 @@ export type RemotePeer = {
   /** Senhas erradas desde a última certa, contadas neste computador. */
   passwordFailures: number; passwordPausedUntilUtcMs: number | null;
 };
+/** O serviço do Windows que mostra a tela de login e os avisos do sistema. */
+export type GuardState = {
+  installed: boolean; responding: boolean; outdated: boolean;
+  /** `current` falso: o serviço permite menos do que o SYNC permite agora. */
+  peers: { fingerprint: string; current: boolean }[];
+};
 export type RemoteRequest = { id: string; fingerprint: string; name: string; control: boolean; audio: boolean; expiresAtUtcMs: number };
 export type ActiveSession = {
   fingerprint: string; name: string; control: boolean; audio: boolean; unattended: boolean; startedAtUtcMs: number;
@@ -25,6 +31,8 @@ export type Overview = {
   native: { supported: boolean; screen: boolean; input: boolean };
   experimental: boolean; request: RemoteRequest | null; active: ActiveSession | null; stopLetter: string | null;
   viewing: boolean; peers: RemotePeer[]; sessions: SessionRecord[];
+  /** `null` onde o SYNC não alcança a tela de login. */
+  guard: GuardState | null;
 };
 export type Platform = 'macos' | 'windows' | 'other';
 export type Answer =
@@ -60,6 +68,8 @@ export const remoteApi = {
   overview: async () => native ? invoke<Overview>('remote_overview') : undefined,
   allow: (fingerprint: string, permission: Permission) => invoke<Overview>('remote_allow', { fingerprint, permission }),
   unattended: (fingerprint: string, choice: UnattendedChoice) => invoke<Overview>('remote_unattended', { fingerprint, choice }),
+  /** Ligar abre o pedido de administrador do Windows e só termina quando o serviço confirma. */
+  guard: (fingerprint: string, on: boolean) => invoke<Overview>('remote_guard', { fingerprint, on }),
   decide: (id: string, choice: 'refuse' | 'view' | 'accept') => invoke<Overview>('remote_decide', { id, choice }),
   askSystem: (permission: 'screen' | 'input') => invoke<Overview>('remote_ask_system', { permission }),
   stop: () => invoke<void>('remote_stop'),

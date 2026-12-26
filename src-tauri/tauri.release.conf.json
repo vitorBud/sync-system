@@ -3,6 +3,7 @@
     "active": true,
     "targets": ["nsis"],
     "resources": { "THIRD-PARTY.txt": "THIRD-PARTY.txt" },
+    "windows": { "nsis": { "installerHooks": "windows/hooks.nsh" } },
     "createUpdaterArtifacts": true
   }
 }

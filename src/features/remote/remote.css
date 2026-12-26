@@ -112,3 +112,4 @@ p.remote-message { display: block; }
 .remote-choice { display: grid; gap: 6px; margin-block: var(--space-3); }
 .remote-choice input { width: 100%; }
 .remote-change { margin-top: 8px; }
+.remote-points { display: grid; gap: 8px; margin: 0; padding-left: 1.2em; }

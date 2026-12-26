@@ -1,6 +1,6 @@
 // Textos do acesso remoto, sem React, para teste direto no Node.
 import { listed } from '../../i18n/language.ts';
-import type { Answer, Ending, Permission, RemotePeer, SessionRecord } from './api';
+import type { Answer, Ending, GuardState, Permission, RemotePeer, SessionRecord } from './api';
 
 type Refusal = Exclude<Answer, { result: 'started' }>;
 
@@ -10,7 +10,7 @@ const answers: Record<Exclude<Refusal['result'], 'wrongPassword' | 'passwordPaus
   declined: 'O pedido foi recusado no outro computador.',
   expired: 'Ninguém respondeu no outro computador. Peça de novo quando houver alguém lá.',
   busy: 'O outro computador já está em uma sessão ou com outro pedido aberto. Tente de novo em instantes.',
-  locked: 'A tela do outro computador está bloqueada. Alguém precisa desbloquear lá.',
+  locked: 'A tela do outro computador está bloqueada. Alguém precisa desbloquear lá. Num Windows, a opção Tela de login e avisos do Windows evita isso.',
   needsScreenPermission: 'O macOS do outro computador ainda não deixa o SYNC gravar a tela. Nele, abra o SYNC em Este computador e permita.',
   unsupported: 'O outro computador não consegue mostrar a tela com esta versão do sistema.',
   unsafe: 'O outro computador não conseguiu mostrar o aviso de sessão, então nada foi compartilhado. Reinicie o SYNC nele.',
@@ -83,6 +83,16 @@ export const unattendedChoices = [
 export function unattendedText(peer: Pick<RemotePeer, 'unattended' | 'unattendedUntilUtcMs'>, format: (at: number) => string) {
   if (!peer.unattended) return 'Desligado. Alguém daqui aceita cada pedido.';
   return peer.unattendedUntilUtcMs === null ? 'Ligado até você desligar.' : `Ligado até ${format(peer.unattendedUntilUtcMs)}.`;
+}
+
+/** O que o serviço do Windows faz por este par agora. */
+export function guardText(guard: GuardState, fingerprint: string) {
+  const peer = guard.peers.find(item => item.fingerprint === fingerprint);
+  if (guard.installed && !guard.responding) return 'O serviço está instalado, mas não respondeu. Até ele responder, a tela bloqueada não aparece.';
+  if (!peer) return 'Desligado. Com a tela bloqueada, ninguém entra, e os avisos do Windows não aparecem.';
+  if (!peer.current) return 'O serviço ainda permite menos do que você ligou acima. Atualize para valer também na tela de login.';
+  if (guard.outdated) return 'Ligado, com o serviço de uma versão anterior do SYNC. Atualize quando puder.';
+  return 'Ligado. Funciona com a tela bloqueada e antes de alguém entrar no Windows.';
 }
 
 /** Tentativas erradas, para quem está neste computador perceber. */

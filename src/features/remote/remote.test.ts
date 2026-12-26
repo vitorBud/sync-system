@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { Gesture, Message } from './api.ts';
 import { chordsFor, Keyboard } from './keyboard.ts';
 import { codecOf, Outbox, placeOf, readPacket, wheelOf } from './stream.ts';
-import { answerText, askedText, durationText, failuresText, passwordProblem, recordText, stopKeys, unattendedText, usedText } from './text.ts';
+import { answerText, askedText, durationText, failuresText, guardText, passwordProblem, recordText, stopKeys, unattendedText, usedText } from './text.ts';
 
 const event = (code: string, key: string, more = {}) => ({
   code, key, repeat: false, ctrlKey: false, altKey: false, metaKey: false, isComposing: false, ...more,
@@ -154,4 +154,13 @@ test('a senha avisa o que falta, quantas tentativas restam e o que houve aqui', 
   assert.equal(failuresText({ passwordFailures: 0, passwordPausedUntilUtcMs: null }, at), '');
   assert.match(failuresText({ passwordFailures: 1, passwordPausedUntilUtcMs: null }, at), /1 senha errada/);
   assert.match(failuresText({ passwordFailures: 5, passwordPausedUntilUtcMs: 9 }, at), /até 15:30/);
+});
+
+test('a tela de login só aparece como ligada quando o serviço atende o par', () => {
+  const guard = { installed: true, responding: true, outdated: false, peers: [{ fingerprint: 'a', current: true }] };
+  assert.match(guardText(guard, 'a'), /^Ligado\. /);
+  assert.match(guardText(guard, 'b'), /^Desligado/);
+  assert.match(guardText({ ...guard, outdated: true }, 'a'), /versão anterior/);
+  assert.match(guardText({ ...guard, peers: [{ fingerprint: 'a', current: false }] }, 'a'), /permite menos/);
+  assert.match(guardText({ ...guard, responding: false, peers: [] }, 'a'), /não respondeu/);
 });

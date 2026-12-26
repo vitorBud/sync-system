@@ -4,7 +4,7 @@ import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { macTitlebar } from '../../platform/window';
 import { formatDateTime } from '../memory/time';
 import { remoteApi, remoteError, type Overview, type Permission, type RemotePeer, type SessionRecord } from './api';
-import { askedText, failuresText, passwordProblem, recordText, stopKeys, unattendedChoices, unattendedText } from './text';
+import { askedText, failuresText, guardText, passwordProblem, recordText, stopKeys, unattendedChoices, unattendedText } from './text';
 import { useRemote } from './useRemote';
 import './remote.css';
 
@@ -59,7 +59,9 @@ function SystemPermissions({ native, control, busy, perform }: {
   </div>);
 }
 
-function PasswordDialog({ peer, label, dismiss }: { peer: RemotePeer; label: string; dismiss: () => void }) {
+function PasswordDialog({ peer, label, guarded, dismiss, saved }: {
+  peer: RemotePeer; label: string; guarded: boolean; dismiss: () => void; saved: () => void;
+}) {
   const { busy, error, perform } = useWork();
   const id = useId();
   const [choice, setChoice] = useState<string>('always');
@@ -72,7 +74,7 @@ function PasswordDialog({ peer, label, dismiss }: { peer: RemotePeer; label: str
       event.preventDefault();
       if (busy || problem) return;
       void perform(() => remoteApi.unattended(peer.fingerprint, choice === 'always' ? { kind: 'always', password }
-        : { kind: 'for', hours: Number(choice), password })).then(done => { if (done) close(dismiss); });
+        : { kind: 'for', hours: Number(choice), password })).then(done => { if (done) close(saved); });
     }}>
       <label className="remote-choice">Crie uma senha
         <input type="password" autoComplete="new-password" autoFocus maxLength={256} value={password} disabled={busy}
@@ -85,8 +87,8 @@ function PasswordDialog({ peer, label, dismiss }: { peer: RemotePeer; label: str
         <select value={choice} onChange={event => setChoice(event.target.value)}>
           {unattendedChoices.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select></label>
-      <p className="remote-note">Só {label} pode usar esta senha, digitando a cada acesso. O computador precisa ficar ligado e com a tela desbloqueada:
-        bloqueado, ninguém entra. O aviso na tela e o atalho para encerrar continuam aparecendo.</p>
+      <p className="remote-note">Só {label} pode usar esta senha, digitando a cada acesso. O computador precisa ficar ligado, com o SYNC aberto e a tela desbloqueada. O aviso na tela e o atalho para encerrar continuam aparecendo.</p>
+      {guarded && <p className="remote-note">A senha nova desliga Tela de login e avisos do Windows. Em seguida, o SYNC pede para ligar de novo.</p>}
       {error && <p className="control-feedback" role="alert">{error}</p>}
       <div className="sync-dialog-actions">
         <DialogDismiss className="ui-button" disabled={busy}>Cancelar</DialogDismiss>
@@ -96,15 +98,42 @@ function PasswordDialog({ peer, label, dismiss }: { peer: RemotePeer; label: str
   </Dialog>;
 }
 
+/** Explica o que muda antes de o Windows pedir a permissão de administrador. */
+function GuardDialog({ peer, label, update, dismiss }: { peer: RemotePeer; label: string; update: boolean; dismiss: () => void }) {
+  const { busy, error, perform } = useWork();
+  return <Dialog title={update ? 'Atualizar o serviço' : 'Tela de login e avisos do Windows'} onCancel={dismiss} busy={busy}
+    description={`Com a senha que você criou, ${label} poderá usar este computador com a tela bloqueada, antes de alguém entrar no Windows e durante os avisos de Sim ou Não.`}>
+    {close => <>
+      <ul className="remote-points">
+        <li>O SYNC instala um serviço do Windows, que abre junto com o computador. O Windows vai pedir a permissão de administrador.</li>
+        <li>Quem tiver a senha vê o que estiver na tela, inclusive em outras contas deste computador. Para desbloquear, ainda precisa da senha ou do PIN do Windows.</li>
+        <li>{peer.permission.control ? 'Com Controlar ligado, também pode responder Sim a um aviso do Windows.' : 'Com Controlar desligado, só pode ver.'}</li>
+        <li>Uma faixa no alto da tela mostra quando alguém está vendo. Clicar nela encerra a sessão.</li>
+      </ul>
+      {error && <p className="control-feedback" role="alert">{error}</p>}
+      <div className="sync-dialog-actions">
+        <DialogDismiss className="ui-button" disabled={busy}>Cancelar</DialogDismiss>
+        <button type="button" className="ui-button ui-button-primary" disabled={busy}
+          onClick={() => void perform(() => remoteApi.guard(peer.fingerprint, true)).then(done => { if (done) close(dismiss); })}>
+          {busy ? 'Esperando o Windows…' : 'Continuar'}</button>
+      </div>
+    </>}
+  </Dialog>;
+}
+
 /** O que um par pode fazer com a tela daqui. */
 export function RemotePeerAccess({ fingerprint, label }: { fingerprint: string; label: string }) {
   const { overview } = useRemote();
   const { busy, error, perform } = useWork();
   const id = useId();
+  const guardId = useId();
   const [asking, setAsking] = useState(false);
+  const [guarding, setGuarding] = useState(false);
   const peer = overview?.peers.find(item => item.fingerprint === fingerprint);
   if (!overview || !peer) return <p className="motion-loading" role="status">Consultando as permissões…</p>;
   const { permission } = peer;
+  const { guard } = overview;
+  const guarded = guard?.peers.find(item => item.fingerprint === fingerprint);
   const failures = failuresText(peer, formatDateTime);
   const allow = (change: Partial<Permission>) => void perform(() => remoteApi.allow(fingerprint, { ...permission, ...change }));
   return <>
@@ -126,12 +155,22 @@ export function RemotePeerAccess({ fingerprint, label }: { fingerprint: string; 
           <button type="button" className="switch" role="switch" aria-checked={peer.unattended} aria-labelledby={id} aria-describedby={id + '-help'}
             disabled={busy} onClick={() => peer.unattended ? void perform(() => remoteApi.unattended(fingerprint, { kind: 'off' })) : setAsking(true)}><span /></button>
         </div>
+        {guard && peer.unattended && <div className="setting-row">
+          <div><strong id={guardId}>Tela de login e avisos do Windows</strong>
+            <p id={guardId + '-help'} role="status">{guardText(guard, fingerprint)}</p>
+            {guarded && (guard.outdated || !guarded.current) && <button type="button" className="ui-button remote-change" disabled={busy}
+              onClick={() => setGuarding(true)}>Atualizar o serviço</button>}</div>
+          <button type="button" className="switch" role="switch" aria-checked={Boolean(guarded)} aria-labelledby={guardId} aria-describedby={guardId + '-help'}
+            disabled={busy} onClick={() => guarded ? void perform(() => remoteApi.guard(fingerprint, false)) : setGuarding(true)}><span /></button>
+        </div>}
       </>}
     </div>
     {permission.view && <SystemPermissions native={overview.native} control={permission.control} busy={busy} perform={perform} />}
     {error && <p className="control-feedback" role="alert">{error}</p>}
     <div className="hub-disclosures"><History sessions={overview.sessions.filter(item => item.fingerprint === fingerprint)} /></div>
-    {asking && <PasswordDialog peer={peer} label={label} dismiss={() => setAsking(false)} />}
+    {asking && <PasswordDialog peer={peer} label={label} guarded={Boolean(guarded)} dismiss={() => setAsking(false)}
+      saved={() => { setAsking(false); if (guarded) setGuarding(true); }} />}
+    {guarding && <GuardDialog peer={peer} label={label} update={Boolean(guarded)} dismiss={() => setGuarding(false)} />}
   </>;
 }
 

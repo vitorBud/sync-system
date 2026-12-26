@@ -416,23 +416,23 @@ fn open_firewall(folder: &Path) -> io::Result<()> {
 
 fn work(order: Order, program: &Path) -> Result<(), (&'static str, io::Error)> {
     let at = |step: &'static str| move |problem: io::Error| (step, problem);
-    let owner = person(&order.owner).map_err(at("pessoa"))?;
-    let folder = folder().map_err(at("pasta"))?;
-    let manager = manager().map_err(at("serviços"))?;
-    if let Some(service) = find(&manager).map_err(at("serviço anterior"))? {
-        halt(&service).map_err(at("parar"))?;
+    let owner = person(&order.owner).map_err(at("owner"))?;
+    let folder = folder().map_err(at("folder"))?;
+    let manager = manager().map_err(at("manager"))?;
+    if let Some(service) = find(&manager).map_err(at("previous"))? {
+        halt(&service).map_err(at("stop"))?;
     }
-    copy(program, &folder).map_err(at("copiar"))?;
-    fs::write(folder.join(DATA).join(OWNER), owner).map_err(at("dados"))?;
-    let service = register(&manager, &folder).map_err(at("registrar"))?;
+    copy(program, &folder).map_err(at("copy"))?;
+    fs::write(folder.join(DATA).join(OWNER), owner).map_err(at("data"))?;
+    let service = register(&manager, &folder).map_err(at("register"))?;
     open_firewall(&folder).map_err(at("firewall"))?;
     if let Err(problem) = done(unsafe { StartServiceW(service.0, 0, ptr::null()) }) {
         if code(&problem) != ERROR_SERVICE_ALREADY_RUNNING {
-            return Err(("iniciar", problem));
+            return Err(("start", problem));
         }
     }
-    let mut duct = patiently(knock).map_err(at("conversar"))?;
-    enroll(&mut *duct, order.enrollment).map_err(at("cadastrar"))
+    let mut duct = patiently(knock).map_err(at("talk"))?;
+    enroll(&mut *duct, order.enrollment).map_err(at("enroll"))
 }
 
 fn enroll(duct: &mut dyn crate::remote::guard::Duct, enrollment: Enrollment) -> io::Result<()> {

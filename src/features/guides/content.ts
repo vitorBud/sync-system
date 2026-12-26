@@ -48,7 +48,7 @@ export const guides: Record<GuideTopic, Guide> = {
       { title: 'Aceite do outro lado, ou use a senha', detail: 'Lá, escolha “Só mostrar” ou “Permitir controle” em até 60 segundos. Se você criou uma senha, digite-a no pedido e entre direto.' },
       { title: 'Encerre quando quiser', detail: 'Um aviso com o botão “Encerrar” fica à frente das janelas no computador controlado. O atalho Ctrl + Shift + Alt + X, ou ⌃⌥⌘X no Mac, também encerra.' },
     ],
-    tip: 'Para usar um computador seu de longe, ligue nele “Entrar com senha” e crie a senha. Deixe-o ligado e com a tela desbloqueada: bloqueado, ninguém entra.',
+    tip: 'Para usar um computador seu de longe, ligue nele “Entrar com senha” e crie a senha. No Windows, ligue também “Tela de login e avisos do Windows” para entrar com a tela bloqueada.',
     target: 'devices', action: 'Abrir Dispositivos',
   },
   wol: {
