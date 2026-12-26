@@ -16,6 +16,8 @@ Acrescentar uma fonte envia somente os registros novos e mantém a cópia anteri
 
 O Connect compartilha metadados permitidos de arquivos, projetos, aplicativos, hardware, jogos, sessões resumidas, Git e continuidade. Os resultados recebidos ficam disponíveis offline e indicam a origem e o momento da última sincronização. Uma revogação bloqueia novos acessos imediatamente na máquina que a aplicou. Uma máquina que estiver offline pode ver sua cópia anterior até receber a atualização. **Limpar cópias recebidas** apaga as cópias atuais e mantém o ponto de sincronização para mudanças futuras. Remover o pareamento local apaga também as cópias dessa origem.
 
+A lista de jogos da Biblioteca tem uma permissão própria, por computador e num sentido só. Ela não abre jogos. Veja [games.md](games.md).
+
 Em **Dispositivos**, use **Enviar** para arquivos e **Enviar pasta** para pastas, ou solte os dois na janela do SYNC e escolha o computador. Cada envio aceita até 20 mil itens, com 1 TiB por arquivo e 4 TiB no total. Quem recebe confere origem, nome, quantidade e tamanho, e escolhe a pasta uma vez por envio. O espaço livre é conferido antes de aceitar e a cada retomada. Os envios para um mesmo computador entram numa fila.
 
 Para enviar a partir de uma busca, use **Solicitar arquivo** em um resultado compartilhado de origem online. Na origem, revise a solicitação em **Dispositivos** e confirme o envio. O Connect revalida a autorização, a revisão e o arquivo no disco. O destinatário confirma a pasta ao receber a oferta.

@@ -1,6 +1,6 @@
 # Sync System
 
-O Sync System é um painel de desktop para conectar computadores, despertar o PC gamer pela rede e abrir jogos. A **Visão Geral** mostra este computador e os destinos cadastrados ao redor do SyncOrb. A **Biblioteca** reúne os jogos instalados da Steam, Epic Games e Xbox, com capas, favoritos e atalhos manuais. O aplicativo usa React, TypeScript e Tauri 2/Rust.
+O Sync System é um painel de desktop para conectar computadores, despertar o PC gamer pela rede e abrir jogos. A **Visão Geral** mostra este computador e os destinos cadastrados ao redor do SyncOrb. A **Biblioteca** reúne os jogos instalados de várias plataformas, neste e nos seus outros computadores. O aplicativo usa React, TypeScript e Tauri 2/Rust.
 
 ## Instalar ou atualizar no Windows
 
@@ -31,7 +31,7 @@ Se o Cargo não for encontrado após instalar Rust, reabra o VS Code para atuali
 
 - **Visão Geral** mostra os dispositivos em mapa ou lista. Selecione este computador para ver sua identificação ou um cadastro para conectar pelo RustDesk, editar ou remover. Os controles de Wake-on-LAN ficam em **Dispositivos**.
 - **Dispositivos** reúne acesso remoto, Wake-on-LAN e desligamento do computador local com confirmação.
-- **Biblioteca** detecta jogos instalados e aceita jogos avulsos e pastas.
+- **Biblioteca** encontra jogos da Steam, Epic Games, Xbox, GOG, Ubisoft Connect, EA App e Battle.net, mostra em qual computador cada um está e leva até o acesso remoto. Horas da Steam e medição de tempo são opcionais. Veja [docs/games.md](docs/games.md).
 - **Automações** executa sequências por horário, programa, computador, rede, arquivo novo ou transferência, com autorização para as ações sensíveis. Veja [docs/automations.md](docs/automations.md).
 - **Área de transferência** envia textos, links e imagens entre computadores pareados, por pedido ou automaticamente. Começa desligada. Veja [docs/clipboard.md](docs/clipboard.md).
 - **Armazenamento** mostra o que ocupa espaço nas pastas autorizadas e manda para a Lixeira só o que você confirmar. Veja [docs/storage.md](docs/storage.md).
@@ -74,7 +74,7 @@ Atualize o número da versão em `package.json`, `src-tauri/Cargo.toml` e `src-t
 
 ## Limites do protótipo
 
-Os pacotes de atualização têm assinatura do Tauri. A assinatura de editor do Windows e a notarização da Apple são processos distintos. As rotinas de desligamento local, inicialização com o sistema e detecção automática de jogos são voltadas ao Windows.
+Os pacotes de atualização têm assinatura do Tauri. A assinatura de editor do Windows e a notarização da Apple são processos distintos. O desligamento local e a detecção da maioria das plataformas de jogos são voltados ao Windows. No Mac, a Biblioteca encontra a Steam e os aplicativos de jogos.
 
 ## Tutoriais no aplicativo
 

@@ -80,6 +80,8 @@ O Connect resolve candidatos de conexão em `connect/route.rs` e negocia o TLS e
 
 `workspace` divide projetos. `rules` decide o que pode sair, `scan` lê a pasta, `merge` compara versões, `ground` é o único que toca a pasta, `sync` faz a troca com um diário que termina ou desfaz cada passo depois de uma queda, e `wire` valida o que chega. O outro computador só responde perguntas: não existe mensagem para gravar, excluir ou abrir. `memory/project_git/remote.rs` busca e envia pelo Git com o destino confirmado, sem os comandos que um projeto pode definir. O banco é próprio, e a migração v12 do Connect guarda a permissão por par. [Funcionamento e limites](workspace.md)
 
+`games` monta a Biblioteca. Cada leitor de `readers` roda isolado, e um pânico ou arquivo ilegível vira um aviso daquela plataforma. `library` junta cópias pelo nome, `ledger` guarda coleções, tempos e listas de outros computadores, `tracker` mede o tempo pelo caminho dos programas abertos, `account` fala com a Steam só depois de um clique, e `trip` conduz o percurso até outro computador, com uma evidência por fase. `wire` limita e valida o que chega. O Connect só troca a lista: não existe mensagem para abrir um jogo. A migração v13 guarda a permissão por par. `core/registry` e `core/bundle` leem o registro do Windows e os pacotes do macOS para a Biblioteca e a Memória. [Plataformas e limites](games.md)
+
 ## Validação
 
 - `npm test` verifica capacidades, confirmação, concorrência e tratamento de erros.

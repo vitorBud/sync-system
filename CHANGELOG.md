@@ -2,6 +2,14 @@
 
 ## Não publicado
 
+- Biblioteca refeita: além de Steam, Epic Games e Xbox, encontra jogos da GOG, Ubisoft Connect, EA App e Battle.net no Windows. No Mac, encontra a Steam e os aplicativos marcados como jogos. Se uma plataforma falhar, a tela diz qual e as outras continuam.
+- Os jogos do Xbox passam a ser encontrados. A versão anterior lia o arquivo das pastas do Xbox no formato errado.
+- Um jogo em várias plataformas ou computadores aparece uma vez, com as cópias nos detalhes. Dá para separar quando não é o mesmo.
+- Cada computador pode mostrar os jogos dele aos outros, se você permitir: nome, plataforma e espaço, sem caminhos, horas ou contas.
+- **Jogar lá** vê se o outro computador responde, envia um despertar se for preciso, espera a comunicação e oferece o acesso remoto. Cada fase aparece com o que foi confirmado.
+- Horas e conquistas da Steam pela interface oficial, com a sua chave, guardada no cofre do sistema. O SYNC só consulta quando você pede, e desconectar apaga tudo.
+- Tempo de jogo medido pelo SYNC, desligado no começo e separado das horas da Steam.
+- Coleções, filtros por plataforma e computador, ordem por atividade, tempo ou espaço, e um resumo com o espaço em disco.
 - Workspace: escolha a pasta de um projeto e com quem dividir. O outro computador mostra em "Continuar aqui" onde você parou, a branch, as alterações pendentes, a sua anotação e o que falta para continuar. A Visão Geral mostra o projeto mais recente.
 - "Reabrir sessão" abre a pasta, no VS Code se você quiser, e os aplicativos e páginas escolhidos neste computador. Nenhum computador abre algo no outro.
 - Sincronização de pastas em um ou dois sentidos, desligada no começo, com prévia da primeira cópia, pausa, escolha de subpastas, limite de tamanho e histórico.

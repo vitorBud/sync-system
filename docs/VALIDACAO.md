@@ -287,6 +287,30 @@ Use uma pasta criada para o teste até o W4 passar.
 3. Troque a branch em um deles. **Esperado:** a troca de arquivos espera.
 4. Compare a primeira cópia entre dois clones com `core.autocrlf` diferente. Anote quantos conflitos aparecem.
 
+### G1. Plataformas (Windows)
+1. Com cada launcher que você usa instalado, abra a Biblioteca. **Esperado:** os jogos instalados aparecem uma vez, sem conteúdos extras nem programas que não são jogos. Anote qual plataforma faltou e o que ela mostra de diferente.
+2. Use **Jogar** em um jogo de cada plataforma. **Esperado:** abre o jogo ou o launcher na página dele.
+3. No Mac, confira a Steam e os aplicativos de jogos. **Esperado:** nada que não seja jogo.
+
+### G2. Mesmo jogo em dois lugares (dois computadores)
+1. No PC, permita que o MacBook veja os jogos. No Mac, use **Pedir a lista**. **Esperado:** antes da permissão, a tela diz que o PC não permite. Depois, um jogo que está nos dois aparece uma vez, com as duas cópias.
+2. Separe um jogo e junte de novo. Retire a permissão e peça a lista outra vez. **Esperado:** a cópia da lista some do Mac.
+
+### G3. Conta Steam (qualquer um)
+1. Conecte com a sua chave e compare as horas e as conquistas de três jogos com a Steam. **Esperado:** iguais. Um jogo sem conquistas diz que não tem.
+2. Tente com uma chave errada e com **Detalhes dos jogos** oculto. **Esperado:** cada caso explicado, sem guardar a chave errada.
+3. Desconecte. **Esperado:** horas e conquistas somem. Depois, invalide a chave de teste na página da Steam.
+
+### G4. Tempo medido (Windows e macOS)
+1. Ligue a medição, jogue 10 minutos cronometrados e feche o jogo. **Esperado:** cerca de 10 minutos, com até 1 minuto de diferença. Com o jogo aberto, o cartão diz "Aberto agora".
+2. Repita suspendendo o computador por 5 minutos no meio. **Esperado:** a suspensão não conta.
+
+### G5. Jogar no PC Gamer (MacBook e PC Gamer)
+1. Com o PC ligado e o SYNC aberto, use **Jogar lá**. **Esperado:** responde sem despertar e oferece o acesso remoto.
+2. Com o PC suspenso e depois desligado, repita. **Esperado:** "Despertar: Enviado", espera e confirmação só depois de o SYNC do PC responder. Anote o tempo.
+3. Deixe o PC na tela de senha. **Esperado:** sem confirmação, sem dizer que ele está desligado.
+4. Abra um jogo pelo acesso remoto e anote se dá para jogar.
+
 ### U1. Interface nova (os três)
 1. Abra cada item do menu lateral com a janela grande e depois no tamanho mínimo. **Esperado:** nada cortado, e no tamanho mínimo o menu vira uma coluna de ícones com o nome ao passar o mouse.
 2. Na Visão Geral, compare o mapa com a realidade: um computador ligado com o SYNC aberto, um desligado e um sem Connect. **Esperado:** linha azul e cheia só no primeiro. Selecione cada um e confira as funções listadas.

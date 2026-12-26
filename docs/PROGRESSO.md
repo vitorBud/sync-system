@@ -2,7 +2,7 @@
 
 Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia este arquivo, confira `git status` e `git log` e continue do "Ponto exato".
 
-- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82`, o `aeb28d9`, o `d6d3387` e o `f451641`. As versões 0.7.0 e 0.7.1, com as tags, foram autorizadas uma a uma. Novos envios, tags e versões precisam de um novo pedido. Sem merge na `main`.
+- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82`, o `aeb28d9`, o `d6d3387`, o `f451641` e, em 26/12/2026, o `712d645`. As versões 0.7.0 e 0.7.1, com as tags, foram autorizadas uma a uma. Novos envios, tags e versões precisam de um novo pedido. Sem merge na `main`.
 - **Ambiente desta execução:** MacBook com Apple Silicon. O código exclusivo do Windows tem os tipos conferidos por `scripts/check-windows.sh`, sem execução dos testes.
 
 ## Etapas
@@ -18,14 +18,14 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | 6 | Connect pela internet | Concluída no código em 25/12/2026; redes reais e servidor publicado pendentes (N1 a N4) |
 | 7 | Acesso remoto próprio | Concluída no código em 25/12/2026; Windows experimental; computadores reais pendentes (E1 a E5) |
 | 8 | Armazenamento | Concluída no código em 25/12/2026; validação física pendente (L1 a L4) |
-| 9 | Workspace | Concluída no código em 25/12/2026, sem envio; validação física pendente (W1 a W6) |
-| 10 | Jogos | Não iniciada |
+| 9 | Workspace | Concluída no código em 25/12/2026; validação física pendente (W1 a W6) |
+| 10 | Jogos | Concluída no código em 26/12/2026, sem envio; validação física pendente (G1 a G5) |
 | 11 | Qualidade | Não iniciada |
 | 12 | Preparação da 1.0 | Não iniciada |
 
 ## Ponto exato
 
-Etapa 9 concluída no código, só em commits locais. O último envio foi o `f451641`, com a tag `v0.7.1`, autorizada em 25/12/2026. Enviar a etapa 9, criar outra tag ou publicar precisa de um novo pedido. Próximo: etapa 10, Jogos, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 10 concluída no código, só em commits locais. O último envio foi o `712d645`, com a etapa 9, sem versão nova. A última versão publicada é a 0.7.1. Enviar a etapa 10, criar outra tag ou publicar precisa de um novo pedido. Próximo: etapa 11, Qualidade, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## CI do GitHub
 
@@ -40,6 +40,7 @@ Etapa 9 concluída no código, só em commits locais. O último envio foi o `f45
 | 25/12/2026, `d6d3387` | Aprovado: 271 aprovados e 1 ignorado | Aprovado: 279 aprovados e 1 ignorado |
 | 25/12/2026, `83925bf` | Reprovado: 269 aprovados, 2 reprovados e 1 ignorado. O mesmo commit passou no Windows pela tag `v0.7.0` | Aprovado |
 | 25/12/2026, `f451641` | Aprovado | Aprovado |
+| 26/12/2026, `712d645` | Aprovado: 317 aprovados e 1 ignorado | Aprovado: 326 aprovados e 1 ignorado, na segunda tentativa |
 
 No `83925bf`, os dois testes falharam só em uma das duas execuções. A limpeza recusou uma pasta como alterada. A causa mais provável é a data atrasada que a listagem do Windows pode trazer, e a conferência agora consulta cada item diretamente. O pareamento não concluiu em 12 segundos, sem causa confirmada: não se repetiu em 16 rodadas com carga no macOS. O teste agora espera 40 segundos, dentro do prazo real de 75, e mostra o motivo de cada lado.
 
@@ -56,7 +57,7 @@ As duas falhas do `25b5d82` foram esperas esgotadas de 12 segundos, com o servid
 
 O `aeb28d9`, com as etapas 6 e 7, passou nos dois sistemas. O `d6d3387`, com a etapa 8, também passou nos dois. Lá, o teste da Lixeira do sistema enviou um arquivo e uma pasta, que saíram do lugar. Ele não abre a Lixeira para conferir nem restaura os itens: isso fica para o L2, com arquivos criados para o teste, antes de usar a limpeza com dados reais.
 
-A 0.7.1 foi publicada em 25/12/2026 para os dois sistemas. Na primeira tentativa, o GitHub não conseguiu uma máquina macOS. Só esse job foi refeito, sobre o mesmo commit e o mesmo rascunho.
+A 0.7.1 foi publicada em 25/12/2026 para os dois sistemas. Na primeira tentativa, o GitHub não conseguiu uma máquina macOS. Só esse job foi refeito, sobre o mesmo commit e o mesmo rascunho. O mesmo aconteceu com o `712d645`.
 
 ## Linha de base (24/12/2026, macOS ARM64)
 
@@ -232,6 +233,28 @@ A 0.7.1 foi publicada em 25/12/2026 para os dois sistemas. Na primeira tentativa
 
 **Não executado:** dois computadores reais, qualquer execução no Windows, servidor Git real, abertura do VS Code pela tela, WKWebView e WebView2 instalados e leitor de tela.
 
+## Etapa 10. Jogos
+
+| Item | Situação |
+| --- | --- |
+| 1. Descoberta local | Implementada: GOG, Ubisoft Connect, EA App e Battle.net no Windows; Steam, aplicativos de jogos e seletor nativo no macOS. Leitores isolados. A Epic ganhou o teste que faltava. Nenhum launcher do Windows foi testado de verdade: G1 |
+| 2. Computador de cada jogo | Implementado, com permissão por computador e o mesmo jogo unificado pelo nome |
+| 3. Horas e conquistas | Implementadas para a Steam, com chave e consentimento. Testadas com uma Steam simulada, sem conta real: G3. Nas outras não há fonte oficial aberta |
+| 4. Tempo medido | Implementado, desligado no começo e separado do informado pela Steam |
+| 5. Organização | Implementada: última atividade, resumo, coleções, filtros, ordem, capas ausentes e espaço, medido como no Armazenamento |
+| 6. Jogar no PC Gamer | Implementado em quatro fases, cada uma com a própria evidência. Testado com um computador simulado: G5 |
+| 7. `docs/games.md` | Escrito, com a avaliação do Spotify |
+
+**Pronto quando:** cada leitor tem teste. A amostra da Steam veio da estrutura real deste Mac, sem dados da pessoa. As outras foram reproduzidas de projetos abertos que leem os mesmos arquivos, listados em [games.md](games.md).
+
+**Verificações (26/12/2026, macOS ARM64):** `npm test` 118 aprovados; `npm run build` passou (pacote principal com 763,36 kB, com o aviso acima de 500 kB); `cargo check --locked` passou, com 3 avisos já existentes; `cargo test --locked --lib` 362 aprovados e 1 ignorado; `scripts/check-windows.sh` passou, somente tipos; `git diff --check` limpo. A compilação de depuração abriu por 14 segundos com identificador e pasta pessoal temporários e criou os oito bancos íntegros, com o dos jogos na versão 1 e o do Connect na 13. A Biblioteca não foi aberta nessa execução.
+
+**Verificado no Chromium, com dados simulados:** as quatro abas, a Biblioteca vazia e cheia, detalhes, erro dentro do diálogo, filtros, conta Steam, todas as fases do percurso e a central de comandos, em 1160×760 e em 760×540 com movimento reduzido, sem estouro nem erro no console. Chaves de computadores, caminhos e SteamID não aparecem no documento antes de **Mostrar informação**.
+
+**Corrigido no caminho:** o leitor do Xbox tratava um arquivo binário como texto e nunca encontrou jogos. O leitor da Steam podia trocar o nome do jogo pelo de um item interno. Ao desconectar a Steam, a chave agora sai primeiro: antes, uma falha do cofre a deixaria guardada sem aparecer na tela.
+
+**Não executado:** launchers reais no Windows, conta Steam real, medição com um jogo aberto, despertar de um computador, dois computadores reais, WKWebView e WebView2 instalados e leitor de tela.
+
 ## Redesenho da interface
 
 Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel escuro com brilho laranja e esfera em malha, e um mapa em constelação com nós azuis e violeta. Elas serviram de direção, sem copiar telas, textos ou marcas.
@@ -330,6 +353,12 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | 9 | O Git recusa projetos com comandos próprios ou verificação antes do envio | Rodar esses programas pelo SYNC seria executar algo que a pessoa não viu. |
 | 9 | Dividir começa em "Só mostrar onde parei" | É a opção que não copia nada. |
 | 9 | O Workspace fica fora das automações e do Assistente | Nenhuma cópia ou decisão acontece por um pedido que não veio da tela. |
+| 10 | A lista cifrada do EA App não é aberta | Seria contornar uma proteção. Os programas instalados e o arquivo do instalador bastam para a maioria dos jogos. |
+| 10 | Horas da Steam e tempo medido nunca são somados | Podem contar a mesma partida, e a soma seria inventada. |
+| 10 | A Steam só é consultada com um clique | Os termos dela pedem isso, e nada sai do computador sem a pessoa saber. |
+| 10 | O mesmo jogo é reconhecido pelo nome, com a opção de separar | Não existe um número comum às plataformas. A pessoa corrige quando o nome engana. |
+| 10 | O outro computador só recebe a lista, sem um pedido para abrir jogos | Abrir programas de longe já tem um caminho com consentimento: o acesso remoto. |
+| 10 | O percurso não abre o acesso remoto sozinho | O pedido tem as próprias escolhas, e o outro lado precisa aceitar. |
 | UI | Laranja para a ação da pessoa, azul e violeta para dados e conexão | Uma cor por significado deixa claro onde clicar. |
 | UI | Azul e violeta nunca separam estados sozinhos | São próximos para quem não distingue bem as cores. Forma, traço e texto também mudam. |
 | UI | O mapa só mostra o que o SYNC confirmou | Um mapa bonito com ligações inventadas enganaria. |

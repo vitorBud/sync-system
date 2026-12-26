@@ -24,7 +24,7 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 | 0.6.0 | Remote | Publicada na 0.7.0, em validação; Windows experimental | Transporte e permissões maduros |
 | 0.7.0 | Storage | Publicada na 0.7.0, em validação | Personal Index ampliado |
 | 0.8.0 | Workspace | Implementada, sem publicação; validação física pendente | Memory, Connect e Git |
-| Contínua | Gaming | Parcial | APIs oficiais de cada plataforma |
+| Contínua | Gaming | Implementada, sem publicação; validação física pendente | APIs oficiais de cada plataforma |
 | 0.9.0 | Optimization | Planejada | Funcionalidades principais prontas |
 | 1.0.0 | Primeiro lançamento estável | Planejada | Todos os critérios de estabilidade |
 
@@ -168,8 +168,9 @@ Pesquisa prévia: APIs do Windows, ScreenCaptureKit, WebRTC, QUIC, travessia de 
 
 Acompanha as outras versões, sempre por meios oficiais.
 
-- **Existe hoje:** Steam, Epic, Xbox, pastas e cadastro manual no Windows; capas, favoritos e busca.
-- **A investigar:** GOG, Ubisoft Connect, EA App, Battle.net, jogos do macOS e Steam Deck; horas jogadas, conquistas e computador de origem. Spotify fica para avaliação posterior.
+- **Existe hoje:** Steam, Epic, Xbox, GOG, Ubisoft Connect, EA App e Battle.net no Windows; Steam e aplicativos de jogos no macOS; pastas e cadastro manual; capas, favoritos, coleções, computador de origem, horas e conquistas da Steam, tempo medido pelo SYNC e o percurso até o acesso remoto. Funcionamento em [games.md](games.md).
+- **Falta:** conferir cada launcher num PC real (G1 a G5) e Steam Deck, que depende de uma versão para Linux.
+- **Spotify:** avaliado e fora por enquanto, pelos limites de acesso da plataforma.
 
 O SYNC não estima conquistas, horas ou disponibilidade que a plataforma não informar.
 
