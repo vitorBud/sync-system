@@ -1,3 +1,5 @@
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+use std::collections::BTreeSet;
 use std::{
     collections::BTreeMap,
     fs::{self, Metadata, ReadDir},
@@ -24,6 +26,12 @@ use crate::memory::{
 };
 
 const BATCH: usize = 48;
+/// Uma pasta que chegou inteira é lida sozinha até este tamanho. Acima, a raiz é reconciliada.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+const ARRIVED: usize = 512;
+/// Espera entre duas releituras completas pedidas por excesso de avisos.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+const RECONCILE_EVERY: Duration = Duration::from_secs(120);
 const SKIP_EXAMPLES: usize = 20;
 const OFFLINE_RECONCILE_DELAY_MS: i64 = 15_000;
 const UNAVAILABLE_RETRY_MS: i64 = 120_000;
@@ -495,6 +503,56 @@ struct Changes {
     added: Vec<PathBuf>,
 }
 
+/// O aviso interessa ao índice? Compilar um projeto ou instalar dependências gera milhares de avisos
+/// em pastas que o índice nem lê.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn concerns(roots: &BTreeSet<PathBuf>, path: &Path) -> bool {
+    roots
+        .iter()
+        .filter_map(|root| filesystem::relative_under(path, root))
+        .any(|relative| relative.as_os_str().is_empty() || filesystem::indexable(&relative))
+}
+
+/// Algo chegou neste lugar, ou só mudou ali? Uma pasta que mudou não precisa ser lida: o que mudou
+/// dentro dela tem o próprio aviso.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn arrived(kind: &notify::EventKind) -> bool {
+    use notify::{event::ModifyKind, EventKind};
+    match kind {
+        EventKind::Access(_) => false,
+        EventKind::Modify(ModifyKind::Name(_)) => true,
+        EventKind::Modify(_) => false,
+        _ => true,
+    }
+}
+
+/// Os arquivos de uma pasta que chegou inteira, ou nada quando ela é grande demais.
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn inside(root: &Path, relative: &Path, policy: &filesystem::Policy) -> Option<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    let mut folders = vec![relative.to_owned()];
+    let mut seen = 0;
+    while let Some(folder) = folders.pop() {
+        for item in reader(root, &folder).ok()? {
+            seen += 1;
+            if seen > ARRIVED || folder.components().count() >= 32 {
+                return None;
+            }
+            let item = item.ok()?;
+            let relative = folder.join(item.file_name());
+            if policy.excluded_path(&root.join(&relative)) {
+                continue;
+            }
+            match filesystem::index_metadata(root, &relative) {
+                Ok(Some(meta)) if meta.is_dir() => folders.push(relative),
+                Ok(Some(meta)) if meta.is_file() => files.push(relative),
+                _ => {}
+            }
+        }
+    }
+    Some(files)
+}
+
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 fn incremental(
     service: &MemoryService,
@@ -535,7 +593,18 @@ fn incremental(
                     entries.push((entry, path.clone()))
                 }
             }
-            Ok(Some(meta)) if meta.is_dir() => full = true,
+            Ok(Some(meta)) if meta.is_dir() => match inside(root, &relative, &policy) {
+                Some(files) => {
+                    for file in files {
+                        if let Ok(Some(meta)) = filesystem::index_metadata(root, &file) {
+                            if let Some(entry) = indexed_file(root, &file, &meta) {
+                                entries.push((entry, root.join(&file)));
+                            }
+                        }
+                    }
+                }
+                None => full = true,
+            },
             Ok(None) => missing.push(filesystem::path_key(&relative)),
             _ => {}
         }
@@ -613,20 +682,24 @@ fn mark_unavailable(service: &MemoryService, job: &IndexSource) -> MemoryResult<
 #[cfg(any(target_os = "windows", target_os = "macos"))]
 pub(crate) fn run(app: AppHandle, service: MemoryService) {
     use crate::core::events::{Event as AppEvent, Events};
-    use notify::{Config, Event, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
-    use std::{
-        collections::BTreeSet,
-        sync::{
-            atomic::{AtomicBool, Ordering},
-            mpsc, Arc,
-        },
+    use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc, RwLock,
     };
     let events = app.state::<Events>().inner().clone();
     let (tx, rx) = mpsc::sync_channel::<notify::Result<Event>>(256);
     let overflow = Arc::new(AtomicBool::new(false));
     let notify_overflow = overflow.clone();
+    let watching = Arc::new(RwLock::new(BTreeSet::<PathBuf>::new()));
+    let interests = watching.clone();
     let mut watcher = RecommendedWatcher::new(
-        move |event| {
+        move |event: notify::Result<Event>| {
+            if let (Ok(event), Ok(roots)) = (&event, interests.read()) {
+                if !event.need_rescan() && !event.paths.iter().any(|path| concerns(&roots, path)) {
+                    return;
+                }
+            }
             if tx.try_send(event).is_err() {
                 notify_overflow.store(true, Ordering::Release);
             }
@@ -637,6 +710,7 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
     let mut watched = BTreeSet::new();
     let mut paths = BTreeSet::new();
     let mut next = Instant::now() + Duration::from_secs(12);
+    let mut next_full = Instant::now();
     let mut recovered = false;
     let mut suspended = false;
     let mut root_check = Instant::now() + Duration::from_secs(30);
@@ -695,6 +769,9 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
                     .collect::<BTreeSet<_>>();
                 for removed in watched.difference(&roots).cloned().collect::<Vec<_>>() {
                     let _ = watcher.unwatch(&removed);
+                    if let Ok(mut watching) = watching.write() {
+                        watching.remove(&removed);
+                    }
                     watched.remove(&removed);
                 }
                 for root in roots.difference(&watched).cloned().collect::<Vec<_>>() {
@@ -705,6 +782,11 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
                                 .validate_root(&root)
                         })
                         .is_ok();
+                    if authorized {
+                        if let Ok(mut watching) = watching.write() {
+                            watching.insert(root.clone());
+                        }
+                    }
                     if authorized && watcher.watch(&root, RecursiveMode::Recursive).is_ok() {
                         watched.insert(root);
                     }
@@ -712,8 +794,14 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
             }
             for message in rx.try_iter().take(256) {
                 if let Ok(event) = message {
-                    if !matches!(event.kind, EventKind::Access(_)) {
+                    if event.need_rescan() {
+                        overflow.store(true, Ordering::Release);
+                    } else if !event.kind.is_access() {
+                        let arrived = arrived(&event.kind);
                         for path in event.paths {
+                            if !concerns(&watched, &path) || !arrived && path.is_dir() {
+                                continue;
+                            }
                             if paths.len() < 256 {
                                 paths.insert(path);
                             } else {
@@ -728,7 +816,12 @@ pub(crate) fn run(app: AppHandle, service: MemoryService) {
             }
             if Instant::now() >= next {
                 next = Instant::now() + Duration::from_secs(12);
-                let reconcile = overflow.swap(false, Ordering::AcqRel);
+                // Enquanto espera, os avisos seguintes continuam atualizando arquivo por arquivo.
+                let reconcile =
+                    Instant::now() >= next_full && overflow.swap(false, Ordering::AcqRel);
+                if reconcile {
+                    next_full = Instant::now() + RECONCILE_EVERY;
+                }
                 let changes = std::mem::take(&mut paths).into_iter().collect::<Vec<_>>();
                 let mut updated = false;
                 let mut unavailable = false;
@@ -984,6 +1077,63 @@ mod tests {
     }
 
     #[test]
+    fn noisy_folders_do_not_reach_the_index() {
+        use notify::{
+            event::{CreateKind, DataChange, ModifyKind, RenameMode},
+            EventKind,
+        };
+        let (_temp, docs, _service) = setup();
+        let roots = BTreeSet::from([docs.clone()]);
+        for path in [
+            "app/node_modules/a/index.js",
+            "app/.git/index",
+            "app/target/x.o",
+        ] {
+            assert!(!concerns(&roots, &docs.join(path)), "{path}");
+        }
+        assert!(!concerns(&roots, Path::new("/outro/lugar.txt")));
+        assert!(concerns(&roots, &docs.join("app/src/main.rs")));
+        assert!(concerns(&roots, &docs));
+        assert!(arrived(&EventKind::Create(CreateKind::Any)));
+        assert!(arrived(&EventKind::Modify(ModifyKind::Name(
+            RenameMode::To
+        ))));
+        assert!(!arrived(&EventKind::Modify(ModifyKind::Any)));
+        assert!(!arrived(&EventKind::Modify(ModifyKind::Data(
+            DataChange::Any
+        ))));
+    }
+
+    #[test]
+    fn a_folder_that_arrives_whole_is_read_without_rescanning_the_root() {
+        let (_temp, docs, service) = setup();
+        fs::write(docs.join("antigo.txt"), b"a").unwrap();
+        service
+            .authorize_index(IndexKind::Files, Some(&docs), true, CONSENT)
+            .unwrap();
+        let job = claim(&service).unwrap().unwrap();
+        scan_files(&service, &job).unwrap();
+        let ready = || service.index_sources().unwrap().remove(0);
+        let folder = docs.join("Viagem");
+        fs::create_dir_all(folder.join("fotos/node_modules")).unwrap();
+        fs::write(folder.join("roteiro.pdf"), b"a").unwrap();
+        fs::write(folder.join("fotos/praia.jpg"), b"a").unwrap();
+        fs::write(folder.join("fotos/node_modules/x.js"), b"a").unwrap();
+        let changes = incremental(&service, &ready(), &[folder.clone()], false).unwrap();
+        assert_eq!(changes.added.len(), 2);
+        assert_eq!((ready().state.as_str(), ready().scanned), ("ready", 3));
+
+        // Grande demais para ler no meio do caminho: a raiz volta para a fila.
+        let many = docs.join("Muitos");
+        fs::create_dir(&many).unwrap();
+        for number in 0..=ARRIVED {
+            fs::write(many.join(format!("{number}.txt")), b"a").unwrap();
+        }
+        incremental(&service, &ready(), &[many], false).unwrap();
+        assert_eq!(ready().state, "queued");
+    }
+
+    #[test]
     fn indexed_files_page_through_a_synthetic_collection() {
         index_paging_fixture(2000);
     }
@@ -991,6 +1141,79 @@ mod tests {
     #[test]
     fn index_search_remains_paginated_at_ten_thousand_files() {
         index_paging_fixture(10_000);
+    }
+
+    /// A maior coleção prometida, em duas pastas. Demora: rode com
+    /// `cargo test --release --lib cem_mil -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "cria 100 mil arquivos"]
+    fn cem_mil_arquivos_dentro_das_metas() {
+        let (temp, docs, service) = setup();
+        for (folder, count) in [("A", 50_000), ("B", 50_000)] {
+            let root = docs.join(folder);
+            for group in 0..count / 500 {
+                let inner = root.join(format!("grupo-{group}"));
+                fs::create_dir_all(&inner).unwrap();
+                for number in 0..500 {
+                    let name = format!("{folder}-{group}-relatorio-{number}.pdf");
+                    fs::write(inner.join(name), b"a").unwrap();
+                }
+            }
+            service
+                .authorize_index(IndexKind::Files, Some(&root), true, CONSENT)
+                .unwrap();
+        }
+        let timed = |label: &str, work: &mut dyn FnMut()| {
+            let start = Instant::now();
+            work();
+            println!("{label}: {:?}", start.elapsed());
+            start.elapsed()
+        };
+        timed("primeira leitura", &mut || {
+            while let Some(job) = claim(&service).unwrap() {
+                scan_files(&service, &job).unwrap();
+            }
+        });
+        assert_eq!(
+            service
+                .index_sources()
+                .unwrap()
+                .iter()
+                .map(|s| s.scanned)
+                .sum::<i64>(),
+            100_000
+        );
+        let search = |term: &str| {
+            let query = IndexQuery {
+                term: term.into(),
+                ..Default::default()
+            };
+            service.index_search(query).unwrap().entities.len()
+        };
+        let mut worst = Duration::ZERO;
+        for term in ["", "relatorio", "b-99-relatorio-499", "nada disso existe"] {
+            worst = worst.max(timed(&format!("busca \"{term}\""), &mut || {
+                search(term);
+            }));
+        }
+        let source = service.index_sources().unwrap().remove(0);
+        let changed = docs.join("A/grupo-1/A-1-relatorio-1.pdf");
+        fs::write(&changed, b"novo").unwrap();
+        let one = timed("um arquivo alterado", &mut || {
+            incremental(&service, &source, &[changed.clone()], false).unwrap();
+        });
+        let size: u64 = fs::read_dir(temp.path().join("storage"))
+            .unwrap()
+            .map(|entry| entry.unwrap().metadata().unwrap().len())
+            .sum();
+        println!("banco: {} MiB", size >> 20);
+        if !cfg!(debug_assertions) {
+            assert!(worst < Duration::from_millis(500), "busca lenta: {worst:?}");
+            assert!(
+                one < Duration::from_millis(250),
+                "atualização lenta: {one:?}"
+            );
+        }
     }
 
     fn index_paging_fixture(count: usize) {

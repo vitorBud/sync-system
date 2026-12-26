@@ -398,12 +398,16 @@ fn relative_ok(path: &Path, allow_temporary_leaf: bool) -> bool {
     true
 }
 
-pub(crate) fn index_metadata(root: &Path, relative: &Path) -> MemoryResult<Option<Metadata>> {
-    if !relative_ok(relative, false)
-        || relative
+/// O índice aceita este caminho só pelo nome? Pastas geradas, ocultas e sensíveis ficam de fora.
+pub(crate) fn indexable(relative: &Path) -> bool {
+    relative_ok(relative, false)
+        && !relative
             .components()
             .any(|part| sensitive_name(&part.as_os_str().to_string_lossy().to_ascii_lowercase()))
-    {
+}
+
+pub(crate) fn index_metadata(root: &Path, relative: &Path) -> MemoryResult<Option<Metadata>> {
+    if !indexable(relative) {
         return Err(MemoryError::InvalidFolder);
     }
     let before = inspect(root, relative)?;

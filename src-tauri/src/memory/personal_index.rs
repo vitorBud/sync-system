@@ -516,7 +516,8 @@ impl MemoryService {
             let mut statement = connection.prepare_cached(&format!(
                 "{ENTITIES} WHERE (:kind IS NULL OR e.kind=:kind) AND (:project IS NULL OR e.project=:project)
                 AND (:device IS NULL OR e.device=:device)
-                AND (:term='' OR memory_matches(e.search_text || ' ' || memory_index_fold(COALESCE(p.name,'')),:term))
+                AND (:term='' OR memory_index_matches(e.search_text,:term)
+                    OR p.name IS NOT NULL AND memory_index_matches(e.search_text || ' ' || memory_index_fold(p.name),:term))
                 ORDER BY CASE WHEN :term='' THEN 0 WHEN coalesce(e.name_folded,memory_index_fold(e.name))=:term THEN 0
                     WHEN instr(coalesce(e.name_folded,memory_index_fold(e.name)),:term)=1 THEN 1
                     WHEN instr(coalesce(e.name_folded,memory_index_fold(e.name)),:term)>0 THEN 2 ELSE 3 END,
@@ -629,6 +630,17 @@ pub(super) fn register_functions(connection: &Connection) -> MemoryResult<()> {
         1,
         FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
         |args| Ok(fold(&args.get::<String>(0)?)),
+    )?;
+    // O índice guarda o texto já normalizado. Repetir isso em cada item triplicava a busca.
+    connection.create_scalar_function(
+        "memory_index_matches",
+        2,
+        FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
+        |args| {
+            let text = args.get_raw(0).as_str()?;
+            let term = args.get_raw(1).as_str()?;
+            Ok(term.split_whitespace().all(|part| text.contains(part)))
+        },
     )?;
     Ok(())
 }
