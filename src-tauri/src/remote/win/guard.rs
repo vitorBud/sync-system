@@ -43,6 +43,12 @@ pub(crate) fn installed() -> bool {
     folder().is_ok_and(|folder| folder.join(PROGRAM).is_file())
 }
 
+/// A área que está à mostra, vista por quem roda o teste.
+#[cfg(test)]
+pub(crate) fn front() -> Option<String> {
+    desktop::current()
+}
+
 #[cfg(test)]
 pub(crate) fn log() -> String {
     folder()

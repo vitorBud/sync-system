@@ -394,11 +394,11 @@ fn before_anyone_signs_in_the_service_answers_and_then_hands_over() {
 
 /// Instala o serviço de verdade, mostra a tela, bloqueia o Windows e continua mostrando. Precisa
 /// de um computador descartável e de um administrador: só roda no CI, com o programa pronto em
-/// `SYNC_GUARD_PROGRAM`. O vídeo de cada parte vai para `SYNC_GUARD_FILMS`.
+/// `SYNC_GUARD_PROGRAM` e a senha da conta em `SYNC_GUARD_LOGIN`. O vídeo de cada parte vai para `SYNC_GUARD_FILMS`.
 #[cfg(windows)]
 #[test]
 #[ignore = "instala um serviço no Windows"]
-fn the_installed_service_shows_the_locked_screen() {
+fn the_installed_service_shows_the_locked_screen_and_unlocks_it() {
     use crate::remote::win::guard;
     use windows_sys::Win32::System::Shutdown::LockWorkStation;
 
@@ -468,6 +468,31 @@ fn the_installed_service_shows_the_locked_screen() {
     assert!(after > before + 3, "{before} e {after} quadros");
     assert!(!rig.event("\"ended\""));
     assert!(rig.host.active().is_some());
+    assert_ne!(guard::front().as_deref(), Some("Default"));
+
+    // A pessoa digita a senha do Windows de longe, como faria no teclado dele.
+    let login = std::env::var("SYNC_GUARD_LOGIN").expect("SYNC_GUARD_LOGIN");
+    let press = |code: &str| {
+        for down in [true, false] {
+            let code = code.into();
+            let gesture = Gesture::Key { code, down };
+            rig.viewer.send(vec![Message::Gesture { gesture }]).unwrap();
+        }
+        thread::sleep(Duration::from_secs(3));
+    };
+    press("Space");
+    for letter in login.chars() {
+        let text = letter.to_string();
+        let gesture = Gesture::Text { text };
+        rig.viewer.send(vec![Message::Gesture { gesture }]).unwrap();
+        thread::sleep(Duration::from_millis(60));
+    }
+    film("senha.h264");
+    press("Enter");
+    moving(8);
+    film("desbloqueada.h264");
+    assert_eq!(guard::front().as_deref(), Some("Default"));
+    assert!(!rig.event("\"ended\""));
 
     rig.own.press_stop();
     wait_for(|| rig.event("\"end\":\"local\"").then_some(()));

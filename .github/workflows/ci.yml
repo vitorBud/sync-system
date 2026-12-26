@@ -44,17 +44,25 @@ jobs:
       - run: npm run build
       - run: npm test
       # O serviço da tela de login só existe no Windows. A máquina do CI é descartável: ele é
-      # instalado de verdade, mostra a tela, o Windows é bloqueado e o serviço é retirado.
+      # instalado de verdade, mostra a tela, o Windows é bloqueado e desbloqueado de longe, com uma
+      # senha criada só para isto, e o serviço é retirado.
       - name: Tela de login no Windows
         if: runner.os == 'Windows'
         shell: bash
+        env:
+          MSYS_NO_PATHCONV: '1'
         run: |
           mkdir -p "$RUNNER_TEMP/films"
+          SYNC_GUARD_LOGIN="Aa1-$(openssl rand -hex 8)"
+          echo "::add-mask::$SYNC_GUARD_LOGIN"
+          export SYNC_GUARD_LOGIN
+          net user "$USERNAME" "$SYNC_GUARD_LOGIN" > /dev/null
+          reg add 'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' /v DisableCAD /t REG_DWORD /d 1 /f
           cargo build --locked --manifest-path src-tauri/Cargo.toml --bins
           SYNC_GUARD_PROGRAM="$(cygpath -w "$PWD/src-tauri/target/debug/sync-system.exe")" \
           SYNC_GUARD_FILMS="$(cygpath -w "$RUNNER_TEMP/films")" \
           cargo test --locked --manifest-path src-tauri/Cargo.toml --lib \
-            the_installed_service_shows_the_locked_screen -- --ignored --nocapture
+            the_installed_service_shows_the_locked_screen_and_unlocks_it -- --ignored --nocapture
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && runner.os == 'Windows'
