@@ -23,7 +23,7 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 | 0.5.0 | Clipboard | Publicada na 0.7.0, em validação | Connect estável |
 | 0.6.0 | Remote | Publicada na 0.7.0, em validação; Windows experimental | Transporte e permissões maduros |
 | 0.7.0 | Storage | Publicada na 0.7.0, em validação | Personal Index ampliado |
-| 0.8.0 | Workspace | Planejada | Memory, Connect e Git |
+| 0.8.0 | Workspace | Implementada, sem publicação; validação física pendente | Memory, Connect e Git |
 | Contínua | Gaming | Parcial | APIs oficiais de cada plataforma |
 | 0.9.0 | Optimization | Planejada | Funcionalidades principais prontas |
 | 1.0.0 | Primeiro lançamento estável | Planejada | Todos os critérios de estabilidade |
@@ -159,6 +159,8 @@ Pesquisa prévia: APIs do Windows, ScreenCaptureKit, WebRTC, QUIC, travessia de 
 - Projetos e contextos compartilhados, reabertura de sessões e integração com editores e Git.
 - Sincronização seletiva de pastas, com conflitos e histórico.
 - Diferenças de caminho entre Windows e macOS tratadas.
+
+**Estado:** implementado na `feat/sync-1.0`, com validação real pendente (W1 a W6). Funcionamento em [workspace.md](workspace.md).
 
 **Pronto quando:** um projeto iniciado no PC pode ser retomado no MacBook sem sobrescrever alterações e sem compartilhar credenciais.
 

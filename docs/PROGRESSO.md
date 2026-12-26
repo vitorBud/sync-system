@@ -2,7 +2,7 @@
 
 Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia este arquivo, confira `git status` e `git log` e continue do "Ponto exato".
 
-- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82`, o `aeb28d9` e o `d6d3387`. Novos envios precisam de um novo pedido. Sem merge, tag ou mudança de versão.
+- **Branch:** `feat/sync-1.0`, criada a partir da `origin/main` na v0.2.3 (`f12dcff`). Enviada ao GitHub em 24/12/2026, a pedido do usuário, até o commit `5df8a49`, e em 25/12/2026, até o `1cbfd56`, o `86cc6f9`, o `a6c5051`, o `25b5d82`, o `aeb28d9`, o `d6d3387` e o `f451641`. As versões 0.7.0 e 0.7.1, com as tags, foram autorizadas uma a uma. Novos envios, tags e versões precisam de um novo pedido. Sem merge na `main`.
 - **Ambiente desta execução:** MacBook com Apple Silicon. O código exclusivo do Windows tem os tipos conferidos por `scripts/check-windows.sh`, sem execução dos testes.
 
 ## Etapas
@@ -18,14 +18,14 @@ Acompanha a execução de [MEGA_PROMPT.md](MEGA_PROMPT.md). Para retomar: leia e
 | 6 | Connect pela internet | Concluída no código em 25/12/2026; redes reais e servidor publicado pendentes (N1 a N4) |
 | 7 | Acesso remoto próprio | Concluída no código em 25/12/2026; Windows experimental; computadores reais pendentes (E1 a E5) |
 | 8 | Armazenamento | Concluída no código em 25/12/2026; validação física pendente (L1 a L4) |
-| 9 | Workspace | Não iniciada |
+| 9 | Workspace | Concluída no código em 25/12/2026, sem envio; validação física pendente (W1 a W6) |
 | 10 | Jogos | Não iniciada |
 | 11 | Qualidade | Não iniciada |
 | 12 | Preparação da 1.0 | Não iniciada |
 
 ## Ponto exato
 
-Etapa 8 concluída no código, enviada até o `d6d3387` e aprovada no CI dos dois sistemas. Em 25/12/2026, o usuário pediu a publicação da atualização para todos os aparelhos: versão 0.7.0, pela tag `v0.7.0` nesta branch, sem merge na `main`. Pediu também o redesenho da interface antes da etapa 9, publicado como 0.7.1 depois de nova autorização, pela tag `v0.7.1`. Outra publicação precisa de um novo pedido. Próximo: etapa 9, Workspace, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
+Etapa 9 concluída no código, só em commits locais. O último envio foi o `f451641`, com a tag `v0.7.1`, autorizada em 25/12/2026. Enviar a etapa 9, criar outra tag ou publicar precisa de um novo pedido. Próximo: etapa 10, Jogos, item 1. Ao testar neste Mac, limite as compilações (`CARGO_BUILD_JOBS=2`) e não rode modelos locais grandes.
 
 ## CI do GitHub
 
@@ -39,6 +39,7 @@ Etapa 8 concluída no código, enviada até o `d6d3387` e aprovada no CI dos doi
 | 25/12/2026, `aeb28d9` | Aprovado: 247 aprovados e 1 ignorado | Aprovado |
 | 25/12/2026, `d6d3387` | Aprovado: 271 aprovados e 1 ignorado | Aprovado: 279 aprovados e 1 ignorado |
 | 25/12/2026, `83925bf` | Reprovado: 269 aprovados, 2 reprovados e 1 ignorado. O mesmo commit passou no Windows pela tag `v0.7.0` | Aprovado |
+| 25/12/2026, `f451641` | Aprovado | Aprovado |
 
 No `83925bf`, os dois testes falharam só em uma das duas execuções. A limpeza recusou uma pasta como alterada. A causa mais provável é a data atrasada que a listagem do Windows pode trazer, e a conferência agora consulta cada item diretamente. O pareamento não concluiu em 12 segundos, sem causa confirmada: não se repetiu em 16 rodadas com carga no macOS. O teste agora espera 40 segundos, dentro do prazo real de 75, e mostra o motivo de cada lado.
 
@@ -206,6 +207,29 @@ O `aeb28d9`, com as etapas 6 e 7, passou nos dois sistemas. O `d6d3387`, com a e
 
 **Não executado:** restaurar itens da Lixeira, uma pasta pessoal real, iCloud e OneDrive, um segundo disco, os pedidos de permissão do macOS e a tela num Windows real.
 
+## Etapa 9. Workspace
+
+| Item | Situação |
+| --- | --- |
+| 1. Workspace | Implementado: projeto, pastas, arquivos, aplicativos, páginas e contexto. Os caminhos do projeto são relativos e iguais nos dois sistemas |
+| 2. Continuar aqui | Implementado, na tela e na Visão Geral |
+| 3. Reabrir a sessão | Implementado, só com o que foi escolhido no próprio computador. A abertura dos programas não foi observada: W2 |
+| 4. Git | Implementado. Buscar e enviar testados com repositórios temporários locais, sem servidor real: W6 |
+| 5. Sincronização seletiva | Implementada, com sentidos, prévia, pausa, limites e histórico |
+| 6. Conflitos e exclusões | Implementados e testados |
+| 7. Diferenças entre sistemas | Maiúsculas, acentos, nomes reservados, links, caminhos longos e relógios testados no macOS. No Windows, só os tipos foram conferidos |
+| 8. Segredos | `.env`, chaves e credenciais bloqueados, com aviso. Um arquivo suspeito pode ser liberado e bloqueado de novo |
+
+**Pronto quando:** edições simultâneas, queda no meio, queda em cada etapa da troca, renomeação só de maiúsculas e exclusão em massa nos dois sentidos terminam sem perda de dados. Cada caso tem teste próprio, e um deles passa pela conexão real do Connect em loopback, com retomada e revogação.
+
+**Verificações (25/12/2026, macOS ARM64):** `npm test` 114 aprovados; `npm run build` passou (pacote principal com 733,28 kB, com o aviso acima de 500 kB); `cargo test --locked --lib` 326 aprovados e 1 ignorado; os 43 testes do Workspace passaram em 12 repetições seguidas; `scripts/check-windows.sh` passou, somente tipos; `git diff --check` limpo. A compilação de depuração abriu por 14 segundos com identificador e pasta pessoal temporários, criou o banco novo e migrou o Connect da versão 11 para a 12, os dois íntegros.
+
+**Verificado no Chromium, com dados simulados:** a tela vazia, com ofertas, com um projeto e com cinco decisões pendentes, em 1160×760 e 760×540, com movimento normal e reduzido, sem estouro nem erro no console. Diálogos, erro dentro do diálogo, foco, central de comandos e Visão Geral. Nomes anunciados, caminhos, endereços e chaves não aparecem no documento antes de **Mostrar informação**.
+
+**Corrigido no caminho:** a limpeza da área recuperável podia travar o serviço, por segurar o banco durante a lista. Vinte projetos com contexto cheio passavam do tamanho de uma mensagem. Liberar um arquivo suspeito não tinha volta.
+
+**Não executado:** dois computadores reais, qualquer execução no Windows, servidor Git real, abertura do VS Code pela tela, WKWebView e WebView2 instalados e leitor de tela.
+
 ## Redesenho da interface
 
 Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel escuro com brilho laranja e esfera em malha, e um mapa em constelação com nós azuis e violeta. Elas serviram de direção, sem copiar telas, textos ou marcas.
@@ -294,6 +318,16 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | 8 | Só análises pedidas pela pessoa | Ler o disco em segundo plano gastaria bateria e surpreenderia. |
 | 8 | No disco do sistema, só a pasta pessoal | O resto pertence ao sistema e aos programas. |
 | 8 | Outros computadores veem totais, sem nomes de discos ou pastas | É o suficiente para saber onde falta espaço. |
+| 9 | Cada computador só escreve na própria pasta e busca do outro | Sem mensagem para gravar ou excluir, um par comprometido não altera nada aqui sem as conferências daqui. |
+| 9 | Contagem de versões por computador, e não data | Relógios diferentes fariam uma versão velha vencer. |
+| 9 | O arquivo antigo é movido, nunca substituído | Uma falha em qualquer ponto deixa as duas versões no disco. |
+| 9 | A área recuperável fica na pasta do projeto | Mover no mesmo disco é imediato e não depende de espaço. O Git a ignora. |
+| 9 | Exclusão em massa para nos dois lados | Um disco desconectado ou um comando errado não pode esvaziar o outro computador. |
+| 9 | Branches diferentes param a troca | Trocar de branch muda muitos arquivos de uma vez e misturaria dois trabalhos. |
+| 9 | Ajustes do editor ficam de fora | Podem mandar o editor executar comandos vindos de outro computador. |
+| 9 | O Git recusa projetos com comandos próprios ou verificação antes do envio | Rodar esses programas pelo SYNC seria executar algo que a pessoa não viu. |
+| 9 | Dividir começa em "Só mostrar onde parei" | É a opção que não copia nada. |
+| 9 | O Workspace fica fora das automações e do Assistente | Nenhuma cópia ou decisão acontece por um pedido que não veio da tela. |
 | UI | Laranja para a ação da pessoa, azul e violeta para dados e conexão | Uma cor por significado deixa claro onde clicar. |
 | UI | Azul e violeta nunca separam estados sozinhos | São próximos para quem não distingue bem as cores. Forma, traço e texto também mudam. |
 | UI | O mapa só mostra o que o SYNC confirmou | Um mapa bonito com ligações inventadas enganaria. |
@@ -322,4 +356,5 @@ Pedido do usuário em 25/12/2026, com duas imagens de referência: um painel esc
 | 7 | `windows` 0.62 (MIT ou Apache-2.0), só no Windows | Captura, Media Foundation e som usam COM, que o `windows-sys` não cobre com segurança. |
 | 8 | Recursos `NSError`, `NSFileManager` e `NSURL` do `objc2-foundation` | Mandar à Lixeira e reconhecer itens do iCloud pelas APIs da Apple. |
 | 8 | Recursos `Win32_System_Com` e `Win32_UI_Shell` do `windows`, e `windows-core` 0.62 (MIT ou Apache-2.0) direto, que já vinha com ele | Usar a Lixeira do Windows com um vigia que recusa a exclusão definitiva. |
+| 9 | `icu_normalizer` 2 (Unicode-3.0) direto, que já vinha com o Tauri | Comparar nomes com acentos, que o macOS e o Windows podem gravar de formas diferentes. |
 | UI | `@fontsource-variable/figtree` 6.0.0 (OFL-1.1) | Fonte da interface, embutida no aplicativo. Nada é baixado de fora ao abrir. |

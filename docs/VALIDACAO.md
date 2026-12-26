@@ -258,6 +258,35 @@ Use só arquivos criados para o teste. Copie um arquivo de 300 MB para Downloads
 ### L4. Totais entre computadores (dois quaisquer)
 1. Peça os totais sem permissão, depois com ela, e depois de retirá-la. **Esperado:** recusa explicada, totais sem nenhum nome e recusa de novo.
 
+### W1. Continuar no MacBook (PC Gamer e MacBook)
+Use uma pasta criada para o teste até o W4 passar.
+1. No PC, adicione um projeto, anote o que falta e divida "Só mostrar onde parei". **Esperado:** no Mac, **Continuar aqui** mostra branch, pendências e anotação, e nenhum arquivo chega.
+2. No PC, mude para "Nos dois sentidos". No Mac, escolha uma pasta vazia, confira a prévia e comece. **Esperado:** antes de confirmar, a pasta continua vazia. Depois, os arquivos são iguais e `.env` e `.git` não vieram.
+3. Edite nos dois sentidos, com acentos no nome do arquivo. **Esperado:** chega em até um minuto.
+
+### W2. Reabrir a sessão (Windows e macOS)
+1. Inclua um aplicativo e uma página e use **Reabrir sessão**. **Esperado:** o VS Code abre a pasta certa, com o aplicativo e a página. Nada abre no outro computador.
+2. Desinstale ou mova o aplicativo e repita. **Esperado:** a tela diz qual não encontrou.
+
+### W3. Conflito e queda (os mesmos)
+1. Desligue o Wi-Fi do Mac, edite o mesmo arquivo nos dois e religue. **Esperado:** as duas versões guardadas. Escolha uma e recupere a outra.
+2. Copie um arquivo de 1 GiB, com o limite aumentado, e desligue o Wi-Fi no meio. **Esperado:** continua de onde parou.
+3. Repita e force o encerramento do SYNC no computador que recebe. **Esperado:** ao abrir, nenhum arquivo pela metade no projeto.
+
+### W4. Exclusão em massa (os mesmos)
+1. Apague a maior parte dos arquivos num lado. **Esperado:** a troca para, nada some no outro. "Trazer de volta" recupera tudo.
+2. Repita e confirme "Eu excluí mesmo". **Esperado:** o outro lado também pergunta. Ao aceitar, os arquivos vão para a área recuperável.
+3. Renomeie `Foto.png` para `foto.png` no Windows. **Esperado:** muda no Mac sem conflito nem cópia.
+
+### W5. Arquivo aberto (Windows)
+1. Deixe um documento aberto no Word e altere-o no Mac. **Esperado:** o Windows não troca o arquivo em uso, diz que ele ficou para depois e o troca quando você fechar.
+
+### W6. Git (dois computadores e um repositório de teste)
+1. Faça um commit sem enviar. **Esperado:** aviso nos dois computadores.
+2. Use **Enviar** e, no outro, **Buscar do servidor**. **Esperado:** a confirmação mostra a branch e o servidor, com o login que você já usa.
+3. Troque a branch em um deles. **Esperado:** a troca de arquivos espera.
+4. Compare a primeira cópia entre dois clones com `core.autocrlf` diferente. Anote quantos conflitos aparecem.
+
 ### U1. Interface nova (os três)
 1. Abra cada item do menu lateral com a janela grande e depois no tamanho mínimo. **Esperado:** nada cortado, e no tamanho mínimo o menu vira uma coluna de ícones com o nome ao passar o mouse.
 2. Na Visão Geral, compare o mapa com a realidade: um computador ligado com o SYNC aberto, um desligado e um sem Connect. **Esperado:** linha azul e cheia só no primeiro. Selecione cada um e confira as funções listadas.

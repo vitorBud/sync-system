@@ -2,6 +2,13 @@
 
 ## Não publicado
 
+- Workspace: escolha a pasta de um projeto e com quem dividir. O outro computador mostra em "Continuar aqui" onde você parou, a branch, as alterações pendentes, a sua anotação e o que falta para continuar. A Visão Geral mostra o projeto mais recente.
+- "Reabrir sessão" abre a pasta, no VS Code se você quiser, e os aplicativos e páginas escolhidos neste computador. Nenhum computador abre algo no outro.
+- Sincronização de pastas em um ou dois sentidos, desligada no começo, com prévia da primeira cópia, pausa, escolha de subpastas, limite de tamanho e histórico.
+- Se um arquivo muda nos dois lados, as duas versões ficam guardadas e você escolhe. O que sai ou é trocado fica 30 dias numa área recuperável, dentro da pasta do projeto. Muitas exclusões de uma vez param tudo e pedem confirmação.
+- Chaves, senhas, `.env`, a pasta `.git` e ajustes do editor nunca são enviados, e a tela mostra o que ficou de fora. Um arquivo que parece ter uma credencial só sai se você liberar, e dá para bloquear de novo.
+- O Git compara branches e commits entre computadores e avisa sobre trabalho não enviado. Buscar e enviar pedem confirmação, com a branch e o servidor à vista.
+
 ## 0.7.1 · Interface nova · 25/12/2026
 
 - Interface nova em todo o aplicativo: fundo grafite com brilho de brasa, superfícies mais claras no lugar de sombras, cantos menores, a fonte Figtree e ícone novo. O laranja marca o que você pode fazer. O azul e o violeta mostram dados e conexões.

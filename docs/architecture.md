@@ -78,6 +78,8 @@ O Connect resolve candidatos de conexão em `connect/route.rs` e negocia o TLS e
 
 `storage` analisa as pastas autorizadas e faz a limpeza. `place` decide onde a análise entra e, à parte e do zero, o que a limpeza pode tocar. A limpeza fica fora do catálogo de `core/actions`, então automações e Assistente não têm como pedi-la. O banco é próprio, e a migração v11 do Connect guarda quais pares podem ver os totais. [Regras e limites](storage.md)
 
+`workspace` divide projetos. `rules` decide o que pode sair, `scan` lê a pasta, `merge` compara versões, `ground` é o único que toca a pasta, `sync` faz a troca com um diário que termina ou desfaz cada passo depois de uma queda, e `wire` valida o que chega. O outro computador só responde perguntas: não existe mensagem para gravar, excluir ou abrir. `memory/project_git/remote.rs` busca e envia pelo Git com o destino confirmado, sem os comandos que um projeto pode definir. O banco é próprio, e a migração v12 do Connect guarda a permissão por par. [Funcionamento e limites](workspace.md)
+
 ## Validação
 
 - `npm test` verifica capacidades, confirmação, concorrência e tratamento de erros.
