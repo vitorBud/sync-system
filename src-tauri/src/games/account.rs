@@ -406,8 +406,12 @@ pub(super) mod tests {
     use super::*;
     use std::sync::Mutex;
 
+    /// O segundo campo faz o cofre recusar uma remoção.
     #[derive(Default)]
-    pub(crate) struct Memory(Mutex<Option<Vec<u8>>>);
+    pub(crate) struct Memory(
+        Mutex<Option<Vec<u8>>>,
+        pub(crate) std::sync::atomic::AtomicBool,
+    );
 
     impl Vault for std::sync::Arc<Memory> {
         fn load(&self) -> io::Result<Option<Zeroizing<Vec<u8>>>> {
@@ -418,6 +422,9 @@ pub(super) mod tests {
             Ok(())
         }
         fn remove(&self) -> io::Result<()> {
+            if self.1.load(std::sync::atomic::Ordering::Relaxed) {
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
             *self.0.lock().unwrap() = None;
             Ok(())
         }

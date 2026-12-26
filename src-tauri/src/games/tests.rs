@@ -451,6 +451,11 @@ fn steam_hours_and_achievements_come_only_from_the_official_answer() {
     assert_eq!(games.refresh_steam(&down), Err(Refusal::Offline.into()));
     assert_eq!(view(&games).totals.steam_games, 4);
 
+    // Com a chave ainda no cofre, a conta continua à vista para tentar de novo.
+    vault.1.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(games.disconnect_steam(), Err(Refusal::Forget.into()));
+    assert!(view(&games).steam.is_some());
+    vault.1.store(false, std::sync::atomic::Ordering::Relaxed);
     games.disconnect_steam().unwrap();
     assert!(account::Vault::load(&vault).unwrap().is_none());
     let all = view(&games);
