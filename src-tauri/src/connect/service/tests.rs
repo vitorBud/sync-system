@@ -2,6 +2,7 @@ use super::*;
 
 mod away;
 mod games;
+mod hostile;
 mod remote;
 mod storage;
 mod workspace;
