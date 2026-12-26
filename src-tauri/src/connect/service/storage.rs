@@ -56,11 +56,39 @@ impl Connect {
 
     /// Pede os totais de um par. `None` quando ele não permite.
     pub(crate) fn storage_of(&self, fingerprint: &str) -> io::Result<Option<Report>> {
+        match self.ask_peer(fingerprint, Feature::Storage, Operation::Storage)? {
+            Reply::Storage { report } if report.as_ref().is_none_or(|r| r.plausible(now_ms())) => {
+                Ok(report)
+            }
+            _ => Err(io::ErrorKind::InvalidData.into()),
+        }
+    }
+
+    pub(super) fn answer_storage(
+        &self,
+        live: &Live,
+        channel: &mut Channel,
+        id: String,
+        from: &Hello,
+    ) -> io::Result<()> {
+        let report = self.permitted(live, channel, from, store::storage_view, || {
+            self.0.storage.get().and_then(|source| source())
+        })?;
+        channel.send(&Frame::new(id, Reply::Storage { report }))
+    }
+
+    /// Uma pergunta e uma resposta, com um par que respondeu há pouco e conhece a função.
+    pub(super) fn ask_peer(
+        &self,
+        fingerprint: &str,
+        feature: Feature,
+        operation: Operation,
+    ) -> io::Result<Reply> {
         let (live, peer, path) = {
             let state = self.state()?;
             let target = Self::transfer_target(&state, fingerprint)
                 .map_err(|_| io::Error::from(io::ErrorKind::NotConnected))?;
-            Self::require(&state, fingerprint, Feature::Storage)?;
+            Self::require(&state, fingerprint, feature)?;
             target
         };
         let _permit = live.claim().ok_or_else(error)?;
@@ -82,45 +110,39 @@ impl Connect {
             id.clone(),
             Request {
                 from: live.hello.clone(),
-                operation: Operation::Storage,
+                operation,
             },
         ))?;
         let reply: Frame<Reply> = channel.receive(None)?;
         if !reply.matches(&id) {
             return Err(io::ErrorKind::InvalidData.into());
         }
-        match reply.body {
-            Reply::Storage { report } if report.as_ref().is_none_or(|r| r.plausible(now_ms())) => {
-                Ok(report)
-            }
-            _ => Err(io::ErrorKind::InvalidData.into()),
-        }
+        Ok(reply.body)
     }
 
-    pub(super) fn answer_storage(
+    /// Monta uma resposta só para quem pode vê-la. `None` quando o par não tem a permissão.
+    pub(super) fn permitted<T>(
         &self,
         live: &Live,
-        channel: &mut Channel,
-        id: String,
+        channel: &Channel,
         from: &Hello,
-    ) -> io::Result<()> {
+        allowed: fn(&Connection, &str) -> rusqlite::Result<bool>,
+        build: impl FnOnce() -> Option<T>,
+    ) -> io::Result<Option<T>> {
         if !channel.features {
             return Err(denied());
         }
-        let allowed = |channel: &Channel| -> io::Result<bool> {
+        let allowed = || -> io::Result<bool> {
             let state = self.state()?;
             self.trusted(&state, live, channel, from)?;
-            store::storage_view(&state.db, &channel.fingerprint).map_err(io::Error::other)
+            allowed(&state.db, &channel.fingerprint).map_err(io::Error::other)
         };
-        let report = if allowed(channel)? {
-            // Uma falha daqui não pode parecer falta de permissão.
-            let source = self.0.storage.get().ok_or_else(error)?;
-            Some(source().ok_or_else(error)?)
-        } else {
-            None
-        };
-        // A pessoa pode ter retirado a permissão enquanto o relatório era montado.
-        let report = report.filter(|_| allowed(channel).unwrap_or(false));
-        channel.send(&Frame::new(id, Reply::Storage { report }))
+        if !allowed()? {
+            return Ok(None);
+        }
+        // Uma falha daqui não pode parecer falta de permissão.
+        let built = build().ok_or_else(error)?;
+        // A pessoa pode ter retirado a permissão enquanto a resposta era montada.
+        Ok(allowed()?.then_some(built))
     }
 }

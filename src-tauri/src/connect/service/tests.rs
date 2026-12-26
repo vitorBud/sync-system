@@ -1,6 +1,7 @@
 use super::*;
 
 mod away;
+mod games;
 mod remote;
 mod storage;
 mod workspace;

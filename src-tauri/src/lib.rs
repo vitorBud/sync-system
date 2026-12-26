@@ -4,6 +4,7 @@ mod clipboard;
 mod connect;
 mod core;
 mod desktop;
+mod games;
 mod integrations;
 mod memory;
 mod remote;
@@ -43,7 +44,7 @@ pub fn run() {
             core::setup_store(app)?;
             core::notifications::setup(app)?;
             remote_computers::setup(app)?;
-            integrations::games::setup_games_store(app)?;
+            games::setup(app)?;
             memory::setup(app);
             clipboard::setup(app)?;
             storage::setup(app)?;
@@ -79,16 +80,32 @@ pub fn run() {
         core::execute_action,
         core::actions::commands::action_audit,
         core::actions::commands::clear_action_audit,
-        integrations::games::games_catalog,
-        integrations::game_artwork::epic_game_cover,
-        integrations::games::launch_game,
-        integrations::games::toggle_game_favorite,
-        integrations::games::add_scan_folder,
-        integrations::games::remove_scan_folder,
-        integrations::games::add_custom_game,
-        integrations::games::remove_custom_game,
-        integrations::games::pick_game_file,
-        integrations::games::pick_game_folder,
+        games::artwork::epic_game_cover,
+        games::commands::games_library,
+        games::commands::games_catalog,
+        games::commands::launch_game,
+        games::commands::games_favorite,
+        games::commands::games_add_folder,
+        games::commands::games_remove_folder,
+        games::commands::games_add_game,
+        games::commands::games_remove_game,
+        games::commands::games_set_apart,
+        games::commands::games_measure_size,
+        games::commands::games_save_collection,
+        games::commands::games_remove_collection,
+        games::commands::games_collect,
+        games::commands::games_set_measuring,
+        games::commands::games_clear_measured,
+        games::commands::games_steam_connect,
+        games::commands::games_steam_refresh,
+        games::commands::games_steam_disconnect,
+        games::commands::games_steam_key_page,
+        games::commands::games_peers,
+        games::commands::games_allow,
+        games::commands::games_ask_peer,
+        games::commands::games_play_there,
+        games::commands::games_trip,
+        games::commands::games_end_trip,
         automations::commands::automations_overview,
         automations::commands::automations_live,
         automations::commands::automation_save,
@@ -311,6 +328,7 @@ pub fn run() {
             if matches!(event, tauri::RunEvent::Exit) {
                 assistant::stop(app);
                 workspace::stop(app);
+                games::stop(app);
                 connect::stop(app);
                 memory::stop(app);
                 window_geometry::save(app);

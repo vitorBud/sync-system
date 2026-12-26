@@ -4,7 +4,7 @@ use tauri::{AppHandle, Manager};
 
 use super::{Entry, IndexKind};
 use crate::{
-    integrations::games::{build_catalog, GamesStore},
+    games::Games,
     memory::models::{MemoryError, MemoryResult},
 };
 
@@ -26,14 +26,12 @@ pub(super) fn read(
             )])
         }
         IndexKind::Games => {
-            let store = app
-                .try_state::<GamesStore>()
-                .ok_or(MemoryError::IndexSourceUnavailable)?;
-            let config = store
-                .load()
+            let games = app
+                .try_state::<Games>()
+                .ok_or(MemoryError::IndexSourceUnavailable)?
+                .list()
                 .map_err(|_| MemoryError::IndexSourceUnavailable)?;
-            Ok(build_catalog(&config)
-                .games
+            Ok(games
                 .into_iter()
                 .take(2_000)
                 .map(|game| {
@@ -61,182 +59,68 @@ fn value(map: &mut Map<String, Value>, name: &str, item: Option<impl Into<Value>
     }
 }
 
+/// Programas que o Windows diz estarem instalados ou registrados.
 #[cfg(target_os = "windows")]
-mod registry {
-    type Key = isize;
-    const USER: Key = 0x80000001u32 as i32 as isize;
-    const MACHINE: Key = 0x80000002u32 as i32 as isize;
-    #[link(name = "advapi32")]
-    extern "system" {
-        fn RegOpenKeyExW(
-            root: Key,
-            name: *const u16,
-            options: u32,
-            access: u32,
-            key: *mut Key,
-        ) -> i32;
-        fn RegCloseKey(key: Key) -> i32;
-        fn RegEnumKeyExW(
-            key: Key,
-            index: u32,
-            name: *mut u16,
-            len: *mut u32,
-            reserved: *mut u32,
-            class: *mut u16,
-            class_len: *mut u32,
-            time: *mut core::ffi::c_void,
-        ) -> i32;
-        fn RegQueryValueExW(
-            key: Key,
-            name: *const u16,
-            reserved: *mut u32,
-            kind: *mut u32,
-            data: *mut u8,
-            bytes: *mut u32,
-        ) -> i32;
-    }
-    fn wide(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain([0]).collect()
-    }
-    struct Handle(Key);
-    impl Drop for Handle {
-        fn drop(&mut self) {
-            unsafe {
-                RegCloseKey(self.0);
-            }
-        }
-    }
-    impl Handle {
-        fn open(root: Key, path: &str, view: u32) -> Option<Self> {
-            let mut result = 0;
-            (unsafe { RegOpenKeyExW(root, wide(path).as_ptr(), 0, 0x0009 | view, &mut result) }
-                == 0)
-                .then_some(Self(result))
-        }
-        fn text(&self, name: &str) -> Option<String> {
-            let mut output = [0u16; 1024];
-            let mut bytes = (output.len() * 2) as u32;
-            let mut kind = 0;
-            let flags = unsafe {
-                RegQueryValueExW(
-                    self.0,
-                    wide(name).as_ptr(),
-                    std::ptr::null_mut(),
-                    &mut kind,
-                    output.as_mut_ptr().cast(),
-                    &mut bytes,
-                )
-            };
-            if flags != 0
-                || !matches!(kind, 1 | 2)
-                || bytes % 2 != 0
-                || bytes as usize > output.len() * 2
-            {
-                return None;
-            }
-            let text = String::from_utf16(&output[..bytes as usize / 2]).ok()?;
-            let text = text.trim_matches(char::from(0)).trim();
-            (!text.is_empty() && !text.chars().any(char::is_control)).then(|| text.to_owned())
-        }
-        fn child(&self, index: u32) -> Option<String> {
-            let mut name = [0u16; 256];
-            let mut size = name.len() as u32;
-            let result = unsafe {
-                RegEnumKeyExW(
-                    self.0,
-                    index,
-                    name.as_mut_ptr(),
-                    &mut size,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                )
-            };
-            if result != 0 || size as usize >= name.len() {
-                return None;
-            }
-            String::from_utf16(&name[..size as usize]).ok()
-        }
-    }
-    pub(super) fn system(path: &str, key: &str) -> Option<String> {
-        Handle::open(MACHINE, path, 0x100)?.text(key)
-    }
-    pub(super) fn installed() -> (bool, Vec<super::Entry>) {
-        let path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall";
-        let mut result = Vec::new();
-        let mut readable = false;
-        for (root, view, label) in [
-            (MACHINE, 0x100, "Instalação do sistema (64 bits)"),
-            (MACHINE, 0x200, "Instalação do sistema (32 bits)"),
-            (USER, 0, "Instalação do usuário"),
-        ] {
-            let Some(group) = Handle::open(root, path, view) else {
-                continue;
-            };
-            readable = true;
-            for index in 0..2_000 {
-                let Some(key) = group.child(index) else { break };
-                let Some(item) = Handle::open(group.0, &key, view) else {
-                    continue;
-                };
-                if let Some(name) = item.text("DisplayName") {
-                    result.push(super::Entry::inventory(
-                        format!("{root}:{view}:{key}"),
-                        name,
-                        super::json!({
-                            "version": item.text("DisplayVersion"),
-                            "publisher": item.text("Publisher"),
-                            "origin": label, "platform": "Windows", "status": "Instalado",
-                        }),
-                    ));
-                }
-            }
-        }
-        let path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths";
-        let mut registrations = std::collections::HashSet::new();
-        for (root, view) in [(USER, 0), (MACHINE, 0x100), (MACHINE, 0x200)] {
-            let Some(group) = Handle::open(root, path, view) else {
-                continue;
-            };
-            readable = true;
-            for index in 0..1_000 {
-                let Some(executable) = group.child(index) else {
-                    break;
-                };
-                let Some(entry) = Handle::open(group.0, &executable, view) else {
-                    continue;
-                };
-                let Some(target) = entry.text("") else {
-                    continue;
-                };
-                let target = target.trim_matches('"').to_lowercase();
-                if !registrations.insert((executable.to_lowercase(), target)) {
-                    continue;
-                }
-                let Some(name) = executable
-                    .strip_suffix(".exe")
-                    .or_else(|| executable.strip_suffix(".EXE"))
-                else {
-                    continue;
-                };
-                result.push(super::Entry::inventory(
-                    format!("app-path:{root}:{view}:{}", executable.to_lowercase()),
-                    name.to_owned(),
-                    super::json!({
-                        "identifier": executable, "platform": "Windows",
-                        "origin":"App Paths do Windows", "status": "Registrado pelo sistema",
+fn installed() -> (bool, Vec<Entry>) {
+    use crate::core::registry::{Key, UNINSTALL};
+    let mut result = Vec::new();
+    let mut readable = false;
+    for (view, label) in UNINSTALL {
+        let Some(group) = Key::open(view, crate::core::registry::UNINSTALL_PATH) else {
+            continue;
+        };
+        readable = true;
+        for (key, item) in group.children(2_000) {
+            if let Some(name) = item.text("DisplayName") {
+                result.push(Entry::inventory(
+                    format!("{}:{key}", view.tag()),
+                    name,
+                    json!({
+                        "version": item.text("DisplayVersion"),
+                        "publisher": item.text("Publisher"),
+                        "origin": label, "platform": "Windows", "status": "Instalado",
                     }),
                 ));
             }
         }
-        (readable, result)
     }
+    let path = r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths";
+    let mut registrations = std::collections::HashSet::new();
+    for (view, _) in [UNINSTALL[2], UNINSTALL[0], UNINSTALL[1]] {
+        let Some(group) = Key::open(view, path) else {
+            continue;
+        };
+        readable = true;
+        for (executable, entry) in group.children(1_000) {
+            let Some(target) = entry.text("") else {
+                continue;
+            };
+            let target = target.trim_matches('"').to_lowercase();
+            if !registrations.insert((executable.to_lowercase(), target)) {
+                continue;
+            }
+            let Some(name) = executable
+                .strip_suffix(".exe")
+                .or_else(|| executable.strip_suffix(".EXE"))
+            else {
+                continue;
+            };
+            result.push(Entry::inventory(
+                format!("app-path:{}:{}", view.tag(), executable.to_lowercase()),
+                name.to_owned(),
+                json!({
+                    "identifier": executable, "platform": "Windows",
+                    "origin":"App Paths do Windows", "status": "Registrado pelo sistema",
+                }),
+            ));
+        }
+    }
+    (readable, result)
 }
 
 #[cfg(target_os = "windows")]
 fn applications(_: Option<&Path>) -> MemoryResult<Vec<Entry>> {
-    let (readable, entries) = registry::installed();
+    let (readable, entries) = installed();
     if !readable {
         return Err(MemoryError::IndexSourceUnavailable);
     }
@@ -315,53 +199,20 @@ fn applications(home: Option<&Path>) -> MemoryResult<Vec<Entry>> {
 
 #[cfg(target_os = "macos")]
 fn bundle_metadata(path: &Path) -> Map<String, Value> {
-    use objc2::{
-        class, msg_send,
-        runtime::{AnyObject, Bool},
-    };
-    use std::ffi::{CStr, CString};
+    let [name, shown, identifier, version, short] = crate::core::bundle::texts(
+        path,
+        [
+            c"CFBundleName",
+            c"CFBundleDisplayName",
+            c"CFBundleIdentifier",
+            c"CFBundleVersion",
+            c"CFBundleShortVersionString",
+        ],
+    );
     let mut data = Map::new();
-    let manifest = path.join("Contents/Info.plist");
-    if !std::fs::symlink_metadata(path.join("Contents"))
-        .is_ok_and(|meta| meta.is_dir() && !meta.is_symlink())
-        || !std::fs::symlink_metadata(&manifest)
-            .is_ok_and(|meta| meta.is_file() && !meta.is_symlink() && meta.len() <= 128 * 1024)
-    {
-        return data;
-    }
-    let Ok(path) = CString::new(path.to_string_lossy().as_bytes()) else {
-        return data;
-    };
-    // NSBundle reads the static information dictionary. No executable or app data is opened.
-    objc2::rc::autoreleasepool(|_| unsafe {
-        let text: *mut AnyObject = msg_send![class!(NSString), stringWithUTF8String: path.as_ptr()];
-        let bundle: *mut AnyObject = msg_send![class!(NSBundle), bundleWithPath: text];
-        let dictionary: *mut AnyObject = msg_send![bundle, infoDictionary];
-        for (key, field) in [
-            (c"CFBundleName", "name"),
-            (c"CFBundleDisplayName", "name"),
-            (c"CFBundleIdentifier", "identifier"),
-            (c"CFBundleVersion", "version"),
-            (c"CFBundleShortVersionString", "version"),
-        ] {
-            let key: *mut AnyObject =
-                msg_send![class!(NSString), stringWithUTF8String: key.as_ptr()];
-            let item: *mut AnyObject = msg_send![dictionary, objectForKey: key];
-            let is_text: Bool = msg_send![item, isKindOfClass: class!(NSString)];
-            if !is_text.as_bool() {
-                continue;
-            }
-            let raw: *const std::os::raw::c_char = msg_send![item, UTF8String];
-            if !raw.is_null() {
-                if let Ok(text) = CStr::from_ptr(raw).to_str() {
-                    if !text.is_empty() && text.len() <= 300 && !text.chars().any(char::is_control)
-                    {
-                        value(&mut data, field, Some(text));
-                    }
-                }
-            }
-        }
-    });
+    value(&mut data, "name", shown.or(name));
+    value(&mut data, "identifier", identifier);
+    value(&mut data, "version", short.or(version));
     data
 }
 
@@ -433,12 +284,13 @@ fn device(home: Option<&Path>) -> (String, Map<String, Value>) {
         value(
             &mut data,
             "systemVersion",
-            registry::system(nt, "CurrentBuildNumber").map(|build| format!("Build {build}")),
+            crate::core::registry::system(nt, "CurrentBuildNumber")
+                .map(|build| format!("Build {build}")),
         );
         value(
             &mut data,
             "processor",
-            registry::system(
+            crate::core::registry::system(
                 r"HARDWARE\DESCRIPTION\System\CentralProcessor\0",
                 "ProcessorNameString",
             ),

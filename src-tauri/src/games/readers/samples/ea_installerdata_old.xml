@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-16"?>
+<game manifestVersion="2.0" gameVersion="1.0.0.0">
+  <metadata>
+    <localeInfo locale="en_US">
+      <title>Jogo Antigo</title>
+      <eula>EULA/en_US.rtf</eula>
+    </localeInfo>
+  </metadata>
+  <contentIDs>
+    <contentID>2000001</contentID>
+  </contentIDs>
+</game>

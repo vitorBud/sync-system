@@ -5,6 +5,7 @@ use super::{
 };
 use crate::{
     clipboard::offer::{Answer, Offer},
+    games::wire::Library,
     remote::wire,
     storage::report::Report,
 };
@@ -176,6 +177,8 @@ pub(super) enum Operation {
     Storage,
     /// Começa uma conversa sobre workspaces. Só com `Feature::Workspace`.
     Workspace,
+    /// Pede a lista de jogos. Só com `Feature::Games`.
+    Games,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -232,4 +235,8 @@ pub(super) enum Reply {
     },
     /// Pronto para as perguntas de `workspace::wire`.
     Workspace,
+    /// Sem lista quando este par não pode ver.
+    Games {
+        library: Option<Library>,
+    },
 }

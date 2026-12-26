@@ -28,7 +28,7 @@ use crate::{
 use commands::ConnectError;
 #[cfg(test)]
 pub(crate) use service::tests as fixture;
-pub(crate) use service::{ClipboardPeer, Connect, RemotePeer, StoragePeer};
+pub(crate) use service::{ClipboardPeer, Connect, GamesPeer, RemotePeer, StoragePeer};
 pub(crate) use store::RemoteRecord;
 pub(crate) use transfer::Landing;
 
@@ -151,6 +151,7 @@ fn open(app: &AppHandle, directory: &Path) -> Option<Connect> {
     connect.receive_clipboard_with(crate::clipboard::inbox(app));
     connect.serve_remote_with(crate::remote::host(app));
     connect.report_storage_with(crate::storage::source(app));
+    connect.list_games_with(crate::games::source(app));
     connect.serve_workspace_with(crate::workspace::host(app));
     Some(connect)
 }

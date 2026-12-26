@@ -1,0 +1,29 @@
+"libraryfolders"
+{
+	"0"
+	{
+		"path"		""
+		"label"		""
+		"contentid"		"1"
+		"totalsize"		"0"
+		"update_clean_bytes_tally"		"0"
+		"time_last_update_verified"		"1699990000"
+		"apps"
+		{
+			"1000010"		"7340032"
+		}
+	}
+	"1"
+	{
+		"path"		"/Volumes/Jogos/SteamLibrary"
+		"label"		"Jogos"
+		"contentid"		"2"
+		"totalsize"		"500000000000"
+		"update_clean_bytes_tally"		"0"
+		"time_last_update_verified"		"1699990000"
+		"apps"
+		{
+			"1000020"		"7340032"
+		}
+	}
+}

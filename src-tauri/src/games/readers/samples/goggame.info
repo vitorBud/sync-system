@@ -1,0 +1,35 @@
+{
+    "buildId": "50000000000000000",
+    "clientId": "50000000000000001",
+    "gameId": "1000000001",
+    "language": "Portuguese",
+    "languages": [
+        "pt-BR"
+    ],
+    "name": "Jogo de Exemplo",
+    "playTasks": [
+        {
+            "category": "launcher",
+            "languages": [
+                "*"
+            ],
+            "name": "Launcher",
+            "path": "launcher.exe",
+            "type": "FileTask"
+        },
+        {
+            "category": "game",
+            "isPrimary": true,
+            "arguments": "-lang \"pt BR\"",
+            "languages": [
+                "*"
+            ],
+            "name": "Jogo de Exemplo",
+            "path": "bin\\x64\\example.exe",
+            "type": "FileTask",
+            "workingDir": "bin\\x64"
+        }
+    ],
+    "rootGameId": "1000000001",
+    "version": 1
+}

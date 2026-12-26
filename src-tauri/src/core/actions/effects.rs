@@ -13,7 +13,8 @@ use crate::{
     automations::Automations,
     connect,
     core::{notifications, settings::SettingsStore},
-    integrations::{games, power},
+    games::Games,
+    integrations::power,
     memory::{self, service::MemoryService},
     remote_computers,
 };
@@ -73,10 +74,11 @@ impl Effects for Desktop {
             }
             Action::SearchGames { term } => Ok(Outcome::completed(
                 "Jogos consultados.",
-                to_value(games::search(
-                    &app.state::<games::GamesStore>().load()?,
-                    term,
-                ))?,
+                to_value(
+                    app.state::<Games>()
+                        .search(term)
+                        .map_err(|problem| Failure::from(problem.explain()))?,
+                )?,
             )),
             Action::WakeDevice { expected_target } => {
                 let target = app
@@ -129,11 +131,11 @@ impl Effects for Desktop {
                     Value::Null,
                 ))
             }
-            Action::LaunchGame { game } => {
-                games::launch_game_by_id(app, &app.state::<games::GamesStore>(), game)
-                    .map(|message| Outcome::requested(message, Value::Null))
-                    .map_err(Failure::from)
-            }
+            Action::LaunchGame { game } => app
+                .state::<Games>()
+                .launch(app, game)
+                .map(|message| Outcome::requested(message, Value::Null))
+                .map_err(|problem| Failure::from(problem.explain())),
             Action::OpenProject { project, editor } => {
                 memory::commands::open_project(app, project, *editor)
                     .map(|()| Outcome::requested("Projeto aberto.", Value::Null))

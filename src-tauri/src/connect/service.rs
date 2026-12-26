@@ -42,6 +42,7 @@ mod assistant;
 mod capabilities;
 mod clipboard;
 mod deliveries;
+mod games;
 mod internet;
 mod pairing;
 mod relay;
@@ -57,6 +58,7 @@ pub(in crate::connect) use anywhere::RouteTest;
 use anywhere::{RouteOffer, RouteOfferView};
 pub(crate) use clipboard::ClipboardPeer;
 pub(crate) use deliveries::Queued;
+pub(crate) use games::GamesPeer;
 pub(crate) use remote::RemotePeer;
 use routes::{discovery_socket, local_address};
 pub(crate) use storage::StoragePeer;
@@ -267,6 +269,8 @@ struct Inner {
     remote: std::sync::OnceLock<crate::remote::host::Host>,
     /// Quem monta os totais de armazenamento daqui.
     storage: std::sync::OnceLock<storage::Source>,
+    /// Quem monta a lista de jogos daqui.
+    games: std::sync::OnceLock<games::Source>,
     workspace: std::sync::OnceLock<crate::workspace::Workspace>,
     /// Chave e servidor de passagem usados num teste, sem o cofre do sistema.
     #[cfg(test)]
@@ -402,6 +406,7 @@ impl Connect {
             clipboard: std::sync::OnceLock::new(),
             clipboard_arriving: Mutex::default(),
             storage: std::sync::OnceLock::new(),
+            games: std::sync::OnceLock::new(),
             workspace: std::sync::OnceLock::new(),
             remote: std::sync::OnceLock::new(),
             #[cfg(test)]

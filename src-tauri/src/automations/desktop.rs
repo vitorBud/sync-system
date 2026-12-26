@@ -17,8 +17,9 @@ use crate::{
         notifications, processes,
         settings::SettingsStore,
     },
+    games::Games,
     integrations::{
-        games, power,
+        power,
         surroundings::{self, Place},
     },
     memory::service::MemoryService,
@@ -113,8 +114,11 @@ impl Host for Desktop {
                 })
             }
             Task::LaunchGame { game } => {
-                let catalog = games::build_catalog(&app.state::<games::GamesStore>().load()?);
-                let found = catalog.games.iter().any(|item| item.id == *game);
+                let games = app
+                    .state::<Games>()
+                    .list()
+                    .map_err(|problem| problem.explain())?;
+                let found = games.iter().any(|item| item.id == *game);
                 found
                     .then_some(())
                     .ok_or_else(|| "O jogo não está mais na Biblioteca deste computador.".into())

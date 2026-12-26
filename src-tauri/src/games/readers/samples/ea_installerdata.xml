@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='utf-8'?>
+<DiPManifest version="4.0">
+  <buildMetaData>
+    <gameVersion version="1.0.0.0"/>
+  </buildMetaData>
+  <contentIDs>
+    <contentID>1000001</contentID>
+    <contentID>1000002</contentID>
+  </contentIDs>
+  <gameTitles>
+    <gameTitle locale="de_DE">Beispielspiel</gameTitle>
+    <gameTitle locale="en_US">Example Game</gameTitle>
+    <gameTitle locale="pt_BR">Jogo &amp; Exemplo</gameTitle>
+  </gameTitles>
+  <runtime>
+    <launcher uid="1-1">
+      <name locale="en_US">Example Game</name>
+      <filePath>[HKEY_LOCAL_MACHINE\SOFTWARE\Example\Example Game\Install Dir]Example.exe</filePath>
+      <trial>0</trial>
+    </launcher>
+  </runtime>
+</DiPManifest>
