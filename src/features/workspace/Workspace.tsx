@@ -8,7 +8,7 @@ import { useConnect } from '../connect/useConnect';
 import { useRemoteComputers } from '../controls/useRemoteComputers';
 import { workspaceApi, workspaceError, type Details, type Offer, type Overview } from './api';
 import { ContinueHere } from './ContinueHere';
-import { FeedbackContext, type Feedback } from './feedback';
+import { FeedbackContext, type Feedback } from '../../components/feedback';
 import { SpaceDecisions } from './SpaceDecisions';
 import { SpaceFiles } from './SpaceFiles';
 import { SpaceGit } from './SpaceGit';

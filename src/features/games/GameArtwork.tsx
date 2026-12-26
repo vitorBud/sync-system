@@ -1,17 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
 import { maskedText } from '../../design-system/privacy/textPatterns';
-import { readEpicGameCover, type GameEntry } from './api';
+import { readEpicGameCover, type Title } from './api';
+import { sourcesOf } from './text';
 
-export function GameArtwork({ game, compact = false }: { game: GameEntry; compact?: boolean }) {
+/** Sem capa, mostra as iniciais sobre a cor da plataforma. */
+export function GameArtwork({ game, compact = false }: { game: Title; compact?: boolean }) {
   const frame = useRef<HTMLDivElement>(null);
   const [load, setLoad] = useState(false);
   const [epicUrl, setEpicUrl] = useState<string | null>(null);
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
-  const cover = game.cover;
+  const { cover } = game;
+  // A lista é refeita a cada leitura. Só uma capa diferente deve buscar de novo.
+  const [name, namespace] = cover?.kind === 'epic' ? [cover.title, cover.namespace] : [];
 
   useEffect(() => {
     const element = frame.current;
-    if (load || cover?.kind !== 'epic' || !element) return;
+    if (load || namespace === undefined || !element) return;
     const observer = new IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
         setLoad(true);
@@ -20,27 +24,20 @@ export function GameArtwork({ game, compact = false }: { game: GameEntry; compac
     }, { rootMargin: '160px' });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [cover, load]);
+  }, [namespace, load]);
 
   useEffect(() => {
-    if (!load || cover?.kind !== 'epic') return;
+    if (!load || name === undefined || namespace === undefined) return;
     let active = true;
-    void readEpicGameCover(cover.title, cover.namespace).then(url => {
-      if (active) setEpicUrl(url);
-    });
+    void readEpicGameCover(name, namespace).then(url => { if (active) setEpicUrl(url); });
     return () => { active = false; };
-  }, [cover, load]);
+  }, [name, namespace, load]);
 
   const url = cover?.kind === 'image' ? cover.url : cover?.kind === 'epic' ? epicUrl : null;
   const initials = maskedText(game.name).trim().split(/\s+/).filter(Boolean).slice(0, 2).map(word => Array.from(word)[0]).join('');
 
-  return (
-    <div ref={frame} className={'game-artwork' + (compact ? ' game-artwork-compact' : '')} data-source={game.source} aria-hidden="true">
-      <span className="game-artwork-initials">{initials}</span>
-      {url && url !== failedUrl && (
-        <img src={url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer"
-          onError={() => setFailedUrl(url)} />
-      )}
-    </div>
-  );
+  return <div ref={frame} className={'game-artwork' + (compact ? ' game-artwork-compact' : '')} data-source={sourcesOf(game)[0]} aria-hidden="true">
+    <span className="game-artwork-initials">{initials}</span>
+    {url && url !== failedUrl && <img src={url} alt="" loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setFailedUrl(url)} />}
+  </div>;
 }

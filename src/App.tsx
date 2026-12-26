@@ -7,7 +7,7 @@ import { TopBar } from './components/layout/TopBar';
 import { navigation, viewTitle, type PanelView } from './components/layout/navigation';
 import { useMotionSettings } from './design-system/motion/MotionProvider';
 import { Controls, type DeviceEntry } from './features/controls/Controls';
-import { Games } from './features/games/Games';
+import { Games, type GamesEntry } from './features/games/Games';
 import { Automations, type AutomationEntry } from './features/automations/Automations';
 import { Clipboard, type ClipboardEntry } from './features/clipboard/Clipboard';
 import { Guides, type GuideTopic } from './features/guides/Guides';
@@ -47,7 +47,7 @@ export function App() {
   const [workspaceEntry, setWorkspaceEntry] = useState<WorkspaceEntry>();
   const [guideTopic, setGuideTopic] = useState<GuideTopic>('remote');
   const [searchQuery, setSearchQuery] = useState('');
-  const [gameSearch, setGameSearch] = useState<{ query: string }>();
+  const [gamesEntry, setGamesEntry] = useState<GamesEntry>();
   const [error, setError] = useState('');
   const [updateAvailable, setUpdateAvailable] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -104,9 +104,9 @@ export function App() {
     }));
   }
 
-  function searchGames(query: string) {
-    setGameSearch({ query: query.toLowerCase() });
+  function openGames(entry: GamesEntry) {
     navigate('games');
+    setGamesEntry(entry);
   }
 
   function openGuide(topic: GuideTopic) {
@@ -148,8 +148,7 @@ export function App() {
     } else if (/wake.on.lan|despertar|acordar/.test(query)) {
       openGuide('wol');
     } else {
-      setGameSearch({ query });
-      navigate('games');
+      openGames({ type: 'search', query });
     }
   }
 
@@ -160,7 +159,7 @@ export function App() {
     workspace: <Workspace entry={workspaceEntry} onOpenDevices={() => navigate('devices')} />,
     memory: <Memory onNavigate={navigate} />,
     storage: <Storage entry={storageEntry} onOpenDevices={() => navigate('devices')} />,
-    games: <Games search={gameSearch} onOpenGuide={() => openGuide('games')} />,
+    games: <Games entry={gamesEntry} onOpenGuide={() => openGuide('games')} onOpenDevices={() => navigate('devices')} onOpenStorage={() => navigate('storage')} />,
     automations: <Automations entry={automationEntry} />,
     guides: <Guides key={guideTopic} initialTopic={guideTopic} onNavigate={navigate} />,
     settings: <Settings onOpenDevices={() => navigate('devices')} onOpenSetup={openSetup} />,
@@ -179,7 +178,7 @@ export function App() {
       onQueryChange={setSearchQuery} onSearch={handleSearchSubmit} onError={setError}
       onHome={view === 'overview' ? undefined : () => navigate('overview')} />
     {paletteOpen && <CommandCenter onClose={closePalette} onNavigate={navigate} onOpenDevices={openDevices} onOpenAutomations={openAutomations} onOpenClipboard={openClipboard} onOpenStorage={openStorage} onOpenWorkspace={openWorkspace}
-      onOpenGuide={openGuide} onSearchGames={searchGames} onOpenSetup={openSetup} />}
+      onOpenGuide={openGuide} onOpenGames={openGames} onOpenSetup={openSetup} />}
     <InitialSetup open={setupOpen} onOpen={openSetup} onClose={closeSetup} />
     <main className="app-content" data-view={view} ref={content} tabIndex={-1} aria-label={viewTitle(view)}>
       {error && <p className="control-feedback" role="alert">{error}</p>}

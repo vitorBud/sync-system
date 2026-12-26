@@ -33,7 +33,7 @@ function useSources(overview: Overview | undefined): Sources {
     if (!native) return;
     let active = true;
     void Promise.all([
-      readGamesCatalog().then(catalog => catalog.games).catch(() => []),
+      readGamesCatalog().catch(() => []),
       memoryApi.projects().catch(() => []),
       memoryApi.indexSources().catch(() => []),
     ]).then(([games, projects, folders]) => {

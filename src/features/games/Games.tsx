@@ -1,293 +1,236 @@
-import { SensitiveInput, SensitiveValue } from '../../design-system/privacy/SensitiveValue';
-import { PrivateText } from '../../design-system/privacy/PrivateText';
-import { maskedText } from '../../design-system/privacy/textPatterns';
-import { GameArtwork } from './GameArtwork';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dialog, DialogDismiss } from '../../components/Dialog';
+import { DialogError, FeedbackContext, type Feedback } from '../../components/feedback';
 import { Icon } from '../../components/layout/Icon';
+import { pairedNames } from '../../core/connectivity';
 import { useListMotion } from '../../design-system/motion/useListMotion';
-import { native, windowsDesktop } from '../../platform/window';
-import {
-  addCustomGame, addScanFolder, launchGame, pickGameFile, pickGameFolder,
-  readGamesCatalog, removeCustomGame, removeScanFolder, toggleGameFavorite,
-  type GameEntry, type GameSource, type GamesCatalog,
-} from './api';
+import { PrivateText } from '../../design-system/privacy/PrivateText';
+import { SensitiveInput } from '../../design-system/privacy/SensitiveValue';
+import { maskedText } from '../../design-system/privacy/textPatterns';
+import { onBackendChange } from '../../platform/changes';
+import { macTitlebar, native } from '../../platform/window';
+import { useConnect } from '../connect/useConnect';
+import { useRemoteComputers } from '../controls/useRemoteComputers';
+import { gamesApi, gamesError, type GameSource, type Library, type Title, type Trip } from './api';
+import { GameArtwork } from './GameArtwork';
+import { GameDetails } from './GameDetails';
+import { GamePeers } from './GamePeers';
+import { GameSettings } from './GameSettings';
+import { GameStats } from './GameStats';
+import { PlayThere } from './PlayThere';
+import { activityText, everything, factText, gamesText, matching, ordered, orders, shelfNotices, sourceNames, sourceOrder, sourcesOf, travelling, type Filter, type Order } from './text';
+import './games.css';
 
-const sourceLabels: Record<GameSource, string> = {
-  steam: 'Steam',
-  epic: 'Epic Games',
-  xbox: 'Xbox',
-  folder: 'Pasta',
-  manual: 'Atalho',
-};
+export type GamesEntry = { type: 'search'; query: string } | { type: 'refresh' } | { type: 'play'; fingerprint: string };
+/** Verdadeiro quando terminou sem erro. O texto só aparece se a ação não devolver falso. */
+export type Perform = (work: () => Promise<unknown>, text?: string) => Promise<boolean>;
 
-const emptyGame = { name: '', path: '', args: '' };
-const lastGameKey = 'sync.games.lastLaunched';
+const tabs = { games: 'Jogos', computers: 'Computadores', stats: 'Resumo', settings: 'Ajustes' } as const;
+type Tab = keyof typeof tabs;
+const PAGE = 120;
 
-function readLastGame() {
-  try { return localStorage.getItem(lastGameKey); }
-  catch { return null; }
-}
-
-function nameFromPath(path: string) {
-  return (path.split(/[\\/]/).pop() ?? '').replace(/\.(exe|lnk|url)$/i, '');
-}
-
-export function Games({ search, onOpenGuide }: { search?: { query: string }; onOpenGuide?: () => void }) {
-  const [catalog, setCatalog] = useState<GamesCatalog | null>(null);
-  const [query, setQuery] = useState(search?.query ?? '');
-  const lastSearch = useRef(search);
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
+export function Games({ entry, onOpenGuide, onOpenDevices, onOpenStorage }: {
+  entry?: GamesEntry; onOpenGuide: () => void; onOpenDevices: () => void; onOpenStorage: () => void;
+}) {
+  const [library, setLibrary] = useState<Library>();
+  const [trip, setTrip] = useState<Trip>();
+  const [tab, setTab] = useState<Tab>('games');
+  const [filter, setFilter] = useState<Filter>(entry?.type === 'search' ? { ...everything, query: entry.query } : everything);
+  const [order, setOrder] = useState<Order>('name');
+  const [shown, setShown] = useState(PAGE);
   const [busy, setBusy] = useState(false);
-  const [managingFolders, setManagingFolders] = useState(false);
-  const [feedback, setFeedback] = useState('');
-  const [error, setError] = useState('');
-  const [gameDraft, setGameDraft] = useState<typeof emptyGame | null>(null);
-  const motionKeys = useMemo(() => new Map(catalog?.games.map((game, index) => [game.id, index])), [catalog?.games]);
-  const [lastGameId, setLastGameId] = useState(readLastGame);
-  const [folderInput, setFolderInput] = useState('');
+  const [feedback, setFeedback] = useState<Feedback>();
+  const [opened, setOpened] = useState<string>();
+  const [adding, setAdding] = useState(false);
+  const [destination, setDestination] = useState<string>();
+  const latest = useRef(0);
+  const consumed = useRef<GamesEntry>(undefined);
+  const { status } = useConnect();
+  const { remote } = useRemoteComputers();
+  const names = useMemo(() => pairedNames(remote?.settings.computers ?? [], status?.peers ?? []), [remote, status]);
+  const nameOf = useCallback((fingerprint: string) => names.get(fingerprint) ?? 'Dispositivo pareado', [names]);
 
-  useEffect(() => {
-    if (search && search !== lastSearch.current) {
-      lastSearch.current = search;
-      setQuery(search.query);
-      setFavoritesOnly(false);
-    }
-  }, [search]);
-
-  useEffect(() => {
-    let active = true;
-    setBusy(true);
-    void readGamesCatalog().then(result => {
-      if (active) setCatalog(result);
-    }).catch(err => {
-      if (active) setError(String(err instanceof Error ? err.message : err));
-    }).finally(() => {
-      if (active) setBusy(false);
-    });
-    return () => { active = false; };
+  const load = useCallback(async (fresh = false) => {
+    if (!native) return;
+    const id = ++latest.current;
+    const [next, going] = await Promise.all([gamesApi.library(fresh), gamesApi.trip()]);
+    if (id !== latest.current) return;
+    setLibrary(next);
+    setTrip(going ?? undefined);
   }, []);
+  useEffect(() => {
+    const refresh = () => { void load().catch(cause => setFeedback({ text: gamesError(cause), error: true })); };
+    refresh();
+    const stop = onBackendChange(['games:changed'], refresh);
+    return () => { latest.current++; stop(); };
+  }, [load]);
 
-  const { filtered, favoriteCount } = useMemo(() => {
-    const games = catalog?.games ?? [];
-    const term = query.trim().toLocaleLowerCase('pt-BR');
-    const matching = games.filter(game => (
-      (!favoritesOnly || game.favorite) &&
-      (!term || game.name.toLocaleLowerCase('pt-BR').includes(term) ||
-        sourceLabels[game.source].toLocaleLowerCase('pt-BR').includes(term))
-    ));
-    return { filtered: matching, favoriteCount: games.filter(game => game.favorite).length };
-  }, [catalog, query, favoritesOnly]);
-  const gamesList = useListMotion(filtered);
-
-  async function runAction(action: () => Promise<void>) {
+  const perform = useCallback<Perform>(async (work, text = '') => {
     setBusy(true);
-    setError('');
-    setFeedback('');
+    setFeedback(undefined);
+    let fine = false;
     try {
-      await action();
-    } catch (err) {
-      setError(String(err instanceof Error ? err.message : err));
-    } finally {
-      setBusy(false);
-    }
+      if (await work() !== false && text) setFeedback({ text });
+      fine = true;
+      await load();
+    } catch (cause) { setFeedback({ text: maskedText(gamesError(cause)), error: true }); }
+    finally { setBusy(false); }
+    return fine;
+  }, [load]);
+
+  // Pedido vindo da busca ou da central de comandos. Vale uma vez.
+  useEffect(() => {
+    if (!entry || entry === consumed.current) return;
+    consumed.current = entry;
+    if (entry.type === 'play') setDestination(entry.fingerprint);
+    else setTab('games');
+    if (entry.type === 'search') { setFilter({ ...everything, query: entry.query }); setShown(PAGE); }
+    if (entry.type === 'refresh') void perform(() => load(true), 'Biblioteca atualizada.');
+  }, [entry, load, perform]);
+
+  const titles = useMemo(() => library?.titles ?? [], [library]);
+  const visible = useMemo(() => ordered(matching(titles, filter), order), [titles, filter, order]);
+  const page = useMemo(() => visible.slice(0, shown), [visible, shown]);
+  const list = useListMotion(page);
+  // A chave de um jogo ou de um computador não vai para o documento.
+  const motionKeys = useMemo(() => new Map(titles.map((title, index) => [title.key, index])), [titles]);
+  const last = useMemo(() => titles.filter(title => title.copies.length && title.lastActivity)
+    .reduce<Title | undefined>((best, title) => !best || title.lastActivity!.atUtcMs > best.lastActivity!.atUtcMs ? title : best, undefined), [titles]);
+  const selected = titles.find(title => title.key === opened);
+  const sources = sourceOrder.filter(source => titles.some(title => sourcesOf(title).includes(source)));
+  const places = library?.computers.filter(computer => computer.games > 0).map(computer => computer.fingerprint) ?? [];
+  const filtering = filter.favorites || !!filter.source || !!filter.place || !!filter.collection || !!filter.query.trim();
+  const narrow = (change: Partial<Filter>) => { setFilter(current => ({ ...current, ...change })); setShown(PAGE); };
+  const locked = !native || busy || !library;
+
+  function play(id: string) {
+    void perform(async () => { setFeedback({ text: maskedText(await gamesApi.launch(id)) }); });
   }
 
-  function addFromPicker() {
-    return runAction(async () => {
-      const path = await pickGameFile();
-      if (path) setGameDraft({ ...emptyGame, path, name: nameFromPath(path) });
-    });
-  }
-
-  function browseFolder() {
-    return runAction(async () => {
-      const path = await pickGameFolder();
-      if (path) setFolderInput(path);
-    });
-  }
-
-  function play(game: GameEntry) {
-    return runAction(async () => {
-      setFeedback(await launchGame(game.id));
-      setLastGameId(game.id);
-      try { localStorage.setItem(lastGameKey, game.id); }
-      catch { /* Keep the shortcut usable for this session if storage is unavailable. */ }
-    });
-  }
-
-  function favorite(game: GameEntry) {
-    return runAction(async () => {
-      const favorite = await toggleGameFavorite(game.id);
-      setCatalog(current => current && {
-        ...current,
-        games: current.games.map(entry => entry.id === game.id ? { ...entry, favorite } : entry)
-          .sort((a, b) => Number(b.favorite) - Number(a.favorite) || a.name.localeCompare(b.name, 'pt-BR')),
-      });
-    });
-  }
-
-  function saveGame(draft: typeof emptyGame) {
-    return runAction(async () => {
-      await addCustomGame(draft.name, draft.path, draft.args);
-      setGameDraft(null);
-      setQuery('');
-      setFavoritesOnly(false);
-      setCatalog(await readGamesCatalog());
-      setFeedback('Jogo adicionado à biblioteca.');
-    });
-  }
-
-  const lastGame = catalog?.games.find(game => game.id === lastGameId);
-
-  return <div className="module library">
-    <header className="module-header">
-      <h1>Biblioteca de jogos</h1>
+  return <FeedbackContext.Provider value={feedback}><div className="module games-view">
+    <header className="module-header"><h1>Biblioteca de jogos</h1>
       <div className="module-tools">
-        {onOpenGuide && <button type="button" className="ui-button" onClick={onOpenGuide}>Como adicionar jogos</button>}
-        <button type="button" className="ui-button" disabled={busy} onClick={() => void runAction(async () => {
-          setCatalog(await readGamesCatalog());
-        })}>Atualizar biblioteca</button>
-        <button type="button" className="ui-button ui-button-primary" disabled={!native || busy || gameDraft !== null}
-          onClick={() => windowsDesktop ? void addFromPicker() : setGameDraft({ ...emptyGame })}>
-          <Icon name="add" /> Adicionar jogo
-        </button>
+        <button type="button" className="ui-button" onClick={onOpenGuide}>Como adicionar jogos</button>
+        <button type="button" className="ui-button" disabled={locked} onClick={() => void perform(() => load(true), 'Biblioteca atualizada.')}><Icon name="sync" />Atualizar</button>
+        <button type="button" className="ui-button ui-button-primary" disabled={locked} onClick={() => setAdding(true)}><Icon name="add" />Adicionar jogo</button>
       </div>
     </header>
-
-    {error && <p className="control-feedback" role="alert">{maskedText(error)}</p>}
-    {feedback && <p className="control-feedback" role="status">{maskedText(feedback)}</p>}
-
-    {gameDraft && <section className="module-panel glass-surface" aria-labelledby="add-game-title">
-      <h2 id="add-game-title">Adicionar jogo</h2>
-      <form className="device-settings" onSubmit={e => {
-        e.preventDefault();
-        void saveGame(gameDraft);
-      }}>
-        <label>Nome do jogo
-          <input autoFocus required value={gameDraft.name} disabled={busy} onChange={e => setGameDraft({ ...gameDraft, name: e.target.value })} />
-        </label>
-        <SensitiveInput kind="path" label="Arquivo do jogo" required value={gameDraft.path} disabled={busy}
-          placeholder="Caminho do arquivo ou atalho" onChange={path => setGameDraft({ ...gameDraft, path })} />
-        <details>
-          <summary>Opções de inicialização</summary>
-          <SensitiveInput kind="secret" label="Argumentos" value={gameDraft.args} disabled={busy}
-            onChange={args => setGameDraft({ ...gameDraft, args })} />
-        </details>
-        <div className="device-actions">
-          <button className="ui-button ui-button-primary" type="submit" disabled={busy || !gameDraft.name.trim() || !gameDraft.path.trim()}>Salvar jogo</button>
-          <button className="ui-button" type="button" disabled={busy} onClick={() => setGameDraft(null)}>Cancelar</button>
-        </div>
-      </form>
-    </section>}
-
+    {feedback && <p className="control-feedback" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
     {!native && <p className="module-note">Abra o aplicativo desktop para carregar sua biblioteca.</p>}
-    {native && !windowsDesktop && <p className="module-note">A detecção da Steam, Epic Games e Xbox é voltada ao Windows. O cadastro por caminho aceita .exe, .lnk e .url. A abertura depende da compatibilidade do arquivo com o sistema.</p>}
-    {native && !catalog && busy && <div>
-      <p className="control-feedback motion-loading" role="status">Buscando jogos instalados…</p>
+    {native && !library && !feedback && <div>
+      <p className="module-note motion-loading" role="status">Procurando os jogos instalados…</p>
       <div className="games-loading" aria-hidden="true"><span className="motion-skeleton" /><span className="motion-skeleton" /><span className="motion-skeleton" /></div>
     </div>}
 
-    {lastGame && !query.trim() && !favoritesOnly && (
-      <section className="glass-surface resume-card" aria-labelledby="resume-title">
-        <GameArtwork key={lastGame.id} game={lastGame} compact />
-        <div className="resume-info">
-          <span>Jogar de novo</span>
-          <h2 id="resume-title"><PrivateText value={lastGame.name} /></h2>
-          <p>{sourceLabels[lastGame.source]}</p>
-        </div>
-        <button type="button" className="ui-button ui-button-primary" disabled={busy}
-          aria-label={'Jogar de novo: ' + maskedText(lastGame.name)} onClick={() => void play(lastGame)}>Jogar</button>
-      </section>
-    )}
+    {trip && !destination && <section className="module-panel glass-surface trip-notice" aria-labelledby="trip-title">
+      <div><h2 id="trip-title">Jogar em {nameOf(trip.fingerprint)}</h2>
+        <p className={travelling(trip) ? 'motion-loading' : undefined}>{travelling(trip) ? 'Em andamento.' : trip.phase === 'ready' ? 'Respondeu. Falta abrir o acesso remoto.' : trip.phase === 'cancelled' ? 'Você parou.' : 'Não foi possível confirmar a comunicação.'}</p></div>
+      <button type="button" className="ui-button" onClick={() => setDestination(trip.fingerprint)}>Ver as fases</button>
+    </section>}
 
-    {catalog && catalog.games.length > 0 && <>
-      <div className="games-toolbar">
-        <input className="search-input" aria-label="Buscar na biblioteca" type="search" placeholder="Buscar na biblioteca…"
-          value={query} onChange={e => setQuery(e.target.value)} />
-        <div className="segmented-control glass-surface library-filters" role="group" aria-label="Filtros da biblioteca"
-          data-favorites={favoritesOnly || undefined}>
-          <button type="button"
-            aria-pressed={!favoritesOnly} onClick={() => setFavoritesOnly(false)}>Todos ({catalog.games.length})</button>
-          <button type="button"
-            aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(true)}>Favoritos ({favoriteCount})</button>
-        </div>
+    {library && <>
+      <div className="segmented-control glass-surface games-tabs" role="group" aria-label="Partes da Biblioteca" data-tab={tab}>
+        {(Object.keys(tabs) as Tab[]).map(key => <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{tabs[key]}</button>)}
       </div>
+      {library.recordsUnavailable && <p className="control-feedback" role="alert">O registro de jogos deste computador não abriu. Tempos, coleções, Steam e as listas de outros computadores ficam de fora até ele voltar.</p>}
 
-      {filtered.length === 0 && <p className="control-feedback" role="status">
-        {favoritesOnly && favoriteCount === 0 ? 'Use a estrela ao lado de um jogo para adicioná-lo aos favoritos.' : 'Nenhum jogo corresponde à busca.'}
-      </p>}
+      {tab === 'games' && <>
+        {shelfNotices(library.shelves).map(notice => <p className="module-note games-notice" key={notice}><Icon name="info" />{notice}</p>)}
+        {last && !filtering && <section className="glass-surface resume-card" aria-labelledby="resume-title">
+          <GameArtwork key={last.key} game={last} compact />
+          <div className="resume-info"><span>Jogar de novo</span><h2 id="resume-title"><PrivateText value={last.name} /></h2>
+            <p>{sourceNames[last.copies[0].source]} · {activityText(last.lastActivity!)}</p></div>
+          <button type="button" className="ui-button ui-button-primary" disabled={busy} aria-label={'Jogar de novo: ' + maskedText(last.name)} onClick={() => play(last.copies[0].id)}>Jogar</button>
+        </section>}
 
-      <div className="games-list" ref={gamesList}>
-        {filtered.map(game => (
-          <article key={game.id} data-motion-key={motionKeys.get(game.id)} className="glass-surface game-tile">
-            <div className="game-tile-cover">
-              <GameArtwork game={game} />
-              <button type="button" className={'fav-btn' + (game.favorite ? ' active' : '')}
-                aria-label={'Favorito: ' + maskedText(game.name)} aria-pressed={game.favorite}
-                title={game.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'}
-                disabled={busy} onClick={() => void favorite(game)}>{game.favorite ? '★' : '☆'}</button>
-            </div>
-            <div className="game-tile-body">
-              <h2><PrivateText value={game.name} /></h2>
-              <span className="source-tag">{sourceLabels[game.source]}</span>
-              <div className="game-row-actions">
-                <button type="button" className="ui-button game-play" aria-label={'Jogar ' + maskedText(game.name)}
-                  disabled={busy} onClick={() => void play(game)}>Jogar</button>
-                {managingFolders && game.source === 'manual' && (
-                  <button type="button" className="icon-button ui-button-danger" aria-label={'Remover atalho: ' + maskedText(game.name)} disabled={busy}
-                    onClick={() => void runAction(async () => {
-                      await removeCustomGame(game.id);
-                      setCatalog(await readGamesCatalog());
-                    })}>×</button>
-                )}
-              </div>
-            </div>
-          </article>
-        ))}
-      </div>
+        {titles.length > 0 && <div className="games-toolbar">
+          <input className="search-input" aria-label="Buscar na biblioteca" type="search" placeholder="Buscar na biblioteca…" value={filter.query} onChange={event => narrow({ query: event.target.value })} />
+          <button type="button" className="ui-button" aria-pressed={filter.favorites} onClick={() => narrow({ favorites: !filter.favorites })}>{filter.favorites ? '★' : '☆'} Favoritos</button>
+          {sources.length > 1 && <select aria-label="Plataforma" value={filter.source} onChange={event => narrow({ source: event.target.value as GameSource | '' })}>
+            <option value="">Todas as plataformas</option>{sources.map(source => <option key={source} value={source}>{sourceNames[source]}</option>)}</select>}
+          {places.length > 0 && <select aria-label="Computador" value={filter.place === 'here' ? 'here' : places.indexOf(filter.place)}
+            onChange={event => narrow({ place: event.target.value === 'here' ? 'here' : places[Number(event.target.value)] ?? '' })}>
+            <option value={-1}>Todos os computadores</option><option value="here">Este computador</option>
+            {places.map((place, index) => <option key={place} value={index}>{nameOf(place)}</option>)}</select>}
+          {library.collections.length > 0 && <select aria-label="Coleção" value={filter.collection} onChange={event => narrow({ collection: event.target.value })}>
+            <option value="">Todas as coleções</option>{library.collections.map(item => <option key={item.id} value={item.id}>{maskedText(item.name)}</option>)}</select>}
+          <select aria-label="Ordenar por" value={order} onChange={event => { setOrder(event.target.value as Order); setShown(PAGE); }}>
+            {(Object.keys(orders) as Order[]).map(key => <option key={key} value={key}>Ordem: {orders[key]}</option>)}</select>
+        </div>}
+        {filtering && titles.length > 0 && <p className="module-note games-found" role="status">{visible.length ? gamesText(visible.length) : 'Nenhum jogo corresponde aos filtros.'}
+          <button type="button" className="text-link" onClick={() => narrow(everything)}>Limpar filtros</button></p>}
+
+        <div className="games-list" ref={list}>
+          {page.map(title => <Tile key={title.key} title={title} motionKey={motionKeys.get(title.key)} order={order} busy={busy} nameOf={nameOf}
+            onOpen={() => setOpened(title.key)} onPlay={play} onPlayThere={setDestination}
+            onFavorite={() => void perform(() => gamesApi.favorite(title.key, !title.favorite))} />)}
+        </div>
+        {visible.length > page.length && <button type="button" className="ui-button games-more" onClick={() => setShown(value => value + PAGE)}>Mostrar mais {Math.min(PAGE, visible.length - page.length)}</button>}
+        {!titles.length && <section className="module-empty"><h2>Nenhum jogo encontrado</h2>
+          <p>{macTitlebar ? 'No Mac, o SYNC procura a Steam e os aplicativos marcados como jogos.' : 'O SYNC procura Steam, Epic Games, Xbox, GOG, Ubisoft Connect, EA App e Battle.net.'} Para os outros, use Adicionar jogo ou escolha uma pasta em Ajustes.</p></section>}
+      </>}
+      {tab === 'computers' && <GamePeers library={library} busy={busy} perform={perform} nameOf={nameOf} onPlayThere={setDestination} onOpenDevices={onOpenDevices}
+        onShow={fingerprint => { narrow({ ...everything, place: fingerprint }); setTab('games'); }} />}
+      {tab === 'stats' && <GameStats library={library} onOpenStorage={onOpenStorage} onOpenSettings={() => setTab('settings')} />}
+      {tab === 'settings' && <GameSettings library={library} busy={busy} perform={perform} say={text => setFeedback({ text })} />}
     </>}
 
-    {native && catalog && catalog.games.length === 0 && <section className="module-empty">
-      <h2>Nenhum jogo encontrado</h2>
-      <p>Use Adicionar jogo para incluir um jogo deste computador.</p>
-    </section>}
+    {selected && library && <GameDetails title={selected} library={library} busy={busy} perform={perform} nameOf={nameOf}
+      onPlay={play} onPlayThere={setDestination} onClose={() => setOpened(undefined)} />}
+    {adding && <AddGame busy={busy} perform={perform} onClose={() => setAdding(false)} />}
+    {destination && <PlayThere fingerprint={destination} computer={nameOf(destination)} trip={trip?.fingerprint === destination ? trip : undefined} busy={busy}
+      perform={perform} onTrip={setTrip} onClose={() => setDestination(undefined)} />}
+  </div></FeedbackContext.Provider>;
+}
 
-    {native && <div className="library-footer">
-      <button type="button" className="text-link" aria-expanded={managingFolders} aria-controls="library-settings"
-        onClick={() => setManagingFolders(!managingFolders)}>Pastas e atalhos</button>
-    </div>}
+function Tile({ title, motionKey, order, busy, nameOf, onOpen, onPlay, onPlayThere, onFavorite }: {
+  title: Title; motionKey?: number; order: Order; busy: boolean; nameOf: (fingerprint: string) => string;
+  onOpen: () => void; onPlay: (id: string) => void; onPlayThere: (fingerprint: string) => void; onFavorite: () => void;
+}) {
+  const name = maskedText(title.name);
+  const [here] = title.copies;
+  const elsewhere = [...new Set(title.elsewhere.map(copy => copy.fingerprint))];
+  const running = title.copies.some(copy => copy.running);
+  return <article data-motion-key={motionKey} className="glass-surface game-tile">
+    <div className="game-tile-cover">
+      <GameArtwork game={title} />
+      <button type="button" className={'fav-btn' + (title.favorite ? ' active' : '')} aria-label={'Favorito: ' + name} aria-pressed={title.favorite}
+        title={title.favorite ? 'Remover dos favoritos' : 'Adicionar aos favoritos'} disabled={busy} onClick={onFavorite}>{title.favorite ? '★' : '☆'}</button>
+    </div>
+    <div className="game-tile-body">
+      <h2><PrivateText value={title.name} /></h2>
+      <div className="game-tile-facts">
+        <span className="source-tag">{sourcesOf(title).map(source => sourceNames[source]).join(' · ')}</span>
+        {elsewhere.length > 0 && <span className="source-tag game-place"><Icon name="devices" />{here && 'Aqui e em '}{elsewhere.map(nameOf).join(', ')}</span>}
+        <span className="source-tag">{running ? 'Aberto agora' : factText(title, order)}</span>
+      </div>
+      <div className="game-row-actions">
+        {here ? <button type="button" className="ui-button game-play" aria-label={'Jogar ' + name} disabled={busy} onClick={() => onPlay(here.id)}>Jogar</button>
+          : <button type="button" className="ui-button game-play" aria-label={`Jogar ${name} em ${nameOf(elsewhere[0])}`} disabled={busy} onClick={() => onPlayThere(elsewhere[0])}>Jogar lá</button>}
+        <button type="button" className="ui-button" aria-label={'Detalhes de ' + name} title="Detalhes" onClick={onOpen}><Icon name="info" /></button>
+      </div>
+    </div>
+  </article>;
+}
 
-    {managingFolders && <section id="library-settings" className="module-panel glass-surface" aria-labelledby="library-settings-title">
-      <h2 id="library-settings-title">Pastas e atalhos</h2>
-      <form className="device-settings" onSubmit={e => {
-        e.preventDefault();
-        void runAction(async () => {
-          await addScanFolder(folderInput);
-          setFolderInput('');
-          setCatalog(await readGamesCatalog());
-          setFeedback('Pasta adicionada à biblioteca.');
-        });
-      }}>
-        <div className="inline-input">
-          <SensitiveInput kind="path" label="Pasta de jogos" value={folderInput} disabled={busy} onChange={setFolderInput} />
-          {windowsDesktop && <button className="ui-button" type="button" disabled={busy} onClick={() => void browseFolder()}>Procurar…</button>}
-        </div>
-        <div className="device-actions">
-          <button className="ui-button ui-button-primary" type="submit" disabled={busy || !folderInput.trim()}>Adicionar pasta</button>
-          <button className="ui-button" type="button" disabled={busy || gameDraft !== null}
-            onClick={() => setGameDraft({ ...emptyGame })}>Adicionar jogo por caminho</button>
-        </div>
-      </form>
-      {!!catalog?.scanFolders.length && <div className="folder-list">
-        {catalog.scanFolders.map(folder => <div key={folder} className="folder-chip">
-          <SensitiveValue kind="path" label="Pasta de jogos" value={folder} />
-          <button className="ui-button" type="button" disabled={busy} aria-label="Remover pasta"
-            onClick={() => void runAction(async () => {
-              await removeScanFolder(folder);
-              setCatalog(await readGamesCatalog());
-            })}>×</button>
-        </div>)}
-      </div>}
-    </section>}
-  </div>;
+function AddGame({ busy, perform, onClose }: { busy: boolean; perform: Perform; onClose: () => void }) {
+  const [name, setName] = useState('');
+  const [args, setArgs] = useState('');
+  return <Dialog title="Adicionar jogo" busy={busy} onCancel={onClose}
+    description={macTitlebar ? 'Escolha o aplicativo do jogo no seletor do Mac.' : 'Escolha o programa do jogo ou um atalho.'}>
+    {close => <form className="device-settings" onSubmit={async event => {
+      event.preventDefault();
+      let added = false;
+      if (await perform(async () => { added = await gamesApi.addGame(name, args); return added; }, 'Jogo adicionado à Biblioteca.') && added) close(onClose);
+    }}>
+      <DialogError />
+      <label>Nome (opcional)<input autoFocus maxLength={200} value={name} disabled={busy} placeholder="Se ficar vazio, usa o nome do arquivo" onChange={event => setName(event.target.value)} /></label>
+      {!macTitlebar && <details><summary>Opções de inicialização</summary>
+        <SensitiveInput kind="secret" label="Argumentos" value={args} disabled={busy} onChange={setArgs} /></details>}
+      <div className="sync-dialog-actions">
+        <DialogDismiss className="ui-button" disabled={busy}>Cancelar</DialogDismiss>
+        <button type="submit" className="ui-button ui-button-primary" disabled={busy}><Icon name="folder" />Escolher arquivo</button>
+      </div>
+    </form>}
+  </Dialog>;
 }

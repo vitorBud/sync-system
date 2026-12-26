@@ -56,29 +56,29 @@ const guides: GuideDefinition[] = [
     id: 'games',
     title: 'Adicionar meus jogos',
     subtitle: 'Encontre os jogos deste PC e reúna seus atalhos na biblioteca',
-    badge: 'Steam · Epic Games · Xbox',
+    badge: 'Todas as plataformas',
     requirements: [
       'Instale os jogos pela loja antes de abrir a Biblioteca. Para jogos fora das lojas, tenha o arquivo do jogo ou um atalho.',
     ],
     steps: [
       {
         title: '1. Abra a Biblioteca de jogos',
-        detail: 'Abra a Biblioteca pelo menu lateral. No Windows, o Sync procura os jogos instalados da Steam, Epic Games e Xbox. Se acabou de instalar um jogo, clique em Atualizar biblioteca.',
+        detail: 'Abra a Biblioteca pelo menu lateral. No Windows, o Sync procura os jogos instalados da Steam, Epic Games, Xbox, GOG, Ubisoft Connect, EA App e Battle.net. No Mac, procura a Steam e os aplicativos marcados como jogos. Se acabou de instalar um jogo, clique em Atualizar.',
       },
       {
         title: '2. Adicione um jogo que ficou de fora',
-        detail: 'Clique em Adicionar jogo. No Windows, selecione o executável ou atalho. Nos demais sistemas, informe o caminho do jogo. Confira o nome e clique em Salvar jogo.',
+        detail: 'Clique em Adicionar jogo. Dê um nome, se quiser, e escolha o programa, o atalho ou o aplicativo no seletor do sistema.',
       },
       {
         title: '3. Adicione uma pasta com vários jogos',
-        detail: 'No final da Biblioteca, abra Pastas e atalhos. Informe o caminho da pasta ou use Procurar… no Windows. Depois, clique em Adicionar pasta.',
+        detail: 'Na Biblioteca, abra Ajustes e use Escolher uma pasta. O Sync procura um jogo em cada pasta dentro dela.',
       },
       {
         title: '4. Abra seus jogos pelo Sync',
-        detail: 'Clique em Jogar no cartão. Use a estrela para marcar um favorito. O último jogo aberto pelo Sync fica em Jogar de novo.',
+        detail: 'Clique em Jogar no cartão. Use a estrela para marcar um favorito. O jogo com a atividade mais recente fica em Jogar de novo.',
       },
     ],
-    tip: 'Cada computador mostra os jogos que tem instalados. Para jogar algo instalado no PC gamer a partir do notebook, abra o acesso remoto ao PC e inicie o jogo por lá.',
+    tip: 'Para ver aqui os jogos de outro computador, abra Biblioteca, Computadores, nele e ligue a permissão. Para jogar lá, use Jogar lá: o Sync desperta o PC se for preciso, espera ele responder e oferece o acesso remoto.',
     targetTab: 'games',
     ctaLabel: 'Abrir Biblioteca de jogos',
   },

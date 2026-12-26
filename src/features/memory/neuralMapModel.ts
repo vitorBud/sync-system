@@ -1,5 +1,4 @@
 import type { IconName } from '../../components/layout/Icon';
-import type { GameEntry } from '../games/api';
 import type { Peer } from '../connect/api';
 import type { ActivityContext } from './contexts';
 import type { IndexEntity, IndexKind } from './indexTypes';
@@ -32,7 +31,6 @@ export type MapNode = Entry & (
   | { kind: 'commit'; commit: GitCommit }
   | { kind: 'device'; local: boolean; identifier?: string; deviceName?: string }
   | { kind: 'sharedDevice'; peer: Peer }
-  | { kind: 'game'; game: GameEntry }
   | { kind: 'indexed'; entity: IndexEntity }
 );
 

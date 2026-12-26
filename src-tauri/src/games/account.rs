@@ -27,6 +27,8 @@ pub(crate) enum Refusal {
     Offline,
     Unexpected,
     Vault,
+    /// A chave continua no cofre.
+    Forget,
     NotConnected,
 }
 
@@ -41,6 +43,7 @@ impl Refusal {
             Self::Offline => "Não foi possível falar com a Steam. Confira a internet e tente de novo.",
             Self::Unexpected => "A Steam respondeu de um jeito inesperado. O que já estava guardado continua igual.",
             Self::Vault => "O cofre de senhas do sistema não respondeu. A chave não foi guardada nem usada.",
+            Self::Forget => "O cofre de senhas do sistema não respondeu e a chave ainda está nele. Tente desconectar de novo.",
             Self::NotConnected => "Conecte a Steam antes de atualizar.",
         }
     }
@@ -390,10 +393,11 @@ impl Games {
         Ok(left)
     }
 
-    /// Apaga a chave e tudo o que veio da Steam.
+    /// Apaga a chave e depois tudo o que veio da Steam. Se o cofre falhar, a conta continua na
+    /// tela para a pessoa tentar de novo.
     pub(super) fn disconnect_steam(&self) -> Answer<()> {
-        ledger::forget_steam(&mut *self.db()?)?;
-        self.0.vault.remove().map_err(|_| Refusal::Vault.into())
+        self.0.vault.remove().map_err(|_| Refusal::Forget)?;
+        Ok(ledger::forget_steam(&mut *self.db()?)?)
     }
 }
 

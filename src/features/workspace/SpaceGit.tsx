@@ -5,7 +5,7 @@ import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { formatDateTime } from '../memory/time';
 import { workspaceApi, workspaceError, type GitRoute, type GitView, type Space } from './api';
-import { DialogError } from './feedback';
+import { DialogError } from '../../components/feedback';
 import { count, gitFacts, relationText } from './text';
 import type { Perform } from './Workspace';
 

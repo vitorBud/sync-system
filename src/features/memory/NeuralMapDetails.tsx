@@ -11,7 +11,6 @@ import { relationLabels, type MapNode } from './neuralMapModel';
 import { formatDateTime, formatDuration } from './time';
 import type { HistoryRecord, Project } from './types';
 
-const gameSources = { steam: 'Steam', epic: 'Epic Games', xbox: 'Xbox', folder: 'Pasta', manual: 'Cadastro manual' };
 
 export function NeuralMapDetails({ node, onClose, onRecord, onProject, onNavigate, onManage, onGit, activeId, revision }: {
   node: MapNode; onClose: () => void; onRecord: (record: HistoryRecord) => void;
@@ -98,11 +97,6 @@ export function NeuralMapDetails({ node, onClose, onRecord, onProject, onNavigat
       <p>{peerLabels[node.peer.state]}</p>
       <SharedResults fingerprint={node.peer.fingerprint} compact />
       <button className="ui-button" type="button" onClick={() => onNavigate('devices')}>Gerenciar dispositivo</button>
-    </>}
-    {node.kind === 'game' && <>
-      <p>{gameSources[node.game.source]}{node.game.favorite && ' · Favorito'}</p>
-      {node.game.detail && <p><PrivateText value={node.game.detail} /></p>}
-      <button className="ui-button" type="button" onClick={() => onNavigate('games')}>Abrir Biblioteca</button>
     </>}
     {feedback && <p className="control-feedback" role={feedback.failed ? 'alert' : 'status'}>{feedback.text}</p>}
   </section>;

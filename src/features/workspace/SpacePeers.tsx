@@ -5,7 +5,7 @@ import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { maskedText } from '../../design-system/privacy/textPatterns';
 import { formatDateTime } from '../memory/time';
 import { workspaceApi, type Offer, type SharedLink, type Space, type WorkspacePeer } from './api';
-import { DialogError } from './feedback';
+import { DialogError } from '../../components/feedback';
 import { directionOf, directions, linkText, type Direction } from './text';
 import type { Perform } from './Workspace';
 

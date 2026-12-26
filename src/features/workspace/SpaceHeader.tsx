@@ -7,7 +7,7 @@ import { PrivateText } from '../../design-system/privacy/PrivateText';
 import { formatSize } from '../connect/transferText';
 import { formatDateTime } from '../memory/time';
 import { workspaceApi, type Space } from './api';
-import { DialogError } from './feedback';
+import { DialogError } from '../../components/feedback';
 import { files, haltText, limits } from './text';
 import type { Perform } from './Workspace';
 
