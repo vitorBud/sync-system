@@ -76,7 +76,18 @@ pub(crate) fn pair(a: &Connect, b: &Connect) {
     a.decide(&left.id, Some(&code)).unwrap();
     b.decide(&right.id, Some(&code)).unwrap();
     let (a_key, b_key) = (key_of(a), key_of(b));
-    wait_for(|| (a.is_paired(&b_key) && b.is_paired(&a_key)).then_some(()));
+    // O disco de uma máquina de testes pode demorar. O prazo do pareamento é maior do que este.
+    let end = Instant::now() + Duration::from_secs(40);
+    while !(a.is_paired(&b_key) && b.is_paired(&a_key)) {
+        let issue = |agent: &Connect| agent.state().unwrap().issue;
+        assert!(
+            Instant::now() < end && issue(a).is_none() && issue(b).is_none(),
+            "pareamento não concluiu: {:?} e {:?}",
+            (a.is_paired(&b_key), issue(a)),
+            (b.is_paired(&a_key), issue(b)),
+        );
+        thread::sleep(Duration::from_millis(25));
+    }
 }
 
 /// Autoriza `reader` a receber tudo o que `owner` tem e espera a primeira cópia chegar.

@@ -159,6 +159,16 @@ pub(super) fn bulk(
                 sum.files += 1;
                 continue;
             }
+            // A listagem do Windows pode trazer data e tamanho atrasados. Aqui a comparação
+            // decide uma limpeza, então cada item é consultado diretamente.
+            #[cfg(windows)]
+            let metadata = match fs::symlink_metadata(&path) {
+                Ok(metadata) if !is_link(&metadata) => metadata,
+                _ => {
+                    sum.odd = true;
+                    continue;
+                }
+            };
             let facts = disk::facts(&path, &metadata);
             if facts.cloud || !disk_matches(top, &metadata) || depth > DEEPEST {
                 sum.odd = true;
