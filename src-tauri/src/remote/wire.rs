@@ -5,6 +5,8 @@ use std::{io, time::Duration};
 
 use serde::{Deserialize, Serialize};
 
+use super::password::Secret;
+
 /// Uma mensagem de quem vê. Todas são curtas.
 pub(crate) const MAX_MESSAGE: usize = 4 * 1024;
 /// Um quadro inteiro. Um quadro-chave de uma tela 4K fica bem abaixo disto.
@@ -19,6 +21,9 @@ pub(crate) struct Ask {
     pub(crate) audio: bool,
     /// Sessão que caiu há pouco, para voltar sem perguntar de novo.
     pub(crate) resume: Option<String>,
+    /// Entra sem ninguém aceitar. Só com `Feature::RemotePassword`: a 0.8.0 não conhece o campo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) password: Option<Secret>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -70,6 +75,16 @@ pub(crate) enum Answer {
     Unsupported,
     /// O aviso na tela, o atalho ou o registro não puderam ser preparados. Sem eles, nada começa.
     Unsafe,
+    /// Senha errada, e quantos erros faltam para a pausa.
+    WrongPassword {
+        left: u32,
+    },
+    /// Erros demais. Nenhuma senha é testada durante a pausa.
+    PasswordPaused {
+        minutes: u32,
+    },
+    /// O computador de lá não aceita senha deste par, ou o prazo dela acabou.
+    PasswordOff,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
@@ -290,11 +305,12 @@ pub(crate) struct Permission {
     pub(crate) audio: bool,
 }
 
-/// O que vale agora para um par: as permissões e se ele entra sem ninguém aceitar.
+/// O que vale agora para um par: as permissões e desde quando ele pode entrar com senha.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Standing {
     pub(crate) permission: Permission,
-    pub(crate) unattended: bool,
+    /// Muda quando a senha é trocada, e então quem entrou com a anterior sai.
+    pub(crate) unattended: Option<i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -314,6 +330,8 @@ pub(crate) trait Link: Send {
     /// Relê a confiança e as permissões. `None` quando o par ou a rota deixou de valer, e um erro
     /// quando não foi possível conferir. Uma falha daqui não é uma revogação.
     fn standing(&self) -> io::Result<Option<Standing>>;
+    /// Confere a senha e conta os erros. Devolve o `unattended` que ela abriu.
+    fn password(&mut self, secret: &Secret) -> io::Result<Result<i64, Answer>>;
 }
 
 #[cfg(test)]
@@ -341,6 +359,27 @@ mod tests {
         }
         let long = "a".repeat(MAX_TEXT + 1);
         assert!(!Gesture::Text { text: long }.valid());
+    }
+
+    #[test]
+    fn a_request_without_a_password_stays_as_the_older_version_knows_it() {
+        let ask = Ask {
+            control: true,
+            audio: false,
+            resume: None,
+            password: None,
+        };
+        let text = serde_json::to_string(&ask).unwrap();
+        assert_eq!(text, r#"{"control":true,"audio":false,"resume":null}"#);
+        assert_eq!(serde_json::from_str::<Ask>(&text).unwrap(), ask);
+        let secret = Some(Secret::new("varanda-azul-42"));
+        let ask = Ask {
+            password: secret,
+            ..ask
+        };
+        assert!(!format!("{ask:?}").contains("varanda"));
+        let text = serde_json::to_string(&ask).unwrap();
+        assert_eq!(serde_json::from_str::<Ask>(&text).unwrap(), ask);
     }
 
     #[test]

@@ -1,5 +1,19 @@
 # Changelog
 
+## Não publicado
+
+### Acesso remoto
+
+- **Entrar com senha:** use um computador seu de longe sem ninguém lá para aceitar. Crie a senha no computador que será visto, em Dispositivos, e digite-a no outro ao pedir a tela. Vale só para aquele computador já pareado.
+- A senha substitui a opção "Entrar sem ninguém aceitar", que não pedia nenhuma. Quem usava essa opção precisa ligar de novo e criar uma senha.
+- Depois de 5 senhas erradas, o computador para de testar senhas por 15 minutos, e por 1 hora a cada novo erro. Ele mostra quantos erros houve.
+- Trocar ou desligar a senha encerra na hora a sessão que entrou com ela.
+- O computador precisa estar ligado e com a tela desbloqueada. Bloqueado, ninguém entra, nem com a senha.
+
+### Atualização
+
+- A atualização é baixada pelo endereço público do GitHub, sem o limite de pedidos que impedia a instalação da 0.8.0 em algumas redes.
+
 ## 0.8.0 · Workspace, jogos e espaço em disco · 26/12/2026
 
 ### Workspace

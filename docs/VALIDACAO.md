@@ -217,8 +217,12 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 2. Abra um programa como administrador. **Esperado:** a imagem continua, e o mouse e o teclado não agem nele.
 3. Com duas telas de escalas diferentes, confira se o ponteiro acerta o lugar em cada uma.
 
-### E5. Sem aceite, queda e internet (os três)
-1. Ligue "Entrar sem ninguém aceitar" por 1 hora. **Esperado:** a sessão abre sem pergunta, com o aviso. Depois do prazo, volta a perguntar, e uma sessão aberta por essa opção termina.
+### E5. Senha, queda e internet (os três)
+1. Ligue "Entrar com senha" por 1 hora e entre do outro computador com a senha. **Esperado:** a sessão abre sem pergunta, com o aviso. Depois do prazo, a senha não vale mais, e uma sessão aberta com ela termina.
+   - Erre a senha 5 vezes. **Esperado:** a quinta avisa a pausa de 15 minutos, a senha certa também não entra, e o computador visto mostra os erros.
+   - Crie a senha com acento no Mac e digite-a no Windows. **Esperado:** entra.
+   - Troque a senha com uma sessão só de imagem aberta. **Esperado:** a sessão termina.
+   - Bloqueie a tela e tente entrar. **Esperado:** o outro computador diz que a tela está bloqueada.
 2. Durante uma sessão, desligue o Wi-Fi por 15 segundos. **Esperado:** "Tentando voltar" e a imagem retorna. Com um minuto, a sessão termina.
 3. Repita pelo hotspot, com o seu servidor de passagem. **Esperado:** a barra mostra a rota em uso.
 4. Confira "Sessões neste computador". **Esperado:** cada sessão com horário, duração e fim corretos.

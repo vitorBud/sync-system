@@ -15,6 +15,7 @@ Vale para o aplicativo SYNC System. Última revisão: 26/12/2026.
 | Resultado das análises de armazenamento | Quando você pede uma análise | Até você apagar |
 | Resultado das automações | A cada execução | 7, 30 ou 90 dias |
 | Registro de acessos remotos: quem, quando e por quanto tempo | A cada sessão | As últimas 200 |
+| Senha para entrar neste computador de longe, só como um resumo que não pode ser lido de volta | Se você ligar Entrar com senha | Até você trocar, desligar ou remover o pareamento |
 | Biblioteca, coleções e tempo de jogo | A lista é lida no computador. O tempo só é medido depois de ligar | Até você apagar |
 | Chave da Steam e chave de identidade do computador | Quando você conecta ou liga o Connect | No cofre do sistema, até desconectar ou apagar |
 

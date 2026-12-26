@@ -6,6 +6,7 @@ use std::{borrow::BorrowMut, sync::Weak};
 use super::*;
 use crate::remote::{
     host::{Host, Journal},
+    password::{self, Secret},
     viewer::Line,
     wire::{Answer, Ask, End, Guest, Link, Permission, Standing},
 };
@@ -23,9 +24,13 @@ pub(crate) struct RemotePeer {
     pub(crate) permission: Permission,
     pub(crate) unattended: bool,
     pub(crate) unattended_until_utc_ms: Option<i64>,
+    /// Senhas erradas desde a última certa, para quem está aqui saber.
+    pub(crate) password_failures: u32,
+    pub(crate) password_paused_until_utc_ms: Option<i64>,
     pub(crate) responding: bool,
     /// `None` enquanto o par não disse o que sabe fazer.
     pub(crate) supported: Option<bool>,
+    pub(crate) accepts_password: Option<bool>,
 }
 
 struct Wire<C> {
@@ -93,6 +98,40 @@ impl<C: BorrowMut<Channel> + Send> Link for Wire<C> {
             Err(problem) => Err(problem),
         }
     }
+
+    fn password(&mut self, secret: &Secret) -> io::Result<Result<i64, Answer>> {
+        let Some(since) = self.standing()?.and_then(|standing| standing.unattended) else {
+            return Ok(Err(Answer::PasswordOff));
+        };
+        let peer = self.channel.borrow().fingerprint.clone();
+        let (sealed, failures, pause) = {
+            let state = self.connect.state()?;
+            let entry = store::remote_entry(&state.db, &peer).map_err(io::Error::other)?;
+            let now = now_ms();
+            let left = password::waiting(entry.blocked_until, now);
+            if left.is_some() {
+                return Ok(Err(password::refusal(entry.failures, left)));
+            }
+            let Some(sealed) = entry.sealed else {
+                return Ok(Err(Answer::PasswordOff));
+            };
+            // Conta antes de conferir: derrubar a conexão ou o SYNC não dá uma tentativa grátis.
+            let failures = entry.failures.saturating_add(1);
+            let pause = password::pause_after(failures, now);
+            store::password_tried(&state.db, &peer, failures, pause).map_err(io::Error::other)?;
+            (sealed, failures, pause)
+        };
+        // A conta é demorada de propósito e não segura o resto do Connect.
+        if secret.opens(&sealed)? {
+            let state = self.connect.state()?;
+            return Ok(store::password_right(&state.db, &peer, since)
+                .map_err(io::Error::other)?
+                .then_some(since)
+                .ok_or(Answer::PasswordOff));
+        }
+        let left = password::waiting(pause, now_ms());
+        Ok(Err(password::refusal(failures, left)))
+    }
 }
 
 struct Records(Weak<Inner>);
@@ -138,22 +177,29 @@ impl Connect {
                 let standing = store::remote_standing(&state.db, &peer.fingerprint, now)
                     .map_err(io::Error::other)?
                     .unwrap_or_default();
-                Ok(RemotePeer {
-                    permission: standing.permission,
-                    unattended: standing.unattended,
-                    unattended_until_utc_ms: standing
-                        .unattended
-                        .then(|| {
-                            store::remote_until(&state.db, &peer.fingerprint)
-                                .ok()
-                                .flatten()
-                        })
-                        .flatten(),
-                    responding: Self::transfer_target(&state, &peer.fingerprint).is_ok(),
-                    supported: state
+                let entry = standing
+                    .unattended
+                    .map(|_| store::remote_entry(&state.db, &peer.fingerprint))
+                    .transpose()
+                    .map_err(io::Error::other)?;
+                let entry = entry.as_ref();
+                let supports = |feature| {
+                    state
                         .features
                         .get(&peer.fingerprint)
-                        .map(|known| known.supports(Feature::Remote)),
+                        .map(|known| known.supports(feature))
+                };
+                Ok(RemotePeer {
+                    permission: standing.permission,
+                    unattended: standing.unattended.is_some(),
+                    unattended_until_utc_ms: entry.and_then(|entry| entry.until),
+                    password_failures: entry.map_or(0, |entry| entry.failures),
+                    password_paused_until_utc_ms: entry
+                        .and_then(|entry| password::waiting(entry.blocked_until, now))
+                        .map(|left| now + left),
+                    responding: Self::transfer_target(&state, &peer.fingerprint).is_ok(),
+                    supported: supports(Feature::Remote),
+                    accepts_password: supports(Feature::RemotePassword),
                     fingerprint: peer.fingerprint,
                 })
             })
@@ -194,30 +240,34 @@ impl Connect {
         Ok(())
     }
 
-    /// Permite entrar sem ninguém aceitar, por um prazo ou até ser retirado. `None` desliga.
+    /// Permite entrar com esta senha, sem ninguém aceitar, por um prazo ou até ser retirado.
+    /// `None` desliga. Trocar a senha encerra a sessão que entrou com a anterior.
     pub(crate) fn set_unattended(
         &self,
         fingerprint: &str,
-        until: Option<Option<i64>>,
+        choice: Option<(Option<i64>, &Secret)>,
     ) -> io::Result<()> {
         if !protocol::valid_fingerprint(fingerprint) {
             return Err(denied());
         }
         let now = now_ms();
-        if until.is_some() {
+        if choice.is_some() {
             self.local_hands_only()?;
         }
-        if let Some(Some(until)) = until {
+        if let Some((Some(until), _)) = choice {
             if until <= now || until > now + MAX_UNATTENDED {
                 return Err(io::ErrorKind::InvalidInput.into());
             }
         }
-        store::set_unattended(
-            &self.state()?.db,
-            fingerprint,
-            until.map(|until| (now, until)),
-        )
-        .map_err(|_| denied())?;
+        let sealed = choice.map(|(_, secret)| secret.seal()).transpose()?;
+        let choice = choice
+            .zip(sealed.as_deref())
+            .map(|((until, _), sealed)| (now_ms(), until, sealed));
+        // A conta da senha demora. Alguém pode ter entrado nesse meio-tempo.
+        if choice.is_some() {
+            self.local_hands_only()?;
+        }
+        store::set_unattended(&self.state()?.db, fingerprint, choice).map_err(|_| denied())?;
         self.changed();
         Ok(())
     }
@@ -311,6 +361,9 @@ impl Line for Connect {
         ask: &Ask,
         cancelled: &Arc<AtomicBool>,
     ) -> io::Result<(Answer, Box<dyn Link>)> {
+        if ask.password.is_some() {
+            Connect::require(&*self.state()?, fingerprint, Feature::RemotePassword)?;
+        }
         let mut wire = self.dial_remote(
             fingerprint,
             Operation::Remote { ask: ask.clone() },

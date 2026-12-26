@@ -74,7 +74,7 @@ export function deviceLinks(device: RemoteDevice, facts: LinkFacts): Link[] {
   }
   if (facts.projects) links.push({ id: 'workspace', icon: 'workspace', text: facts.projects === 1 ? 'Divide 1 projeto no Workspace' : `Divide ${items(facts.projects)} projetos no Workspace` });
   if (facts.remote?.permission.view) {
-    links.push({ id: 'remote', icon: 'eye', text: `Pode ver ${facts.remote.permission.control ? 'e controlar ' : ''}esta tela${facts.remote.unattended ? ', sem ninguém aceitar' : ''}` });
+    links.push({ id: 'remote', icon: 'eye', text: `Pode ver ${facts.remote.permission.control ? 'e controlar ' : ''}esta tela${facts.remote.unattended ? ', com senha' : ''}` });
   }
   if (facts.storage) links.push({ id: 'storage', icon: 'storage', text: 'Pode ver os totais de armazenamento' });
   if (facts.wake) links.push({ id: 'wake', icon: 'power', text: 'Despertar pela rede configurado' });

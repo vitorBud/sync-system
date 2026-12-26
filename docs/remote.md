@@ -7,7 +7,7 @@ Ver, controlar e ouvir um computador já pareado, sem outro programa. Tudo come�
 1. No computador que será visto, abra **Dispositivos**, escolha o outro computador e ligue **Ver esta tela** em "Acesso à sua tela". **Controlar** e **Ouvir** são permissões separadas.
 2. No Mac, permita o que a tela pedir (veja [Permissões do sistema](#permissões-do-sistema)).
 3. No outro computador, escolha o cadastro e use **Ver a tela**. O pedido só sai depois de "Pedir acesso".
-4. Quem está no primeiro computador escolhe Recusar, Só mostrar ou Permitir controle. Sem resposta em 60 segundos, o pedido termina.
+4. Quem está no primeiro computador escolhe Recusar, Só mostrar ou Permitir controle. Sem resposta em 60 segundos, o pedido termina. Com uma [senha](#entrar-com-senha), não é preciso ter alguém lá.
 
 Durante a sessão, um aviso com o botão **Encerrar** fica à frente das janelas do computador controlado. O atalho também encerra: `Ctrl + Shift + Alt + X` no Windows e `⌃ ⌥ ⌘ X` no Mac. Se outro programa já usa a letra X, o SYNC tenta Q e depois K, e o aviso mostra qual vale.
 
@@ -30,7 +30,26 @@ Quem controla sai da imagem com `Ctrl + Alt + Shift + Esc`, que leva o foco para
 
 O computador controlado aceita uma sessão por vez, só gestos de uma lista fechada de teclas e até um limite por segundo. Energia, volume e mídia ficam de fora. Não há terminal, comando nem registro do que foi digitado. Nenhuma imagem ou som é gravado.
 
-**Entrar sem ninguém aceitar** é uma opção de cada computador, ligada só no computador que será visto, com confirmação e prazo de 1 hora, 8 horas, 7 dias, 30 dias ou até você desligar. O aviso, o atalho e o bloqueio da tela continuam valendo.
+### Entrar com senha
+
+Para usar um computador seu sem ninguém lá. No computador que será visto, ligue **Entrar com senha** no cadastro do outro, crie a senha e escolha o prazo: 1 hora, 8 horas, 7 dias, 30 dias ou até você desligar. No outro, digite a senha em **Ver a tela**.
+
+São duas provas: a chave do computador pareado e a senha. Uma sem a outra não abre nada.
+
+| Situação | O que acontece |
+| --- | --- |
+| Onde a senha fica | Só no computador que será visto, como um resumo Argon2id (64 MiB, três passadas) com sal próprio. Ninguém consegue lê-la de volta. Quem entra a digita a cada acesso, e ela não é guardada lá |
+| No caminho | Vai dentro da conexão TLS 1.3 do Connect, depois de a chave do outro computador ser confirmada. Não passa por registro nem por mensagem de erro |
+| Senha fraca | Recusada: menos de 10 caracteres, menos de 5 diferentes ou sequências comuns |
+| Senha errada | A tentativa termina e nunca vira um pedido para alguém aceitar. É contada antes da conferência, então cair a conexão não dá uma tentativa grátis |
+| 5 erros seguidos | Nenhuma senha é testada por 15 minutos, nem a certa. Depois, cada novo erro para por 1 hora. A contagem continua depois de reabrir o SYNC, e o computador mostra quantos erros houve |
+| Trocar ou desligar a senha | Encerra a sessão que entrou com a anterior. Só pode ser feito no próprio computador e nunca durante uma sessão com controle |
+| Queda da conexão | A mesma sessão volta sem a senha por até 45 segundos. Quem foi encerrado lá precisa digitar de novo |
+| Tela bloqueada | Ninguém entra, e a senha nem é testada |
+| Cópia de segurança restaurada | A senha e as permissões não voltam |
+| Outro computador na 0.8.0 | Não conhece a senha. Alguém precisa aceitar |
+
+O aviso, o atalho para encerrar, as permissões e o registro valem como nas outras sessões. Para uso sem ninguém por perto, o computador precisa ficar ligado, com a sessão do usuário aberta e sem bloqueio automático de tela. Isso deixa quem estiver fisicamente perto usar o computador: escolha isso só num lugar de confiança.
 
 O computador controlado guarda as últimas 200 sessões: quem, quando, por quanto tempo, com que permissões e como terminou. O conteúdo da tela não entra no registro.
 

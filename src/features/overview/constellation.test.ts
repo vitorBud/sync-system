@@ -35,6 +35,6 @@ test('as ligações mostram só o que está ligado', () => {
   });
   assert.deepEqual(links.map(link => link.id), ['files', 'clipboard', 'workspace', 'remote', 'storage', 'wake']);
   assert.equal(links[2].text, 'Divide 2 projetos no Workspace');
-  // Entrada sem aceite precisa aparecer por extenso.
-  assert.equal(links[3].text, 'Pode ver e controlar esta tela, sem ninguém aceitar');
+  // Entrada com senha, sem ninguém aceitar, precisa aparecer por extenso.
+  assert.equal(links[3].text, 'Pode ver e controlar esta tela, com senha');
 });

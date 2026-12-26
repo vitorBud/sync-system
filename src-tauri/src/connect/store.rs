@@ -8,7 +8,7 @@ use crate::{
 };
 
 const APP_ID: i32 = 0x5359434e;
-const SCHEMA_VERSION: i32 = 13;
+const SCHEMA_VERSION: i32 = 14;
 pub(super) const COPIES: Source = Source {
     name: "connect",
     file: "connect.sqlite3",
@@ -191,6 +191,12 @@ pub(super) fn open(directory: &Path) -> io::Result<Connection> {
         tx.pragma_update(None, "user_version", 13)
             .map_err(io::Error::other)?;
     }
+    if version < 14 {
+        tx.execute_batch(include_str!("schema_v14.sql"))
+            .map_err(io::Error::other)?;
+        tx.pragma_update(None, "user_version", 14)
+            .map_err(io::Error::other)?;
+    }
     tx.commit().map_err(io::Error::other)?;
     db.pragma_update(None, "secure_delete", true)
         .map_err(io::Error::other)?;
@@ -266,6 +272,12 @@ pub(super) fn without_permissions(copy: &mut Connection) -> rusqlite::Result<()>
     }
     if version >= 13 {
         tx.execute_batch("UPDATE connect_peers SET games_view=0;")?;
+    }
+    if version >= 14 {
+        tx.execute_batch(
+            "UPDATE connect_peers SET remote_password=NULL,remote_password_failures=0,
+             remote_password_blocked_until=NULL;",
+        )?;
     }
     tx.commit()
 }
@@ -528,12 +540,13 @@ pub(super) fn remote_standing(
     now: i64,
 ) -> rusqlite::Result<Option<Standing>> {
     db.query_row(
-        "SELECT remote_view,remote_control,remote_audio,remote_unattended_since,remote_unattended_until
+        "SELECT remote_view,remote_control,remote_audio,remote_unattended_since,remote_unattended_until,
+         remote_password IS NOT NULL
          FROM connect_peers WHERE fingerprint=?1",
         [fingerprint],
         |row| {
             let (since, until): (Option<i64>, Option<i64>) = (row.get(3)?, row.get(4)?);
-            let view = row.get(0)?;
+            let (view, sealed): (bool, bool) = (row.get(0)?, row.get(5)?);
             Ok(Standing {
                 permission: Permission {
                     view,
@@ -541,24 +554,72 @@ pub(super) fn remote_standing(
                     audio: row.get(2)?,
                 },
                 // Um relógio atrasado não estende o prazo.
-                unattended: view
-                    && since.is_some_and(|since| since <= now)
-                    && until.is_none_or(|until| now < until),
+                unattended: since.filter(|since| {
+                    view && sealed && *since <= now && until.is_none_or(|until| now < until)
+                }),
             })
         },
     )
     .optional()
 }
 
-pub(super) fn remote_until(db: &Connection, fingerprint: &str) -> rusqlite::Result<Option<i64>> {
+/// A entrada com senha de um par.
+pub(super) struct Entry {
+    pub(super) until: Option<i64>,
+    pub(super) sealed: Option<Vec<u8>>,
+    /// Erros seguidos desde a última senha certa.
+    pub(super) failures: u32,
+    pub(super) blocked_until: Option<i64>,
+}
+
+pub(super) fn remote_entry(db: &Connection, fingerprint: &str) -> rusqlite::Result<Entry> {
     db.query_row(
-        "SELECT remote_unattended_until FROM connect_peers WHERE fingerprint=?1",
+        "SELECT remote_unattended_until,remote_password,remote_password_failures,
+         remote_password_blocked_until FROM connect_peers WHERE fingerprint=?1",
         [fingerprint],
-        |row| row.get(0),
+        |row| {
+            Ok(Entry {
+                until: row.get(0)?,
+                sealed: row.get(1)?,
+                failures: row.get(2)?,
+                blocked_until: row.get(3)?,
+            })
+        },
     )
 }
 
-/// Sem ver, não há controle, som nem entrada sem aceite.
+pub(super) fn password_tried(
+    db: &Connection,
+    fingerprint: &str,
+    failures: u32,
+    blocked_until: Option<i64>,
+) -> rusqlite::Result<()> {
+    if db.execute(
+        "UPDATE connect_peers SET remote_password_failures=?2,remote_password_blocked_until=?3
+         WHERE fingerprint=?1",
+        params![fingerprint, failures, blocked_until],
+    )? != 1
+    {
+        return Err(rusqlite::Error::QueryReturnedNoRows);
+    }
+    Ok(())
+}
+
+/// Esquece os erros. Falso quando a senha foi trocada ou desligada durante a conferência.
+pub(super) fn password_right(
+    db: &Connection,
+    fingerprint: &str,
+    since: i64,
+) -> rusqlite::Result<bool> {
+    db.execute(
+        "UPDATE connect_peers SET remote_password_failures=0,remote_password_blocked_until=NULL
+         WHERE fingerprint=?1 AND remote_unattended_since=?2",
+        params![fingerprint, since],
+    )
+    .map(|changed| changed == 1)
+}
+
+/// Sem ver, não há controle, som nem entrada com senha.
 pub(super) fn set_remote(
     db: &Connection,
     fingerprint: &str,
@@ -568,7 +629,8 @@ pub(super) fn set_remote(
     if db.execute(
         "UPDATE connect_peers SET remote_view=?2,remote_control=?3,remote_audio=?4,
          remote_unattended_since=CASE WHEN ?2 THEN remote_unattended_since END,
-         remote_unattended_until=CASE WHEN ?2 THEN remote_unattended_until END
+         remote_unattended_until=CASE WHEN ?2 THEN remote_unattended_until END,
+         remote_password=CASE WHEN ?2 THEN remote_password END
          WHERE fingerprint=?1",
         params![
             fingerprint,
@@ -583,17 +645,21 @@ pub(super) fn set_remote(
     Ok(())
 }
 
-/// `None` volta a exigir o aceite. Ligar só vale para quem já pode ver.
+/// Desde quando, até quando e com qual senha. `None` volta a exigir o aceite e apaga a senha.
+/// Ligar só vale para quem já pode ver.
 pub(super) fn set_unattended(
     db: &Connection,
     fingerprint: &str,
-    choice: Option<(i64, Option<i64>)>,
+    choice: Option<(i64, Option<i64>, &[u8])>,
 ) -> rusqlite::Result<()> {
-    let (since, until) = choice.map_or((None, None), |(since, until)| (Some(since), until));
+    let (since, until, sealed) = choice.map_or((None, None, None), |(since, until, sealed)| {
+        (Some(since), until, Some(sealed))
+    });
     if db.execute(
-        "UPDATE connect_peers SET remote_unattended_since=?2,remote_unattended_until=?3
+        "UPDATE connect_peers SET remote_unattended_since=?2,remote_unattended_until=?3,
+         remote_password=?4,remote_password_failures=0,remote_password_blocked_until=NULL
          WHERE fingerprint=?1 AND (?2 IS NULL OR remote_view=1)",
-        params![fingerprint, since, until],
+        params![fingerprint, since, until, sealed],
     )? != 1
     {
         return Err(rusqlite::Error::QueryReturnedNoRows);
@@ -930,8 +996,10 @@ mod tests {
         set_storage_view(&db, &peer, true).unwrap();
         set_workspace(&db, &peer, true).unwrap();
         set_games_view(&db, &peer, true).unwrap();
-        set_unattended(&db, &peer, Some((1, None))).unwrap();
-        assert!(remote_standing(&db, &peer, 2).unwrap().unwrap().unattended);
+        set_unattended(&db, &peer, Some((1, None, b"resumo"))).unwrap();
+        password_tried(&db, &peer, 5, Some(9)).unwrap();
+        let standing = remote_standing(&db, &peer, 2).unwrap().unwrap();
+        assert_eq!(standing.unattended, Some(1));
         COPIES
             .before_migration(&db, directory.path(), SCHEMA_VERSION)
             .unwrap();
@@ -961,6 +1029,8 @@ mod tests {
             remote_standing(&db, &peer, 2).unwrap(),
             Some(Standing::default())
         );
+        let entry = remote_entry(&db, &peer).unwrap();
+        assert!(entry.sealed.is_none() && entry.failures == 0 && entry.blocked_until.is_none());
         assert!(peers(&db)
             .unwrap()
             .iter()
@@ -971,6 +1041,31 @@ mod tests {
             sequence: 7,
         };
         assert!(shared::journal(&mut db, &peer, Some(Vec::new()), ahead).is_ok());
+    }
+
+    #[test]
+    fn entering_without_a_password_ends_with_the_update() {
+        let directory = tempfile::tempdir().unwrap();
+        let db = open(directory.path()).unwrap();
+        let peer = "a".repeat(64);
+        db.execute_batch(
+            "ALTER TABLE connect_peers DROP COLUMN remote_password;
+             ALTER TABLE connect_peers DROP COLUMN remote_password_failures;
+             ALTER TABLE connect_peers DROP COLUMN remote_password_blocked_until;
+             PRAGMA user_version=13;",
+        )
+        .unwrap();
+        db.execute(
+            "INSERT INTO connect_peers(fingerprint,installation,name,address,remote_view,
+             remote_control,remote_unattended_since) VALUES (?1,?2,'Peer','',1,1,1)",
+            params![peer, uuid::Uuid::new_v4().to_string()],
+        )
+        .unwrap();
+        drop(db);
+        let db = open(directory.path()).unwrap();
+        let standing = remote_standing(&db, &peer, 2).unwrap().unwrap();
+        assert!(standing.permission.view && standing.permission.control);
+        assert_eq!(standing.unattended, None);
     }
 
     #[cfg(unix)]

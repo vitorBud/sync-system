@@ -145,7 +145,12 @@ impl Viewer {
             output,
             cancelled,
             fingerprint: fingerprint.to_owned(),
-            ask,
+            // A volta depois de uma queda usa a sessão que caiu, e nunca a senha: quem foi
+            // encerrado lá não pode entrar de novo sozinho.
+            ask: Ask {
+                password: None,
+                ..ask
+            },
         };
         let (viewer, first) = (self.clone(), answer.clone());
         thread::Builder::new()

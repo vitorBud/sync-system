@@ -30,6 +30,8 @@ pub(super) enum Feature {
     Internet,
     /// Ver e controlar a tela pelo próprio SYNC.
     Remote,
+    /// Senha para entrar sem ninguém aceitar.
+    RemotePassword,
     /// Totais de armazenamento, só para ver.
     Storage,
     /// Onde a pessoa parou e os arquivos dos workspaces divididos.
@@ -49,6 +51,7 @@ const LOCAL: &[Feature] = &[
     Feature::Clipboard,
     Feature::Internet,
     Feature::Remote,
+    Feature::RemotePassword,
     Feature::Storage,
     Feature::Workspace,
     Feature::Games,
@@ -68,6 +71,7 @@ impl Feature {
             Self::Clipboard => "clipboard",
             Self::Internet => "internet",
             Self::Remote => "remote",
+            Self::RemotePassword => "remotePassword",
             Self::Storage => "storage",
             Self::Workspace => "workspace",
             Self::Games => "games",

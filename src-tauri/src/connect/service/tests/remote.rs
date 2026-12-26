@@ -4,6 +4,7 @@ use super::*;
 use crate::remote::{
     fake::Lab,
     host::{Decision, Host},
+    password::Secret,
     viewer::{Output, Viewer},
     wire::{Answer, Ask, Button, Gesture, Message, Permission, Quality, AUDIO, HEADER, VIDEO},
 };
@@ -38,6 +39,16 @@ fn ask(control: bool, audio: bool) -> Ask {
         control,
         audio,
         resume: None,
+        password: None,
+    }
+}
+
+const PASSWORD: &str = "varanda-azul-42";
+
+fn with(password: &str) -> Ask {
+    Ask {
+        password: Some(Secret::new(password)),
+        ..ask(true, false)
     }
 }
 
@@ -337,43 +348,143 @@ fn withdrawing_a_permission_or_the_pairing_reaches_the_open_session() {
 }
 
 #[test]
-fn unattended_access_is_a_separate_choice_with_a_deadline() {
+fn a_password_is_a_separate_choice_with_a_deadline() {
     let rig = Rig::new();
     let now = now_ms();
+    let secret = Secret::new(PASSWORD);
+    let choose = |until| rig.b.set_unattended(&rig.a_key, Some((until, &secret)));
     // Sem permissão para ver, não há o que ligar.
-    assert!(rig.b.set_unattended(&rig.a_key, Some(None)).is_err());
+    assert!(choose(None).is_err());
     rig.allow(ALL);
-    assert!(rig
-        .b
-        .set_unattended(&rig.a_key, Some(Some(now - 1)))
-        .is_err());
-    let far = now + 400 * 24 * 60 * 60 * 1000;
-    assert!(rig.b.set_unattended(&rig.a_key, Some(Some(far))).is_err());
-    // Contado daqui: uma máquina lenta não pode gastar o prazo antes de ele começar.
-    rig.b
-        .set_unattended(&rig.a_key, Some(Some(now_ms() + 10_000)))
-        .unwrap();
-    assert!(rig.b.remote_peers().unwrap()[0].unattended);
+    assert!(choose(Some(now - 1)).is_err());
+    assert!(choose(Some(now + 400 * 24 * 60 * 60 * 1000)).is_err());
+    let weak = Secret::new("1234567890");
+    let refused = rig.b.set_unattended(&rig.a_key, Some((None, &weak)));
+    assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::InvalidData);
+    assert_eq!(rig.open(with(PASSWORD)), Answer::PasswordOff);
 
-    started(&rig.open(ask(true, false)));
-    rig.watching();
-    assert!(rig.host.active().unwrap().unattended);
-    // Quem controla de longe não pode aumentar o próprio acesso.
-    assert!(rig.b.set_unattended(&rig.a_key, Some(None)).is_err());
-    // O prazo vale também para a sessão aberta.
-    rig.ended("revoked");
-    assert!(!rig.b.remote_peers().unwrap()[0].unattended);
-    assert!(rig.b.remote_sessions().unwrap()[0].unattended);
+    choose(None).unwrap();
+    assert!(rig.b.remote_peers().unwrap()[0].unattended);
+    assert_eq!(
+        rig.a.remote_peers().unwrap()[0].accepts_password,
+        Some(true)
+    );
+
+    // Sem a senha, alguém daqui ainda precisa aceitar.
     assert_eq!(
         rig.open_with(ask(true, false), Decision::Refuse),
         Answer::Declined
     );
+    // Contado daqui: uma máquina lenta não pode gastar o prazo antes de ele começar.
+    choose(Some(now_ms() + 10_000)).unwrap();
+    started(&rig.open(with(PASSWORD)));
+    rig.watching();
+    assert!(rig.host.active().unwrap().unattended);
+    assert!(rig.host.request().is_none());
+    // Quem controla de longe não pode aumentar o próprio acesso.
+    assert!(choose(None).is_err());
+    // O prazo vale também para a sessão aberta.
+    rig.ended("revoked");
+    assert!(!rig.b.remote_peers().unwrap()[0].unattended);
+    assert!(rig.b.remote_sessions().unwrap()[0].unattended);
+    assert_eq!(rig.open(with(PASSWORD)), Answer::PasswordOff);
 
-    // Deixar de ver leva junto a entrada sem aceite.
-    rig.b.set_unattended(&rig.a_key, Some(None)).unwrap();
+    // Deixar de ver leva junto a senha.
+    choose(None).unwrap();
     rig.allow(Permission::default());
     rig.allow(ALL);
     assert!(!rig.b.remote_peers().unwrap()[0].unattended);
+    assert_eq!(rig.open(with(PASSWORD)), Answer::PasswordOff);
+}
+
+#[test]
+fn wrong_passwords_never_ask_anyone_and_soon_have_to_wait() {
+    let rig = Rig::new();
+    rig.allow(ALL);
+    let secret = Secret::new(PASSWORD);
+    rig.b
+        .set_unattended(&rig.a_key, Some((None, &secret)))
+        .unwrap();
+    let failures = || rig.b.remote_peers().unwrap()[0].password_failures;
+    for left in [4, 3] {
+        assert_eq!(rig.open(with("errada-7")), Answer::WrongPassword { left });
+        assert!(rig.host.request().is_none());
+    }
+    assert_eq!(failures(), 2);
+    // Acertar esquece os erros anteriores.
+    started(&rig.open(with(PASSWORD)));
+    rig.watching();
+    assert_eq!(failures(), 0);
+    rig.viewer.close();
+    rig.ended("viewer");
+
+    for left in [4, 3, 2, 1] {
+        assert_eq!(rig.open(with("errada-7")), Answer::WrongPassword { left });
+    }
+    let paused = Answer::PasswordPaused { minutes: 15 };
+    assert_eq!(rig.open(with("errada-7")), paused);
+    // Durante a pausa, nem a senha certa entra, e a tentativa não aumenta a espera.
+    assert_eq!(rig.open(with(PASSWORD)), paused);
+    assert_eq!(failures(), 5);
+    let peer = &rig.b.remote_peers().unwrap()[0];
+    assert!(peer.password_paused_until_utc_ms.unwrap() > now_ms());
+    // Quem está aqui ainda pode aceitar à mão.
+    let answer = rig.open_with(ask(false, false), Decision::Accept);
+    assert_eq!(started(&answer), (false, false));
+    rig.watching();
+    rig.viewer.close();
+    rig.ended("viewer");
+    assert!(!rig.b.remote_sessions().unwrap()[0].unattended);
+
+    // Passada a pausa, um único erro volta a esperar, agora por mais tempo.
+    let state = rig.b.state().unwrap();
+    store::password_tried(&state.db, &rig.a_key, 5, Some(now_ms() - 1)).unwrap();
+    drop(state);
+    assert_eq!(
+        rig.open(with("errada-7")),
+        Answer::PasswordPaused { minutes: 60 }
+    );
+    // Uma senha nova começa do zero.
+    let other = Secret::new("quintal-verde-77");
+    rig.b
+        .set_unattended(&rig.a_key, Some((None, &other)))
+        .unwrap();
+    assert_eq!(rig.open(with(PASSWORD)), Answer::WrongPassword { left: 4 });
+    started(&rig.open(with("quintal-verde-77")));
+    rig.viewer.close();
+}
+
+#[test]
+fn a_new_password_ends_who_came_in_with_the_old_one_and_a_drop_does_not_need_it() {
+    let rig = Rig::new();
+    rig.allow(VIEW);
+    let secret = Secret::new(PASSWORD);
+    let choose = |secret: Option<&Secret>| {
+        rig.b
+            .set_unattended(&rig.a_key, secret.map(|secret| (None, secret)))
+            .unwrap()
+    };
+    choose(Some(&secret));
+    started(&rig.open(with(PASSWORD)));
+    rig.watching();
+    let live = rig.a.state().unwrap().running.clone().unwrap();
+    live.disconnect(Some(&rig.b_key));
+    wait_for(|| rig.event("resumed").then_some(()));
+    rig.watching();
+    assert!(rig.host.active().unwrap().unattended && rig.host.request().is_none());
+
+    choose(Some(&Secret::new("quintal-verde-77")));
+    rig.ended("revoked");
+    assert_eq!(rig.open(with(PASSWORD)), Answer::WrongPassword { left: 4 });
+    choose(None);
+    assert_eq!(rig.open(with("quintal-verde-77")), Answer::PasswordOff);
+
+    // Com a tela bloqueada, nem a senha certa entra, e ela nem chega a ser testada.
+    choose(Some(&secret));
+    rig.host.lock_screen(true);
+    assert_eq!(rig.open(with("errada-7")), Answer::Locked);
+    assert_eq!(rig.b.remote_peers().unwrap()[0].password_failures, 0);
+    rig.host.lock_screen(false);
 }
 
 #[test]

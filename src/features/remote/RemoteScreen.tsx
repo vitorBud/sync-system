@@ -23,8 +23,8 @@ type Phase =
 const buttons: MouseButton[] = ['left', 'middle', 'right', 'back', 'forward'];
 const sizes = [['auto', 'Automática'], ['720', '720p'], ['1080', '1080p'], ['1440', '1440p'], ['0', 'Original']] as const;
 
-export function RemoteScreen({ fingerprint, label, control, audio, onClose, onAgain }: {
-  fingerprint: string; label: string; control: boolean; audio: boolean; onClose: () => void; onAgain: () => void;
+export function RemoteScreen({ fingerprint, label, control, audio, password, onClose, onAgain }: {
+  fingerprint: string; label: string; control: boolean; audio: boolean; password: string; onClose: () => void; onAgain: () => void;
 }) {
   const { status } = useConnect();
   const [phase, setPhase] = useState<Phase>({ name: 'asking' });
@@ -92,12 +92,12 @@ export function RemoteScreen({ fingerprint, label, control, audio, onClose, onAg
     });
     if (audio) player.listen();
     session.current = { outbox, keyboard, player };
-    void remoteApi.open(fingerprint, control, audio, packet => {
+    void remoteApi.open(fingerprint, control, audio, password, packet => {
       outbox.read();
       if (open) player.receive(packet);
     }).then(answer => {
       if (!open) return;
-      if (answer.result !== 'started') { finished.current = true; setPhase({ name: 'over', text: answerText(answer.result) }); return; }
+      if (answer.result !== 'started') { finished.current = true; setPhase({ name: 'over', text: answerText(answer) }); return; }
       const mac = answer.platform === 'macos';
       keyboard.options.swap = answer.platform !== 'other' && mac !== keyboard.options.mac;
       setControlling(answer.control);
@@ -302,13 +302,13 @@ export function RemoteScreen({ fingerprint, label, control, audio, onClose, onAg
         }}
         onPaste={event => event.preventDefault()} onDrop={event => event.preventDefault()} />
       {(phase.name === 'asking' || (live && !seen)) && <p className="remote-message motion-loading" role="status">
-        {phase.name === 'asking' ? `Esperando alguém aceitar em ${label}…` : 'Preparando a imagem…'}</p>}
+        {phase.name === 'asking' ? password ? `Conferindo a senha em ${label}…` : `Esperando alguém aceitar em ${label}…` : 'Preparando a imagem…'}</p>}
       {phase.name === 'returning' && <p className="remote-message remote-floating motion-loading" role="status">A conexão caiu. Tentando voltar…</p>}
       {over && <div className="remote-message">
         <p role="alert">{phase.text}</p>
         <div className="device-actions">
           <button type="button" className="ui-button" onClick={onClose}>Fechar</button>
-          <button type="button" className="ui-button ui-button-primary" autoFocus onClick={onAgain}>Pedir de novo</button>
+          <button type="button" className="ui-button ui-button-primary" autoFocus onClick={onAgain}>{password ? 'Tentar de novo' : 'Pedir de novo'}</button>
         </div>
       </div>}
       {note && !over && <p className="remote-note-float glass-surface" role="status">{note}</p>}

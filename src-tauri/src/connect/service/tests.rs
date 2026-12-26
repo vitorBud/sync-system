@@ -1102,7 +1102,7 @@ fn an_unstable_network_leaves_one_connection_and_the_same_permissions() {
             allowed.view,
             allowed.control,
             allowed.audio,
-            found.unattended,
+            found.unattended.is_some(),
         )
     };
     for _ in 0..15 {

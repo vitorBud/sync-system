@@ -45,10 +45,10 @@ export const guides: Record<GuideTopic, Guide> = {
     steps: [
       { title: 'Dê a permissão no computador que será visto', detail: 'Abra o outro computador em “Dispositivos” e ligue “Ver esta tela”, em “Acesso à sua tela”. Controlar e ouvir são escolhas separadas.' },
       { title: 'Peça o acesso', detail: 'No computador em que você está, abra o outro, use “Ver a tela” e depois “Pedir acesso”.' },
-      { title: 'Aceite do outro lado', detail: 'Escolha “Só mostrar” ou “Permitir controle”. Sem resposta em 60 segundos, o pedido termina.' },
+      { title: 'Aceite do outro lado, ou use a senha', detail: 'Lá, escolha “Só mostrar” ou “Permitir controle” em até 60 segundos. Se você criou uma senha, digite-a no pedido e entre direto.' },
       { title: 'Encerre quando quiser', detail: 'Um aviso com o botão “Encerrar” fica à frente das janelas no computador controlado. O atalho Ctrl + Shift + Alt + X, ou ⌃⌥⌘X no Mac, também encerra.' },
     ],
-    tip: '“Entrar sem ninguém aceitar” serve para um computador seu sem ninguém por perto. Tem prazo e só pode ser ligado nele mesmo.',
+    tip: 'Para usar um computador seu de longe, ligue nele “Entrar com senha” e crie a senha. Deixe-o ligado e com a tela desbloqueada: bloqueado, ninguém entra.',
     target: 'devices', action: 'Abrir Dispositivos',
   },
   wol: {

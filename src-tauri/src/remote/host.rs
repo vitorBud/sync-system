@@ -90,7 +90,7 @@ struct Dropped {
     session: String,
     fingerprint: String,
     used: Permission,
-    unattended: bool,
+    unattended: Option<i64>,
     at: Instant,
 }
 
@@ -121,7 +121,8 @@ struct Session {
     guest: Guest,
     control: AtomicBool,
     audio: bool,
-    unattended: bool,
+    /// Entrou com a senha que vale desde este instante.
+    unattended: Option<i64>,
     started_at_utc_ms: i64,
     attached: AtomicBool,
     want: Mutex<Want>,
@@ -342,7 +343,7 @@ impl Host {
             name: session.guest.name.clone(),
             control: session.control.load(Ordering::Acquire),
             audio: session.audio,
-            unattended: session.unattended,
+            unattended: session.unattended.is_some(),
             started_at_utc_ms: session.started_at_utc_ms,
         })
     }
@@ -421,30 +422,39 @@ impl Host {
             return link.answer(Answer::NeedsScreenPermission);
         }
         let mut used = granted(standing, &ask);
-        // Quem entrou sem aceite só volta assim enquanto isso ainda valer.
-        let resumed = resumed.filter(|before| !before.unattended || standing.unattended);
-        let unattended = match resumed {
+        // Quem entrou com senha só volta sem ela enquanto a mesma senha ainda valer.
+        let resumed = resumed.filter(|before| {
+            before.unattended.is_none() || before.unattended == standing.unattended
+        });
+        let unattended = match (resumed, &ask.password) {
             // Volta com o que já tinha, e nunca com mais.
-            Some(before) => {
+            (Some(before), _) => {
                 used.control &= before.used.control;
                 used.audio &= before.used.audio;
                 before.unattended
             }
-            None if standing.unattended => true,
-            None => {
+            // Uma senha errada termina aqui. Ela nunca vira um pedido para alguém aceitar.
+            (None, Some(secret)) => match link.password(secret)? {
+                Ok(since) => Some(since),
+                Err(answer) => return link.answer(answer),
+            },
+            (None, None) => {
                 match self.ask(&guest, used, link)? {
                     Ok(Decision::Accept) => {}
                     Ok(Decision::View) => used.control = false,
                     Ok(Decision::Refuse) => return link.answer(Answer::Declined),
                     Err(answer) => return link.answer(answer),
                 }
-                false
+                None
             }
         };
         // Entre o pedido e o aceite, a permissão pode ter saído.
         let Some(standing) = link.standing()?.filter(|standing| standing.permission.view) else {
             return link.answer(Answer::NotAllowed);
         };
+        if unattended.is_some() && unattended != standing.unattended {
+            return link.answer(Answer::PasswordOff);
+        }
         used.control &= standing.permission.control;
         used.audio &= standing.permission.audio;
         let input_blocked = used.control && !self.native().input;
@@ -489,7 +499,7 @@ impl Host {
         if self
             .0
             .journal
-            .started(&session.id, &guest, used, unattended)
+            .started(&session.id, &guest, used, unattended.is_some())
             .is_err()
         {
             return link.answer(Answer::Unsafe);
@@ -601,7 +611,8 @@ impl Host {
                     Ok(Some(standing)) => {
                         if !standing.permission.view
                             || (session.audio && !standing.permission.audio)
-                            || (session.unattended && !standing.unattended)
+                            || (session.unattended.is_some()
+                                && session.unattended != standing.unattended)
                         {
                             return End::Revoked;
                         }

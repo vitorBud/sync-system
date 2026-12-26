@@ -9,6 +9,9 @@ export type RemotePeer = {
   responding: boolean;
   /** `null` enquanto o outro computador não disse o que sabe fazer. */
   supported: boolean | null;
+  acceptsPassword: boolean | null;
+  /** Senhas erradas desde a última certa, contadas neste computador. */
+  passwordFailures: number; passwordPausedUntilUtcMs: number | null;
 };
 export type RemoteRequest = { id: string; fingerprint: string; name: string; control: boolean; audio: boolean; expiresAtUtcMs: number };
 export type ActiveSession = {
@@ -26,7 +29,9 @@ export type Overview = {
 export type Platform = 'macos' | 'windows' | 'other';
 export type Answer =
   | { result: 'started'; session: string; control: boolean; audio: boolean; inputBlocked: boolean; platform: Platform }
-  | { result: 'notAllowed' | 'declined' | 'expired' | 'busy' | 'locked' | 'needsScreenPermission' | 'unsupported' | 'unsafe' };
+  | { result: 'wrongPassword'; left: number }
+  | { result: 'passwordPaused'; minutes: number }
+  | { result: 'passwordOff' | 'notAllowed' | 'declined' | 'expired' | 'busy' | 'locked' | 'needsScreenPermission' | 'unsupported' | 'unsafe' };
 export type Display = { id: number; width: number; height: number; primary: boolean };
 export type Quality = { auto: boolean; height: 0 | 720 | 1080 | 1440; fps: 30 | 60 };
 export type MouseButton = 'left' | 'right' | 'middle' | 'back' | 'forward';
@@ -49,7 +54,7 @@ export type Notice =
   | { type: 'controlOff' | 'reconnecting' }
   | { type: 'resumed'; control: boolean; audio: boolean }
   | { type: 'ended'; end: Ending };
-export type UnattendedChoice = { kind: 'off' | 'always' } | { kind: 'for'; hours: number };
+export type UnattendedChoice = { kind: 'off' } | { kind: 'always'; password: string } | { kind: 'for'; hours: number; password: string };
 
 export const remoteApi = {
   overview: async () => native ? invoke<Overview>('remote_overview') : undefined,
@@ -58,11 +63,12 @@ export const remoteApi = {
   decide: (id: string, choice: 'refuse' | 'view' | 'accept') => invoke<Overview>('remote_decide', { id, choice }),
   askSystem: (permission: 'screen' | 'input') => invoke<Overview>('remote_ask_system', { permission }),
   stop: () => invoke<void>('remote_stop'),
-  /** Só termina quando alguém responde do outro lado. A imagem chega por `onPacket`. */
-  open: (fingerprint: string, control: boolean, audio: boolean, onPacket: (packet: ArrayBuffer) => void) => {
+  /** Com senha, o outro computador responde sozinho. Sem ela, só termina quando alguém responde lá.
+      A imagem chega por `onPacket`. */
+  open: (fingerprint: string, control: boolean, audio: boolean, password: string, onPacket: (packet: ArrayBuffer) => void) => {
     const screen = new Channel<ArrayBuffer>();
     screen.onmessage = packet => { if (packet instanceof ArrayBuffer) onPacket(packet); };
-    return invoke<Answer>('remote_open', { fingerprint, control, audio, screen });
+    return invoke<Answer>('remote_open', { fingerprint, control, audio, password: password || null, screen });
   },
   send: (messages: Message[], seen: number) => invoke<void>('remote_send', { messages, seen }),
   close: () => invoke<void>('remote_close'),

@@ -3,7 +3,7 @@ import test from 'node:test';
 import type { Gesture, Message } from './api.ts';
 import { chordsFor, Keyboard } from './keyboard.ts';
 import { codecOf, Outbox, placeOf, readPacket, wheelOf } from './stream.ts';
-import { answerText, askedText, durationText, recordText, stopKeys, unattendedText, usedText } from './text.ts';
+import { answerText, askedText, durationText, failuresText, passwordProblem, recordText, stopKeys, unattendedText, usedText } from './text.ts';
 
 const event = (code: string, key: string, more = {}) => ({
   code, key, repeat: false, ctrlKey: false, altKey: false, metaKey: false, isComposing: false, ...more,
@@ -129,15 +129,29 @@ test('gestos saem em ordem, um lote por vez, sem movimentos repetidos', async ()
 });
 
 test('os textos dizem o que aconteceu e o próximo passo', () => {
-  assert.match(answerText('notAllowed'), /ligue Ver esta tela/);
+  assert.match(answerText({ result: 'notAllowed' }), /ligue Ver esta tela/);
   assert.equal(askedText({ control: false, audio: false }), 'ver a tela');
   assert.equal(askedText({ control: true, audio: true }), 'ver a tela, controlar o mouse e o teclado e ouvir o som');
   assert.equal(usedText({ control: true, audio: false }), 'Viu a tela e controlou');
   assert.equal(durationText(59_400), '59 s');
   assert.equal(durationText(3_900_000), '1 h 5 min');
   const record = { id: '', fingerprint: '', name: '', control: false, audio: false, unattended: true, startedAtUtcMs: 0 };
-  assert.equal(recordText({ ...record, endedAtUtcMs: 120_000, ending: 'local' }), 'Viu a tela · sem aceite · 2 min · encerrada aqui');
-  assert.equal(recordText({ ...record, endedAtUtcMs: null, ending: null }), 'Viu a tela · sem aceite · fim não registrado');
+  assert.equal(recordText({ ...record, endedAtUtcMs: 120_000, ending: 'local' }), 'Viu a tela · com senha · 2 min · encerrada aqui');
+  assert.equal(recordText({ ...record, endedAtUtcMs: null, ending: null }), 'Viu a tela · com senha · fim não registrado');
   assert.equal(unattendedText({ unattended: true, unattendedUntilUtcMs: 5 }, () => '15:30'), 'Ligado até 15:30.');
   assert.equal(stopKeys('X', true), '⌃ ⌥ ⌘ X');
+});
+
+test('a senha avisa o que falta, quantas tentativas restam e o que houve aqui', () => {
+  assert.equal(passwordProblem('varanda-azul-42', 'varanda-azul-42'), '');
+  assert.match(passwordProblem('varanda-azul-42', 'varanda'), /iguais/);
+  assert.match(passwordProblem('curta', 'curta'), /10 caracteres/);
+  for (const weak of ['1234567890', 'aaaaaaaaaaaa', 'MinhaSenha-27']) assert.match(passwordProblem(weak, weak), /adivinhar/);
+  assert.match(answerText({ result: 'wrongPassword', left: 3 }), /mais 3 erros/);
+  assert.match(answerText({ result: 'wrongPassword', left: 1 }), /Mais um erro/);
+  assert.match(answerText({ result: 'passwordPaused', minutes: 15 }), /em 15 min/);
+  const at = () => '15:30';
+  assert.equal(failuresText({ passwordFailures: 0, passwordPausedUntilUtcMs: null }, at), '');
+  assert.match(failuresText({ passwordFailures: 1, passwordPausedUntilUtcMs: null }, at), /1 senha errada/);
+  assert.match(failuresText({ passwordFailures: 5, passwordPausedUntilUtcMs: 9 }, at), /até 15:30/);
 });

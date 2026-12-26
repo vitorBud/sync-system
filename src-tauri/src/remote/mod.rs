@@ -11,6 +11,7 @@ mod keys;
 #[cfg(target_os = "macos")]
 mod mac;
 mod pace;
+pub(crate) mod password;
 pub(crate) mod viewer;
 #[cfg(target_os = "windows")]
 mod win;

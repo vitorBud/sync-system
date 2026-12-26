@@ -4,7 +4,7 @@ import { SensitiveValue } from '../../design-system/privacy/SensitiveValue';
 import { macTitlebar } from '../../platform/window';
 import { formatDateTime } from '../memory/time';
 import { remoteApi, remoteError, type Overview, type Permission, type RemotePeer, type SessionRecord } from './api';
-import { askedText, recordText, stopKeys, unattendedChoices, unattendedText } from './text';
+import { askedText, failuresText, passwordProblem, recordText, stopKeys, unattendedChoices, unattendedText } from './text';
 import { useRemote } from './useRemote';
 import './remote.css';
 
@@ -59,25 +59,40 @@ function SystemPermissions({ native, control, busy, perform }: {
   </div>);
 }
 
-function UnattendedDialog({ peer, label, dismiss }: { peer: RemotePeer; label: string; dismiss: () => void }) {
+function PasswordDialog({ peer, label, dismiss }: { peer: RemotePeer; label: string; dismiss: () => void }) {
   const { busy, error, perform } = useWork();
-  const [choice, setChoice] = useState<string>('8');
-  return <Dialog title="Entrar sem ninguém aceitar" onCancel={dismiss} busy={busy}
-    description={`${label} poderá abrir a tela deste computador a qualquer momento, com o que estiver ligado acima, mesmo sem ninguém aqui.`}>
-    {close => <>
-      <p>O aviso na tela e o atalho para encerrar continuam aparecendo. Com a tela bloqueada, ninguém entra. Ligue só para um computador que é seu.</p>
+  const id = useId();
+  const [choice, setChoice] = useState<string>('always');
+  const [password, setPassword] = useState('');
+  const [again, setAgain] = useState('');
+  const problem = passwordProblem(password, again);
+  return <Dialog title={peer.unattended ? 'Trocar a senha' : 'Entrar com senha'} onCancel={dismiss} busy={busy}
+    description={`Com esta senha, ${label} poderá abrir a tela deste computador sem ninguém aqui para aceitar, com o que estiver ligado acima.`}>
+    {close => <form onSubmit={event => {
+      event.preventDefault();
+      if (busy || problem) return;
+      void perform(() => remoteApi.unattended(peer.fingerprint, choice === 'always' ? { kind: 'always', password }
+        : { kind: 'for', hours: Number(choice), password })).then(done => { if (done) close(dismiss); });
+    }}>
+      <label className="remote-choice">Crie uma senha
+        <input type="password" autoComplete="new-password" autoFocus maxLength={256} value={password} disabled={busy}
+          aria-describedby={id} onChange={event => setPassword(event.target.value)} /></label>
+      <label className="remote-choice">Repita a senha
+        <input type="password" autoComplete="new-password" maxLength={256} value={again} disabled={busy}
+          aria-describedby={id} onChange={event => setAgain(event.target.value)} /></label>
+      <p id={id} className="remote-note" role="status">{problem || 'Tudo certo. Guarde esta senha: o SYNC não consegue mostrá-la depois.'}</p>
       <label className="remote-choice">Por quanto tempo
         <select value={choice} onChange={event => setChoice(event.target.value)}>
           {unattendedChoices.map(([value, text]) => <option key={value} value={value}>{text}</option>)}
         </select></label>
+      <p className="remote-note">Só {label} pode usar esta senha, digitando a cada acesso. O computador precisa ficar ligado e com a tela desbloqueada:
+        bloqueado, ninguém entra. O aviso na tela e o atalho para encerrar continuam aparecendo.</p>
       {error && <p className="control-feedback" role="alert">{error}</p>}
       <div className="sync-dialog-actions">
         <DialogDismiss className="ui-button" disabled={busy}>Cancelar</DialogDismiss>
-        <button type="button" className="ui-button ui-button-primary" disabled={busy} onClick={() => void perform(() =>
-          remoteApi.unattended(peer.fingerprint, choice === 'always' ? { kind: 'always' } : { kind: 'for', hours: Number(choice) }))
-          .then(done => { if (done) close(dismiss); })}>Permitir</button>
+        <button type="submit" className="ui-button ui-button-primary" disabled={busy || Boolean(problem)}>{busy ? 'Salvando…' : 'Salvar senha'}</button>
       </div>
-    </>}
+    </form>}
   </Dialog>;
 }
 
@@ -90,9 +105,10 @@ export function RemotePeerAccess({ fingerprint, label }: { fingerprint: string; 
   const peer = overview?.peers.find(item => item.fingerprint === fingerprint);
   if (!overview || !peer) return <p className="motion-loading" role="status">Consultando as permissões…</p>;
   const { permission } = peer;
+  const failures = failuresText(peer, formatDateTime);
   const allow = (change: Partial<Permission>) => void perform(() => remoteApi.allow(fingerprint, { ...permission, ...change }));
   return <>
-    <p className="hub-empty">O que {label} pode fazer neste computador. Tudo começa desligado, e cada pedido espera alguém aceitar aqui.</p>
+    <p className="hub-empty">O que {label} pode fazer neste computador. Tudo começa desligado, e cada pedido espera alguém aceitar aqui ou a senha que você criar.</p>
     {overview.experimental && <p className="control-feedback" role="status">Experimental: mostrar a tela de um Windows ainda não foi conferido em um computador real.</p>}
     <div>
       <Setting title="Ver esta tela" help="Mostrar a tela deste computador durante uma sessão." checked={permission.view}
@@ -103,8 +119,10 @@ export function RemotePeerAccess({ fingerprint, label }: { fingerprint: string; 
         <Setting title="Ouvir" help="Receber o som que toca aqui." checked={permission.audio} disabled={busy}
           onToggle={() => allow({ audio: !permission.audio })} />
         <div className="setting-row">
-          <div><strong id={id}>Entrar sem ninguém aceitar</strong>
-            <p id={id + '-help'} role="status">{unattendedText(peer, formatDateTime)}</p></div>
+          <div><strong id={id}>Entrar com senha</strong>
+            <p id={id + '-help'} role="status">{unattendedText(peer, formatDateTime)}</p>
+            {failures && <p className="control-feedback" role="status">{failures}</p>}
+            {peer.unattended && <button type="button" className="ui-button remote-change" disabled={busy} onClick={() => setAsking(true)}>Trocar a senha</button>}</div>
           <button type="button" className="switch" role="switch" aria-checked={peer.unattended} aria-labelledby={id} aria-describedby={id + '-help'}
             disabled={busy} onClick={() => peer.unattended ? void perform(() => remoteApi.unattended(fingerprint, { kind: 'off' })) : setAsking(true)}><span /></button>
         </div>
@@ -113,7 +131,7 @@ export function RemotePeerAccess({ fingerprint, label }: { fingerprint: string; 
     {permission.view && <SystemPermissions native={overview.native} control={permission.control} busy={busy} perform={perform} />}
     {error && <p className="control-feedback" role="alert">{error}</p>}
     <div className="hub-disclosures"><History sessions={overview.sessions.filter(item => item.fingerprint === fingerprint)} /></div>
-    {asking && <UnattendedDialog peer={peer} label={label} dismiss={() => setAsking(false)} />}
+    {asking && <PasswordDialog peer={peer} label={label} dismiss={() => setAsking(false)} />}
   </>;
 }
 
@@ -144,7 +162,7 @@ export function RemoteLocalAccess({ nameOf }: { nameOf: (fingerprint: string) =>
   return <>
     <ActiveSession nameOf={nameOf} />
     <p className="hub-empty">{allowed.length ? `Podem pedir para ver: ${allowed.map(peer => nameOf(peer.fingerprint)
-      + (peer.unattended ? ' (sem aceite)' : '')).join(', ')}.`
+      + (peer.unattended ? ' (com senha)' : '')).join(', ')}.`
       : 'Nenhum computador pode ver a sua tela. Para permitir, escolha um computador na lista.'}</p>
     {(allowed.length > 0 || !overview.native.supported) && <SystemPermissions native={overview.native}
       control={allowed.some(peer => peer.permission.control)} busy={busy} perform={perform} />}

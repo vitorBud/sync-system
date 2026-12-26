@@ -7,7 +7,7 @@ import { RemoteStart } from './RemoteStart';
 
 /** Computador escolhido, com o nome de exibição revisado. */
 export type Target = { fingerprint: string; label: string };
-type Session = Target & { control: boolean; audio: boolean; id: number };
+type Session = Target & { control: boolean; audio: boolean; password: string; id: number };
 
 const Remote = createContext<{
   overview?: Overview;
@@ -43,9 +43,14 @@ export function RemoteProvider({ children }: { children: ReactNode }) {
   return <Remote.Provider value={value}>
     {children}
     {target && <RemoteStart target={target} dismiss={() => setTarget(undefined)}
-      start={(control, audio) => { setTarget(undefined); setSession({ ...target, control, audio, id: Date.now() }); }} />}
+      acceptsPassword={overview?.peers.find(peer => peer.fingerprint === target.fingerprint)?.acceptsPassword ?? null}
+      start={(control, audio, password) => { setTarget(undefined); setSession({ ...target, control, audio, password, id: Date.now() }); }} />}
     {session && <RemoteScreen key={session.id} {...session} onClose={() => { setSession(undefined); refresh(); }}
-      onAgain={() => setSession({ ...session, id: Date.now() })} />}
+      onAgain={() => {
+        // A senha é digitada a cada acesso. Repetir sozinho também gastaria as tentativas.
+        if (session.password) { setSession(undefined); setTarget({ fingerprint: session.fingerprint, label: session.label }); }
+        else setSession({ ...session, id: Date.now() });
+      }} />}
   </Remote.Provider>;
 }
 

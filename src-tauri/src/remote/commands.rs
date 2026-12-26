@@ -16,6 +16,7 @@ use super::{
     desk::Native,
     host::{Active, Decision, Request},
     indicator::{Letter, LABEL},
+    password::Secret,
     wire::{Answer, Ask, End, Message, Permission},
     Flow, Remote,
 };
@@ -42,8 +43,8 @@ pub(crate) struct Overview {
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Unattended {
     Off,
-    For { hours: u32 },
-    Always,
+    For { hours: u32, password: Secret },
+    Always { password: Secret },
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -120,6 +121,10 @@ fn refused(problem: io::Error) -> String {
             "Este computador não está mais pareado, ou ainda não pode ver a tela."
         }
         io::ErrorKind::InvalidInput => "Escolha um prazo de até 30 dias.",
+        io::ErrorKind::InvalidData => {
+            "Esta senha é fácil de adivinhar. Use pelo menos 10 caracteres variados, sem \
+             sequências como 12345 nem a palavra senha."
+        }
         _ => "Não foi possível salvar a escolha. Tente de novo.",
     }
     .into()
@@ -156,18 +161,21 @@ pub(crate) async fn remote_unattended(
     choice: Unattended,
 ) -> Result<Overview, String> {
     call(&window, move |app, remote| {
-        let until = match choice {
+        let choice = match choice {
             Unattended::Off => None,
-            Unattended::Always => Some(None),
-            Unattended::For { hours } => {
+            Unattended::Always { password } => Some((None, password)),
+            Unattended::For { hours, password } => {
                 let now = SystemTime::now()
                     .duration_since(UNIX_EPOCH)
                     .map_or(0, |time| time.as_millis() as i64);
-                Some(Some(now + i64::from(hours) * 60 * 60 * 1000))
+                Some((Some(now + i64::from(hours) * 60 * 60 * 1000), password))
             }
         };
         service(app)?
-            .set_unattended(&fingerprint, until)
+            .set_unattended(
+                &fingerprint,
+                choice.as_ref().map(|(until, password)| (*until, password)),
+            )
             .map_err(refused)?;
         overview(app, remote)
     })
@@ -271,6 +279,7 @@ pub(crate) async fn remote_open(
     fingerprint: String,
     control: bool,
     audio: bool,
+    password: Option<Secret>,
     screen: Channel<InvokeResponseBody>,
 ) -> Result<Answer, String> {
     call(&window, move |app, remote| {
@@ -285,6 +294,7 @@ pub(crate) async fn remote_open(
             control,
             audio,
             resume: None,
+            password,
         };
         let output = Arc::new(move |packet| {
             flow.enter() && screen.send(InvokeResponseBody::Raw(packet)).is_ok()
@@ -295,7 +305,7 @@ pub(crate) async fn remote_open(
             .map_err(|problem| {
                 match problem.kind() {
                     io::ErrorKind::Unsupported => {
-                        "O SYNC do outro computador ainda não mostra a tela. Atualize o SYNC nele."
+                        "O SYNC do outro computador ainda não faz isso. Atualize o SYNC nele."
                     }
                     io::ErrorKind::NotConnected => {
                         "O outro computador não está respondendo agora. Confira se o SYNC está \

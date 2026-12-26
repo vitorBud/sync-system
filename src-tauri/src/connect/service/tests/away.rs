@@ -383,7 +383,7 @@ fn a_server_needs_consent_and_must_be_the_same_on_both_sides() {
 
 #[test]
 fn the_screen_is_seen_over_the_internet_and_ends_when_that_route_is_withdrawn() {
-    use crate::remote::{fake::Lab, viewer::Viewer, wire};
+    use crate::remote::{fake::Lab, password::Secret, viewer::Viewer, wire};
     let pair = Pair::new(true);
     let (a, b) = (&pair.a, &pair.b);
     let lab = Lab::new();
@@ -395,7 +395,9 @@ fn the_screen_is_seen_over_the_internet_and_ends_when_that_route_is_withdrawn() 
         ..Default::default()
     };
     b.allow_remote(&pair.a_key, view).unwrap();
-    b.set_unattended(&pair.a_key, Some(None)).unwrap();
+    let secret = Secret::new("varanda-azul-42");
+    b.set_unattended(&pair.a_key, Some((None, &secret)))
+        .unwrap();
     pair.leave_home();
     uses(a, &pair.b_key, Kind::Internet);
 
@@ -406,6 +408,7 @@ fn the_screen_is_seen_over_the_internet_and_ends_when_that_route_is_withdrawn() 
         control: false,
         audio: false,
         resume: None,
+        password: Some(secret),
     };
     let answer = viewer
         .open(
