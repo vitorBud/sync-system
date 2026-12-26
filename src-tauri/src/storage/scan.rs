@@ -222,13 +222,22 @@ pub(super) fn run(
             }],
         },
     };
+    let within = place::within_project(root, &person, home);
+    if within {
+        scan.projects.push(Project {
+            path: root.path.clone(),
+            used: 0,
+            newest: 0,
+            generated: Vec::new(),
+        });
+    }
     let zone = Zone {
         downloads: false,
         synced: root
             .path
             .iter()
             .any(|part| synced_folder(&part.to_string_lossy())),
-        project: None,
+        project: within.then_some(0),
         passage: false,
     };
     scan.folder(&root.path, zone, 0, 0)?;

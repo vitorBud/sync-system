@@ -404,6 +404,22 @@ fn dependencies_of_an_idle_project_can_go_but_never_the_project() {
 }
 
 #[test]
+fn a_folder_inside_a_project_is_still_part_of_it() {
+    let lab = Lab::with(|shelf| Box::new(Shelf(shelf, AtomicU32::new(0))));
+    lab.file("codigo/site/package.json", 1, 10);
+    lab.file("codigo/site/dados/a.bin", 7, 2 * MB);
+    let path = lab.file("codigo/site/dados/b.bin", 7, 2 * MB);
+    lab.storage
+        .add(&lab.home.join("codigo/site/dados"))
+        .unwrap();
+    lab.analyze_after(200);
+    assert!(lab.all().is_empty(), "{:?}", lab.all());
+    let id = lab.forge("b.bin", &[Reason::Large], print(&path));
+    let refused = lab.storage.preview(&[id]).unwrap().refused;
+    assert_eq!(refused[0].refused, Some(Refused::Protected));
+}
+
+#[test]
 fn secret_and_program_folders_are_not_opened() {
     let lab = Lab::new();
     lab.file(".ssh/grande.bin", 1, 2 * MB);

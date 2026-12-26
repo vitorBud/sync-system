@@ -353,13 +353,23 @@ pub(super) fn may_clean(root: &Root, relative: &Path, home: &Home, reasons: &[Re
         return false;
     }
     // Nada dentro de um projeto ou de um jogo instalado.
+    loose(root, &path, &person, home)
+}
+
+/// Nenhuma pasta acima é um projeto ou um jogo, mesmo fora da parte autorizada.
+fn loose(root: &Root, path: &Path, person: &Path, home: &Home) -> bool {
     path.ancestors()
         .skip(1)
-        .take_while(|folder| folder.starts_with(&root.path))
+        .take_while(|folder| root.volume.is_some() || folder.starts_with(person))
         .all(|folder| {
             let common = folder == person || home.downloads.as_deref() == Some(folder);
             (common || !project(folder)) && !game(folder) && generated(folder).is_none()
         })
+}
+
+/// A pasta autorizada fica dentro de um projeto?
+pub(super) fn within_project(root: &Root, person: &Path, home: &Home) -> bool {
+    root.path != person && !loose(root, &root.path, person, home)
 }
 
 const MANIFESTS: &[&str] = &[
