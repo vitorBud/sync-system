@@ -1,5 +1,5 @@
 import { formatSize } from '../connect/transferText.ts';
-import type { Category, Entry, FolderProblem, Group, Point, Progress, Reason, Refused, Sizes, Skip, Verdict } from './api.ts';
+import type { Category, Drive, Entry, FolderProblem, Group, Point, Progress, Reason, Refused, Sizes, Skip, Verdict } from './api.ts';
 
 export const categoryNames: Record<Category, string> = {
   images: 'Imagens', videos: 'Vídeos', audio: 'Áudio', documents: 'Documentos', archives: 'Compactados', installers: 'Instaladores',
@@ -22,6 +22,8 @@ export function reasonText(reason: Reason): string {
     case 'oldDownload': return `Em Downloads há ${daysText(reason.days)}`;
     case 'installer': return `Instalador em Downloads há ${daysText(reason.days)}`;
     case 'partial': return `Download que não terminou, parado há ${daysText(reason.days)}`;
+    case 'temporary': return `Arquivo temporário sem uso há ${daysText(reason.days)}`;
+    case 'log': return `Registro antigo de programa, sem mudanças há ${daysText(reason.days)}`;
     case 'cache': return `Cache de ${reason.tool}. O programa cria de novo quando precisar`;
     case 'generated': return `Pasta que ${reason.tool} monta de novo. ${reason.idleDays ? `Projeto sem mudanças há ${daysText(reason.idleDays)}` : 'Projeto mexido há pouco'}`;
     case 'idleProject': return `Projeto sem mudanças há ${daysText(reason.days)}. O SYNC não remove projetos`;
@@ -91,6 +93,24 @@ export function growthText(points: readonly Point[], day: (atUtcMs: number) => s
   const change = points[points.length - 1].bytes - points[0].bytes;
   if (Math.abs(change) < 1024 * 1024) return `Quase não mudou desde ${day(points[0].atUtcMs)}.`;
   return `${change > 0 ? 'Cresceu' : 'Diminuiu'} ${formatSize(Math.abs(change))} desde ${day(points[0].atUtcMs)}.`;
+}
+
+/** No Windows o nome é a letra. No macOS, o nome que a pessoa deu ao disco. */
+export function driveName(drive: Pick<Drive, 'system' | 'label'>) {
+  if (drive.system) return drive.label ? `Disco do sistema (${drive.label})` : 'Disco do sistema';
+  return `Disco ${drive.label ?? ''}`.trim();
+}
+
+/** Separa o que pode sair sem perda do que a pessoa precisa conferir. */
+export function leftovers(drives: readonly Drive[]) {
+  const items = drives.flatMap(drive => drive.result?.items ?? []);
+  const sum = (safe: boolean) => items.reduce((total, item) => item.safe === safe ? total + item.frees : total, 0);
+  return { safe: sum(true), check: sum(false) };
+}
+
+export function leftoversText({ safe, check }: ReturnType<typeof leftovers>) {
+  if (!safe && !check) return 'Nada para apagar aqui.';
+  return [safe && `${formatSize(safe)} seguros de apagar`, check && `${formatSize(check)} para conferir`].filter(Boolean).join(' · ');
 }
 
 /** Pasta em que o item está. O caminho inteiro fica atrás da proteção. */

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import type { Spot } from './api.ts';
-import { cleanedText, growthText, nearest, progressText, ranked, reasonText, skippedText } from './text.ts';
+import type { Drive, Spot, SweptItem } from './api.ts';
+import { cleanedText, driveName, growthText, leftovers, leftoversText, nearest, progressText, ranked, reasonText, skippedText } from './text.ts';
 import { inside, squarify, trail } from './treemap.ts';
 
 test('as áreas do mapa são proporcionais, cabem no espaço e não se sobrepõem', () => {
@@ -54,4 +54,19 @@ test('o que ficou de fora, o andamento e o crescimento aparecem em texto', () =>
   const at = (bytes: number) => ({ atUtcMs: 1, bytes, sizes: {} });
   assert.match(growthText([at(1)], String), /próxima análise/);
   assert.equal(growthText([at(1024 ** 3), at(3 * 1024 ** 3)], () => '1º de maio'), 'Cresceu 2 GiB desde 1º de maio.');
+});
+
+test('a procura separa por disco o que é seguro do que precisa de conferência', () => {
+  const drive = (label: string | null, system: boolean, items: [boolean, number][]) => ({
+    id: label ?? 'system', label, system, medium: null, backup: false, space: null,
+    result: { atUtcMs: 1, readable: true, files: 1, outside: [], items: items.map(([safe, frees], id) => ({ id, safe, frees }) as SweptItem) },
+  }) satisfies Drive;
+  const gib = 1024 ** 3;
+  const own = drive('C:', true, [[true, gib], [false, 2 * gib], [true, gib]]);
+  assert.equal(driveName(own), 'Disco do sistema (C:)');
+  assert.equal(driveName({ system: true, label: null }), 'Disco do sistema');
+  assert.equal(driveName({ system: false, label: 'D:' }), 'Disco D:');
+  assert.equal(leftoversText(leftovers([own])), '2 GiB seguros de apagar · 2 GiB para conferir');
+  assert.equal(leftoversText(leftovers([drive('D:', false, [])])), 'Nada para apagar aqui.');
+  assert.match(reasonText({ kind: 'temporary', days: 8 }), /sem uso há 8 dias$/);
 });

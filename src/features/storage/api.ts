@@ -7,7 +7,7 @@ export type Skip = 'protected' | 'linked' | 'cloud' | 'permission' | 'otherDisk'
 export type FolderProblem = 'unavailable' | 'protected' | 'linked' | 'notFixed' | 'outsideHome' | 'alreadyIncluded';
 export type Refused = 'gone' | 'changed' | 'protected' | 'folderUnavailable' | 'lastCopy' | 'trashRefused' | 'stopped';
 export type Reason = { kind: 'large' | 'game' | 'application' | 'inProject' | 'synced' | 'sharedBlocks' }
-  | { kind: 'oldDownload' | 'installer' | 'partial' | 'idleProject'; days: number }
+  | { kind: 'oldDownload' | 'installer' | 'partial' | 'idleProject' | 'temporary' | 'log'; days: number }
   | { kind: 'cache'; tool: string }
   | { kind: 'generated'; tool: string; idleDays: number }
   | { kind: 'twin'; copies: number; spare: boolean };
@@ -25,10 +25,17 @@ export type Progress = { phase: 'reading' | 'comparing'; paused: boolean; files:
 export type Analysis = {
   atUtcMs: number; files: number; sizes: Sizes; skipped: Partial<Record<Skip, number>>; cloudFiles: number; cloudBytes: number; groups: Tallies;
 };
-export type Overview = { folders: Folder[]; disks: Space[]; running: { task: 'analysis' | 'cleaning'; progress: Progress } | null; analysis: Analysis | null };
+export type Overview = { folders: Folder[]; disks: Space[]; running: { task: 'analysis' | 'sweep' | 'cleaning'; progress: Progress } | null; analysis: Analysis | null };
 export type Entry = {
   id: number; name: string; place: string; folder: boolean; group: Group; reasons: Reason[]; used: number; frees: number;
   modifiedAtUtcMs: number; twin: number | null; cleanable: boolean;
+};
+/** O que só o sistema remove, ou só a pessoa esvazia. `null` quando não deu para medir. */
+export type Remainder = { kind: 'trash' | 'oldWindows' | 'windowsUpdate'; bytes: number | null };
+export type SweptItem = Entry & { safe: boolean };
+export type Drive = {
+  id: string; system: boolean; label: string | null; medium: 'ssd' | 'hdd' | null; backup: boolean; space: Space | null;
+  result: { atUtcMs: number; readable: boolean; files: number; items: SweptItem[]; outside: Remainder[] } | null;
 };
 export type Verdict = { id: number; name: string; refused: Refused | null; frees: number };
 export type Preview = { token: string | null; items: Entry[]; frees: number; refused: Verdict[] };
@@ -46,6 +53,10 @@ export const storageApi = {
   removeFolder: (id: string) => invoke<void>('storage_remove_folder', { id }),
   forget: () => invoke<void>('storage_forget'),
   start: () => invoke<void>('storage_start'),
+  drives: async () => native ? invoke<Drive[]>('storage_drives') : [],
+  sweep: (drives: string[]) => invoke<void>('storage_sweep', { drives }),
+  openTrash: () => invoke<void>('storage_open_trash'),
+  openSystem: () => invoke<void>('storage_open_system'),
   pause: (paused: boolean) => invoke<void>('storage_pause', { paused }),
   cancel: () => invoke<void>('storage_cancel'),
   items: (group: Group, offset: number) => invoke<Entry[]>('storage_items', { group, offset }),

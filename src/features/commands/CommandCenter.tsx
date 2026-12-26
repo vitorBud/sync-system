@@ -105,7 +105,10 @@ export function CommandCenter({ onClose, onNavigate, onOpenDevices, onOpenAutoma
         keywords: ['regra', 'rotina', 'gatilho'], run: () => onOpenAutomations({ type: 'create' }) }] : []),
       // Só lê. A limpeza fica na tela, com a prévia e a confirmação.
       ...(native ? [{ id: 'action:storage', label: 'Analisar o armazenamento', group: 'Ações' as const, icon: 'storage' as const,
-        keywords: ['disco cheio', 'espaço', 'duplicados', 'limpar'], run: () => onOpenStorage({ type: 'analyze' }) }] : []),
+        keywords: ['disco cheio', 'espaço', 'duplicados', 'pastas'], run: () => onOpenStorage({ type: 'analyze' }) },
+      // Leva ao botão. A leitura do disco só começa quando a pessoa o aperta.
+      { id: 'action:sweep', label: 'Liberar espaço nos discos', group: 'Ações' as const, icon: 'storage' as const,
+        keywords: ['lixo', 'limpar', 'limpeza', 'apagar', 'cache', 'temporários', 'disco cheio'], run: () => onOpenStorage({ type: 'sweep' }) }] : []),
       ...(native ? [{ id: 'action:games', label: 'Atualizar a biblioteca de jogos', group: 'Ações' as const, icon: 'games' as const,
         keywords: ['procurar jogos', 'instalados'], run: () => onOpenGames({ type: 'refresh' }) }] : []),
       // Abre só a pasta, os aplicativos e as páginas que a pessoa escolheu neste computador.

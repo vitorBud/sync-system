@@ -8,7 +8,19 @@
 
 .storage-disks, .storage-items, .storage-folders, .storage-peers, .storage-preview, .storage-refused { display: grid; margin: 10px 0 0; padding: 0; list-style: none; }
 .storage-disks { grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 14px 24px; }
-.storage-disks > li { display: grid; gap: 6px; min-width: 0; }
+.storage-disks > li { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.storage-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.storage-view .storage-heading > h2 { margin: 0; }
+.storage-found { margin-top: 20px; border-top: 1px solid var(--glass-edge); }
+.storage-view .storage-found > h3 { margin: 16px 0 0; }
+.storage-found h4 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 16px 0 0; }
+.storage-found .storage-heading { margin-top: 16px; }
+.storage-found .storage-heading > h4 { margin: 0; }
+.storage-found h4 > small { font-weight: 400; font-variant-numeric: tabular-nums; }
+.storage-found p { margin: 4px 0 0; }
+.storage-disks strong > small { margin-inline-start: 6px; font-weight: 400; }
+.storage-disks p { margin: 0; }
+.storage-disks > li > .ui-button { justify-self: start; }
 .storage-disks > li > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
 .storage-meter, .storage-bar { display: block; overflow: hidden; border-radius: var(--radius-round); }
 .storage-meter { height: 8px; background: #8cb8f226; }
