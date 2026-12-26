@@ -12,7 +12,7 @@ use serde::Serialize;
 use super::found::Reason;
 use crate::memory::{
     collectors::{
-        filesystem::{self, path_key, under},
+        filesystem::{self, is_link, path_key, under},
         volume,
     },
     models::MemoryError,
@@ -117,7 +117,16 @@ fn closed(name: &str) -> bool {
             "library" | "appdata" | "$recycle.bin" | "system volume information"
         )
         || secret(&name)
+        || backup(&name)
         || package(&name).is_some()
+}
+
+/// Cópias de segurança. Um arquivo de lá parece sobra, mas é a cópia que a pessoa quis guardar.
+pub(super) fn backup(name: &str) -> bool {
+    matches!(
+        name.to_lowercase().as_str(),
+        "backups.backupdb" | "filehistory" | "windowsimagebackup"
+    )
 }
 
 /// Chaves, senhas e perfis. O nome não aparece em nenhum resultado.
@@ -196,6 +205,12 @@ pub(super) fn game(path: &Path) -> bool {
     }
 }
 
+/// Sombreados que a Steam prepara de novo, em qualquer biblioteca dela.
+pub(super) fn shaders(path: &Path) -> Option<&'static str> {
+    let parent = path.parent().map(name_of);
+    (name_of(path) == "shadercache" && parent.as_deref() == Some("steamapps")).then_some("Steam")
+}
+
 /// Uma pasta de dependências ou de compilação, com a prova de que o projeto a cria de novo.
 pub(crate) fn generated(path: &Path) -> Option<&'static str> {
     let beside = |file: &str| path.with_file_name(file).is_file();
@@ -234,6 +249,15 @@ const CACHES: &[(&str, &str)] = &[
     ("Library/Caches/Firefox", "Firefox"),
     ("Library/Caches/com.spotify.client", "Spotify"),
     ("Library/Developer/Xcode/DerivedData", "Xcode"),
+    (
+        "Library/Developer/CoreSimulator/Caches",
+        "Simulador do Xcode",
+    ),
+    ("Library/Caches/JetBrains", "JetBrains"),
+    (
+        "Library/Caches/com.microsoft.VSCode.ShipIt",
+        "atualizações do VS Code",
+    ),
     (".npm/_cacache", "npm"),
     (".cargo/registry/cache", "Cargo"),
     (".gradle/caches", "Gradle"),
@@ -249,6 +273,24 @@ const CACHES: &[(&str, &str)] = &[
     ("AppData/Local/ms-playwright", "Playwright"),
     ("AppData/Local/Cypress/Cache", "Cypress"),
     ("AppData/Local/NuGet/v3-cache", "NuGet"),
+    ("AppData/Local/D3DSCache", "vídeo do DirectX"),
+    ("AppData/Local/NVIDIA/DXCache", "vídeo da NVIDIA"),
+    ("AppData/Local/NVIDIA/GLCache", "vídeo da NVIDIA"),
+    ("AppData/Local/AMD/DxCache", "vídeo da AMD"),
+    ("AppData/Local/AMD/DxcCache", "vídeo da AMD"),
+    ("AppData/Local/AMD/VkCache", "vídeo da AMD"),
+    (
+        "AppData/Local/Google/Chrome/User Data/Default/Code Cache",
+        "Google Chrome",
+    ),
+    (
+        "AppData/Local/Microsoft/Edge/User Data/Default/Code Cache",
+        "Microsoft Edge",
+    ),
+    ("AppData/Roaming/discord/Cache", "Discord"),
+    ("AppData/Roaming/discord/Code Cache", "Discord"),
+    ("AppData/Roaming/Code/Cache", "VS Code"),
+    ("AppData/Roaming/Code/CachedData", "VS Code"),
     (
         "AppData/Local/Google/Chrome/User Data/Default/Cache",
         "Google Chrome",
@@ -260,11 +302,54 @@ const CACHES: &[(&str, &str)] = &[
     (".cargo/registry/cache", "Cargo"),
     (".gradle/caches", "Gradle"),
 ];
+/// Pastas que juntam sobras. A pasta fica: só sai o que está nela há tempo suficiente.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+pub(super) enum Litter {
+    Temporary,
+    Log,
+}
+
+impl Litter {
+    /// Dias sem mudança antes de algo daqui poder sair.
+    pub(super) fn rest(self) -> u32 {
+        match self {
+            Self::Temporary => 7,
+            Self::Log => 30,
+        }
+    }
+
+    pub(super) fn reason(self, days: u32) -> Reason {
+        match self {
+            Self::Temporary => Reason::Temporary { days },
+            Self::Log => Reason::Log { days },
+        }
+    }
+}
+
+/// O macOS limpa os próprios temporários, então só os registros entram.
+#[cfg(target_os = "macos")]
+const LITTER: &[(&str, Litter)] = &[("Library/Logs", Litter::Log)];
+#[cfg(not(target_os = "macos"))]
+const LITTER: &[(&str, Litter)] = &[
+    ("AppData/Local/Temp", Litter::Temporary),
+    ("AppData/Local/CrashDumps", Litter::Log),
+    (
+        "AppData/Local/Microsoft/Windows/WER/ReportArchive",
+        Litter::Log,
+    ),
+    (
+        "AppData/Local/Microsoft/Windows/WER/ReportQueue",
+        Litter::Log,
+    ),
+];
+
 /// Fora dos caches, a análise só entra aqui dentro das pastas de programas.
 const PASSAGES: &[&str] = &["Library/Application Support/Steam/steamapps/common"];
 
 pub(super) struct Known {
     caches: HashMap<String, &'static str>,
+    litter: HashMap<String, Litter>,
     passages: HashSet<String>,
 }
 
@@ -285,18 +370,24 @@ impl Known {
         for (place, _) in CACHES {
             open(place, false);
         }
+        for (place, _) in LITTER {
+            open(place, false);
+        }
         for place in PASSAGES {
             open(place, true);
         }
+        let key = |place: &str| {
+            let parts = place.split('/');
+            path_key(&parts.fold(home.to_path_buf(), |path, part| path.join(part)))
+        };
         Self {
             caches: CACHES
                 .iter()
-                .map(|(place, tool)| {
-                    let path = place
-                        .split('/')
-                        .fold(home.to_path_buf(), |path, part| path.join(part));
-                    (path_key(&path), *tool)
-                })
+                .map(|(place, tool)| (key(place), *tool))
+                .collect(),
+            litter: LITTER
+                .iter()
+                .map(|(place, kind)| (key(place), *kind))
                 .collect(),
             passages,
         }
@@ -304,6 +395,10 @@ impl Known {
 
     pub(super) fn cache(&self, path: &Path) -> Option<&'static str> {
         self.caches.get(&path_key(path)).copied()
+    }
+
+    pub(super) fn litter(&self, path: &Path) -> Option<Litter> {
+        self.litter.get(&path_key(path)).copied()
     }
 
     /// Uma pasta fechada que leva a um cache reconhecido.
@@ -336,14 +431,23 @@ pub(super) fn may_clean(root: &Root, relative: &Path, home: &Home, reasons: &[Re
     let Ok(person) = home.path.canonicalize() else {
         return false;
     };
+    let wanted = |test: fn(&Reason) -> bool| reasons.iter().any(test);
+    // Uma sobra é reconhecida pela pasta em que está solta, seja arquivo ou pasta.
+    if wanted(|reason| matches!(reason, Reason::Temporary { .. } | Reason::Log { .. })) {
+        return !secret(&name_of(&path))
+            && !is_link(&metadata)
+            && path
+                .parent()
+                .is_some_and(|folder| Known::new(&person).litter(folder).is_some());
+    }
     if metadata.is_dir() {
-        let wanted = |test: fn(&Reason) -> bool| reasons.iter().any(test);
         return wanted(|reason| matches!(reason, Reason::Cache { .. }))
-            && Known::new(&person).cache(&path).is_some()
+            && (Known::new(&person).cache(&path).is_some()
+                || shaders(&path).is_some() && !stored(relative))
             || wanted(|reason| matches!(reason, Reason::Generated { .. }))
                 && generated(&path).is_some()
-                && relative.parent().is_none_or(|parent| {
-                    !parent.iter().any(|part| closed(&part.to_string_lossy()))
+                && !relative.parent().is_some_and(|parent| {
+                    parent.iter().any(|part| closed(&part.to_string_lossy()))
                 });
     }
     if !metadata.is_file()
@@ -354,6 +458,11 @@ pub(super) fn may_clean(root: &Root, relative: &Path, home: &Home, reasons: &[Re
     }
     // Nada dentro de um projeto ou de um jogo instalado.
     loose(root, &path, &person, home)
+}
+
+/// O caminho passa por uma cópia de segurança?
+fn stored(relative: &Path) -> bool {
+    relative.iter().any(|part| backup(&part.to_string_lossy()))
 }
 
 /// Nenhuma pasta acima é um projeto ou um jogo, mesmo fora da parte autorizada.

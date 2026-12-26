@@ -82,6 +82,14 @@ pub(crate) enum Reason {
     Cache {
         tool: String,
     },
+    /// Solto há dias na pasta de temporários do sistema.
+    Temporary {
+        days: u32,
+    },
+    /// Registro ou relatório de erro antigo.
+    Log {
+        days: u32,
+    },
     Generated {
         tool: String,
         idle_days: u32,
@@ -118,7 +126,11 @@ pub(super) fn group(reasons: &[Reason]) -> Group {
         return Group::Keep;
     }
     let proven = any(|reason| match reason {
-        Reason::Installer { .. } | Reason::Partial { .. } | Reason::Cache { .. } => true,
+        Reason::Installer { .. }
+        | Reason::Partial { .. }
+        | Reason::Cache { .. }
+        | Reason::Temporary { .. }
+        | Reason::Log { .. } => true,
         Reason::Generated { idle_days, .. } => *idle_days >= IDLE_BUILD,
         Reason::Twin { spare, .. } => *spare,
         _ => false,
@@ -128,6 +140,17 @@ pub(super) fn group(reasons: &[Reason]) -> Group {
     } else {
         Group::Review
     }
+}
+
+/// Pode sair sem nenhum passo depois: um programa cria de novo ou o prazo de uso já passou.
+pub(super) fn safe(reasons: &[Reason]) -> bool {
+    group(reasons) == Group::Candidate
+        && reasons.iter().any(|reason| match reason {
+            // Estes baixam programas inteiros, que só voltam quando a pessoa os instala.
+            Reason::Cache { tool } => !matches!(tool.as_str(), "Playwright" | "Cypress"),
+            Reason::Temporary { .. } | Reason::Log { .. } => true,
+            _ => false,
+        })
 }
 
 /// O SYNC oferece mandar para a Lixeira?

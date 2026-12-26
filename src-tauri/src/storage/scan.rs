@@ -11,7 +11,7 @@ use std::{
 use super::{
     disk::{self, Facts, Print},
     found::{cleanable, group, Bulk, Category, Group, Item, Mark, Reason, Skip, Spot, Summary},
-    place::{self, Home, Known, Package, Root},
+    place::{self, Home, Known, Litter, Package, Root},
     work::{Cancelled, Work},
 };
 use crate::memory::collectors::filesystem::{disk_matches, is_link, path_key, system_folder};
@@ -23,6 +23,8 @@ const MAP_SPOTS: usize = 1_200;
 const MB: u64 = 1 << 20;
 const LARGE: u64 = 200 * MB;
 const CACHE: u64 = 20 * MB;
+/// Abaixo disto, uma sobra só encheria a lista.
+const LEFTOVER: u64 = MB;
 const GENERATED: u64 = 50 * MB;
 const APPLICATION: u64 = 1024 * MB;
 const OLD_DOWNLOAD: u64 = 5 * MB;
@@ -396,7 +398,11 @@ impl Scan<'_> {
             return Ok(());
         }
         let spot = |scan: &mut Self| scan.spot(spot, depth, name);
-        if let Some(tool) = self.known.cache(path) {
+        if let Some(kind) = self.known.litter(path) {
+            let spot = spot(self);
+            return self.litter(path, kind, spot);
+        }
+        if let Some(tool) = self.known.cache(path).or_else(|| place::shaders(path)) {
             let spot = spot(self);
             let (sum, used) = self.whole(path, Category::Caches, spot)?;
             if used >= CACHE && !sum.odd {
@@ -427,6 +433,7 @@ impl Scan<'_> {
         }
         // Dados de outros programas: abrir poderia fazer o sistema pedir permissão a cada um.
         if place::secret(name)
+            || place::backup(name)
             || self.in_library(path, &["Caches", "Developer"])
             || lower == ".trash"
             || zone.passage && lower.starts_with("com.apple.")
@@ -485,6 +492,43 @@ impl Scan<'_> {
         zone.synced |= synced_folder(name);
         let spot = spot(self);
         self.folder(path, zone, spot, depth + 1)
+    }
+
+    /// Cada coisa solta numa pasta de sobras é um item, se ninguém mexe nela há tempo suficiente.
+    fn litter(&mut self, path: &Path, kind: Litter, spot: u32) -> Result<(), Cancelled> {
+        let Ok((entries, _)) = list(path) else {
+            self.skip(Skip::Permission);
+            return Ok(());
+        };
+        let category = match kind {
+            Litter::Temporary => Category::Caches,
+            Litter::Log => Category::Other,
+        };
+        for (name, path, metadata) in entries {
+            self.work.step()?;
+            let facts = disk::facts(&path, &metadata);
+            if is_link(&metadata) || facts.cloud || !disk_matches(&self.top, &metadata) {
+                continue;
+            }
+            // Um arquivo extraído hoje pode trazer uma data antiga. A criação dele não.
+            let own = facts.print.modified.max(facts.print.created);
+            let (used, newest, mark) = if metadata.is_dir() {
+                let (sum, used) = self.whole(&path, category, spot)?;
+                if sum.odd {
+                    continue;
+                }
+                (used, sum.newest.max(own), Mark::Folder(sum))
+            } else {
+                let used = self.weigh(category, spot, &facts);
+                self.work.read(used);
+                (used, own, Mark::File(facts.print))
+            };
+            let age = days(self.now, newest);
+            if used >= LEFTOVER && age >= kind.rest() && !facts.locked && !place::secret(&name) {
+                self.keep(&path, vec![kind.reason(age)], used, newest, mark);
+            }
+        }
+        Ok(())
     }
 
     fn in_caches(&self, path: &Path) -> bool {

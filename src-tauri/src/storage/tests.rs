@@ -675,3 +675,156 @@ fn the_system_trash_takes_a_file_and_a_folder() {
     }
     assert!(trash::System.send(&file).is_err());
 }
+
+/// Um cache e uma pasta de sobras que existem no sistema em que o teste roda.
+#[cfg(target_os = "macos")]
+const LITTERED: (&str, &str, u64) = ("Library/Caches/pip", "Library/Logs", 40);
+#[cfg(not(target_os = "macos"))]
+const LITTERED: (&str, &str, u64) = ("AppData/Local/pip/cache", "AppData/Local/Temp", 10);
+
+/// O que a procura achou na pasta pessoal: nome, seguro e id.
+fn swept(lab: &Lab) -> Vec<(String, bool, i64)> {
+    let drives = lab.storage.drives().unwrap();
+    let own = drives.into_iter().find(|drive| drive.id == "system");
+    let items = own.unwrap().result.unwrap().items;
+    let line = |item: sweep::SweptItem| (item.entry.name, item.safe, item.entry.id);
+    items.into_iter().map(line).collect()
+}
+
+/// Um disco sem nenhuma pasta autorizada antes.
+fn untouched() -> Lab {
+    Lab::with(|shelf| Box::new(Shelf(shelf, AtomicU32::new(0))))
+}
+
+#[test]
+fn a_disk_search_separates_what_is_safe_from_what_needs_a_look() {
+    let (cache, litter, days) = LITTERED;
+    let lab = untouched();
+    lab.file(&format!("{cache}/pacote"), 1, 21 * MB);
+    lab.file(&format!("{litter}/velho.log"), 2, 2 * MB);
+    lab.file("Downloads/programa.dmg", 3, 3 * MB);
+    // Grande, antigo ou parecido com sobra, mas da pessoa.
+    lab.file("Documentos/temp/velho.log", 4, 2 * MB);
+    lab.file("Documentos/filme.mov", 5, 2 * MB);
+    lab.storage.sweep_home_after(days);
+
+    let found = swept(&lab);
+    let of = |safe| {
+        let names = found.iter().filter(|item| item.1 == safe);
+        let mut names: Vec<_> = names.map(|item| item.0.as_str()).collect();
+        names.sort_unstable();
+        names
+    };
+    let folder = cache.rsplit('/').next().unwrap();
+    assert_eq!(of(true), [folder, "velho.log"]);
+    let expected: &[&str] = if days >= 30 { &["programa.dmg"] } else { &[] };
+    assert_eq!(of(false), expected);
+    // Nada foi movido, e nada entrou na análise guardada.
+    assert_eq!(lab.shelved(), 0);
+    assert!(lab.all().is_empty());
+
+    let ids: Vec<_> = found
+        .iter()
+        .filter(|item| item.1)
+        .map(|item| item.2)
+        .collect();
+    let verdicts = lab.clean(&ids);
+    assert!(verdicts.iter().all(|verdict| verdict.refused.is_none()));
+    assert_eq!(lab.shelved(), 2);
+    assert!(swept(&lab).iter().all(|item| !item.1));
+    assert!(lab.home.join(litter).is_dir(), "a pasta de sobras fica");
+    assert!(lab.home.join("Documentos/temp/velho.log").exists());
+}
+
+#[test]
+fn recent_leftovers_and_whatever_changed_stay() {
+    let (_, litter, days) = LITTERED;
+    let lab = untouched();
+    let path = lab.file(&format!("{litter}/sessao/dados.bin"), 1, 2 * MB);
+    lab.file(&format!("{litter}/chave.pem"), 2, 2 * MB);
+    lab.storage.sweep_home_after(2);
+    assert!(swept(&lab).is_empty(), "ainda está em uso");
+
+    lab.storage.sweep_home_after(days);
+    let found = swept(&lab);
+    assert_eq!(found.len(), 1, "a chave não aparece: {found:?}");
+    let preview = lab.storage.preview(&[found[0].2]).unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    fs::write(path.with_file_name("novo.bin"), b"em uso").unwrap();
+    let token = preview.token.unwrap();
+    let verdicts = lab.storage.clean(&token, &lab.audit).unwrap();
+    assert_eq!(verdicts[0].refused, Some(Refused::Changed));
+    assert!(path.exists());
+}
+
+#[test]
+fn a_leftover_is_only_recognized_in_its_exact_folder() {
+    let (_, litter, _) = LITTERED;
+    let lab = Lab::new();
+    let old = [Reason::Temporary { days: 90 }, Reason::Log { days: 90 }];
+    let mut ids = Vec::new();
+    for place in [
+        "Documentos/relatorio.log".to_owned(),
+        format!("{litter}/pasta/dentro.log"),
+        format!("{litter}/id_rsa"),
+    ] {
+        let path = lab.file(&place, 1, MB);
+        ids.push(lab.forge(&place, &old, print(&path)));
+    }
+    ids.push(lab.forge(litter, &old, sum(&lab.home.join(litter))));
+    let preview = lab.storage.preview(&ids).unwrap();
+    assert!(preview.token.is_none());
+    assert_eq!(preview.refused.len(), 4);
+    let protected = |verdict: &Verdict| verdict.refused == Some(Refused::Protected);
+    assert!(preview.refused.iter().all(protected));
+}
+
+#[test]
+fn steam_shaders_are_offered_but_the_game_and_the_backups_are_not() {
+    let lab = untouched();
+    lab.file("Jogos/steamapps/shadercache/10/a.bin", 1, 21 * MB);
+    lab.file("Jogos/steamapps/common/Jogo/dados.bin", 2, 21 * MB);
+    lab.file("FileHistory/steamapps/shadercache/a.bin", 3, 21 * MB);
+    lab.storage.sweep_home_after(40);
+    let found = swept(&lab);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!((found[0].0.as_str(), found[0].1), ("shadercache", true));
+    assert_eq!(lab.clean(&[found[0].2])[0].refused, None);
+    assert!(lab.home.join("Jogos/steamapps/common/Jogo").exists());
+}
+
+#[test]
+fn an_unknown_disk_is_refused_and_forgetting_clears_the_search() {
+    let (cache, _, days) = LITTERED;
+    let lab = untouched();
+    let strange = ["pendrive".to_owned()];
+    assert_eq!(lab.storage.sweep(&strange).unwrap_err(), Problem::NoDisk);
+    lab.file(&format!("{cache}/pacote"), 1, 21 * MB);
+    lab.storage.sweep_home_after(days);
+    let id = swept(&lab)[0].2;
+    let token = lab.storage.preview(&[id]).unwrap().token.unwrap();
+    lab.storage.forget().unwrap();
+    let verdicts = lab.storage.clean(&token, &lab.audit).unwrap();
+    assert_eq!(verdicts[0].refused, Some(Refused::Gone));
+    let drives = lab.storage.drives().unwrap();
+    assert!(drives.iter().all(|drive| drive.result.is_none()));
+    assert!(lab.home.join(cache).exists());
+}
+
+/// Uma imagem aberta, um pendrive ou uma cópia do sistema não são discos para limpar.
+#[test]
+fn only_the_system_disk_and_fixed_disks_are_listed() {
+    let lab = untouched();
+    let drives = lab.storage.drives().unwrap();
+    assert_eq!(
+        drives.iter().filter(|drive| drive.id == "system").count(),
+        1
+    );
+    let ids: std::collections::HashSet<_> = drives.iter().map(|drive| &drive.id).collect();
+    assert_eq!(ids.len(), drives.len());
+    #[cfg(target_os = "macos")]
+    assert!(drives.iter().all(|drive| {
+        let name = serde_json::to_value(drive).unwrap()["label"].clone();
+        name != "Recovery" && name != "Macintosh HD"
+    }));
+}

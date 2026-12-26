@@ -10,6 +10,7 @@ pub(crate) mod place;
 pub(crate) mod report;
 mod scan;
 mod store;
+mod sweep;
 #[cfg(test)]
 mod tests;
 mod trash;
@@ -61,6 +62,8 @@ struct Inner {
     /// Uma análise ou uma limpeza por vez.
     work: Mutex<Option<(Task, Arc<Work>)>>,
     plan: Mutex<Option<Plan>>,
+    /// O que a procura por disco achou. Só na memória, até o SYNC fechar.
+    sweep: Mutex<sweep::Found>,
     bin: Box<dyn Bin>,
     changed: Changed,
 }
@@ -69,6 +72,8 @@ struct Inner {
 #[serde(rename_all = "camelCase")]
 enum Task {
     Analysis,
+    /// Procura sobras num disco inteiro.
+    Sweep,
     Cleaning,
 }
 
@@ -84,6 +89,8 @@ pub(crate) enum Problem {
     /// A prévia venceu ou já foi usada.
     PlanExpired,
     TooMany,
+    /// Nenhum dos discos escolhidos está conectado.
+    NoDisk,
     AuditUnavailable,
     NotFound,
 }
@@ -102,6 +109,7 @@ impl Problem {
             Self::NoFolders => "Autorize uma pasta antes de analisar.",
             Self::Busy => "Já existe uma análise ou limpeza em andamento. Espere terminar ou cancele.",
             Self::PlanExpired => "A confirmação venceu. Nada foi movido. Abra a prévia de novo.",
+            Self::NoDisk => "Nenhum disco escolhido está disponível agora. Confira se ele continua conectado.",
             Self::TooMany => "Escolha de 1 a 500 itens por vez.",
             Self::AuditUnavailable => "O registro de ações não está disponível, então nada foi movido. Feche e abra o SYNC para tentar de novo.",
             Self::NotFound => "Esse item não está mais lá. Faça uma nova análise.",
@@ -203,7 +211,8 @@ fn held<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
 fn label(path: &Path) -> String {
     path.file_name()
         .map_or_else(|| path.to_string_lossy(), |name| name.to_string_lossy())
-        .into_owned()
+        .trim_start_matches(r"\\?\")
+        .to_owned()
 }
 
 /// A pasta pessoal costuma ter o nome da pessoa, então ele não aparece.
@@ -262,6 +271,7 @@ impl Storage {
             home,
             work: Mutex::default(),
             plan: Mutex::default(),
+            sweep: Mutex::default(),
             bin,
             changed,
         }))
@@ -277,6 +287,38 @@ impl Storage {
 
     fn roots(&self) -> Result<Vec<Root>, Problem> {
         store::roots(&*self.db()?).map_err(|_| Problem::Unavailable)
+    }
+
+    /// Os lugares de onde um item pode vir: pastas autorizadas e discos procurados.
+    fn grounds(&self) -> Result<Vec<Root>, Problem> {
+        let mut roots = self.roots()?;
+        roots.extend(held(&self.0.sweep).roots());
+        Ok(roots)
+    }
+
+    /// Um item da análise ou da procura, com as outras cópias iguais a ele.
+    fn item(&self, id: i64) -> Result<Option<(Item, Vec<Item>)>, Problem> {
+        if id < 0 {
+            return Ok(held(&self.0.sweep).item(id).map(|item| (item, Vec::new())));
+        }
+        let db = self.db()?;
+        let read = || {
+            let item = store::find(&db, id)?;
+            let copies = match item.as_ref().and_then(|item| item.twin) {
+                Some(twin) => store::copies(&db, twin)?,
+                None => Vec::new(),
+            };
+            Ok::<_, rusqlite::Error>(item.map(|item| (item, copies)))
+        };
+        read().map_err(|_| Problem::Unavailable)
+    }
+
+    fn drop_item(&self, id: i64) {
+        if id < 0 {
+            held(&self.0.sweep).drop_item(id);
+        } else if let Ok(mut db) = self.db() {
+            let _ = store::drop_item(&mut db, id);
+        }
     }
 
     fn take_turn(&self, task: Task) -> Result<(Turn, Arc<Work>), Problem> {
@@ -391,6 +433,7 @@ impl Storage {
     pub(crate) fn forget(&self) -> Result<(), Problem> {
         self.idle()?;
         store::forget(&mut *self.db()?).map_err(|_| Problem::Unavailable)?;
+        *held(&self.0.sweep) = sweep::Found::default();
         let _ = store::SOURCE.purge(&self.0.directory);
         (self.0.changed)();
         Ok(())
@@ -529,10 +572,8 @@ impl Storage {
     /// Onde o item está, para mostrar no gerenciador de arquivos.
     pub(crate) fn locate(&self, id: i64) -> Result<PathBuf, Problem> {
         let home = self.home()?;
-        let roots = self.roots()?;
-        let item = store::find(&*self.db()?, id)
-            .map_err(|_| Problem::Unavailable)?
-            .ok_or(Problem::NotFound)?;
+        let roots = self.grounds()?;
+        let (item, _) = self.item(id)?.ok_or(Problem::NotFound)?;
         let root = roots
             .iter()
             .find(|root| root.id == item.root && root.check(&home.path).is_ok())
@@ -551,12 +592,11 @@ impl Storage {
             return Err(Problem::TooMany);
         }
         self.idle()?;
-        let roots = self.roots()?;
+        let roots = self.grounds()?;
         let (mut items, mut refused) = (Vec::new(), Vec::new());
         let mut seen = std::collections::HashSet::new();
         for id in ids.iter().filter(|id| seen.insert(**id)) {
-            let found = store::find(&*self.db()?, *id).map_err(|_| Problem::Unavailable)?;
-            let Some(item) = found else {
+            let Some((item, copies)) = self.item(*id)? else {
                 refused.push(Verdict {
                     id: *id,
                     name: String::new(),
@@ -564,12 +604,6 @@ impl Storage {
                     frees: 0,
                 });
                 continue;
-            };
-            let copies = match item.twin {
-                Some(twin) => {
-                    store::copies(&*self.db()?, twin).map_err(|_| Problem::Unavailable)?
-                }
-                None => Vec::new(),
             };
             let problem = if !copies.is_empty() && copies.iter().all(|copy| ids.contains(&copy.id))
             {
@@ -608,7 +642,7 @@ impl Storage {
             .take()
             .filter(|plan| plan.token == token && plan.made.elapsed() < PLAN_VALID)
             .ok_or(Problem::PlanExpired)?;
-        let roots = self.roots()?;
+        let roots = self.grounds()?;
         let (_turn, work) = self.take_turn(Task::Cleaning)?;
         let record = audit
             .begin("clean_storage", "interface", now().as_millis() as i64)
@@ -624,18 +658,7 @@ impl Storage {
         let mut verdicts = Vec::new();
         for id in &plan.ids {
             // O banco fica livre enquanto os arquivos são conferidos.
-            let found = self.db().and_then(|db| {
-                let read = || {
-                    let item = store::find(&db, *id)?;
-                    let copies = match item.as_ref().and_then(|item| item.twin) {
-                        Some(twin) => store::copies(&db, twin)?,
-                        None => Vec::new(),
-                    };
-                    Ok::<_, rusqlite::Error>(item.map(|item| (item, copies)))
-                };
-                read().map_err(|_| Problem::Unavailable)
-            });
-            let Ok(Some((item, copies))) = found else {
+            let Ok(Some((item, copies))) = self.item(*id) else {
                 verdicts.push(Verdict {
                     id: *id,
                     name: String::new(),
@@ -646,9 +669,7 @@ impl Storage {
             };
             let result = cleaning.one(&item, &copies, &mut |_| work.step());
             if result.is_ok() {
-                if let Ok(mut db) = self.db() {
-                    let _ = store::drop_item(&mut db, item.id);
-                }
+                self.drop_item(item.id);
             }
             verdicts.push(Verdict {
                 id: item.id,
@@ -657,6 +678,7 @@ impl Storage {
                 refused: result.err(),
             });
         }
+        self.weigh_trash();
         let moved = verdicts.iter().any(|verdict| verdict.refused.is_none());
         let stopped = verdicts
             .iter()

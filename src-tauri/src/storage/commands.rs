@@ -10,6 +10,7 @@ use tauri_plugin_opener::OpenerExt;
 use super::{
     found::{Group, Spot},
     report::Report,
+    sweep::DriveView,
     Entry, Overview, Preview, Problem, Storage, Verdict,
 };
 use crate::{
@@ -76,6 +77,54 @@ pub(crate) async fn storage_forget(window: WebviewWindow) -> Result<(), String> 
 #[tauri::command]
 pub(crate) async fn storage_start(window: WebviewWindow) -> Result<(), String> {
     call(&window, |storage, _| storage.start()).await
+}
+
+/// Os discos fixos e o que a última procura achou em cada um.
+#[tauri::command]
+pub(crate) async fn storage_drives(window: WebviewWindow) -> Result<Vec<DriveView>, String> {
+    call(&window, |storage, _| storage.drives()).await
+}
+
+/// Procura sobras nos discos escolhidos. Não move nada.
+#[tauri::command]
+pub(crate) async fn storage_sweep(
+    window: WebviewWindow,
+    drives: Vec<String>,
+) -> Result<(), String> {
+    call(&window, move |storage, _| storage.sweep(&drives)).await
+}
+
+/// Mostra a Lixeira. Esvaziar continua sendo com a pessoa.
+#[tauri::command]
+pub(crate) async fn storage_open_trash(window: WebviewWindow) -> Result<(), String> {
+    call(&window, |storage, app| {
+        let opened = if cfg!(windows) {
+            app.opener()
+                .open_url("shell:RecycleBinFolder", None::<&str>)
+        } else {
+            let trash = storage.home()?.path.join(".Trash");
+            app.opener()
+                .open_path(trash.to_string_lossy(), None::<&str>)
+        };
+        opened.map_err(|_| Problem::NotFound)
+    })
+    .await
+}
+
+/// Abre a limpeza do próprio sistema, para o que só ele pode remover.
+#[tauri::command]
+pub(crate) async fn storage_open_system(window: WebviewWindow) -> Result<(), String> {
+    call(&window, |_, app| {
+        let page = if cfg!(windows) {
+            "ms-settings:storagesense"
+        } else {
+            "x-apple.systempreferences:com.apple.settings.Storage"
+        };
+        app.opener()
+            .open_url(page, None::<&str>)
+            .map_err(|_| Problem::NotFound)
+    })
+    .await
 }
 
 #[tauri::command]
