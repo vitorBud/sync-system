@@ -5,8 +5,9 @@ O SYNC não tem versão para Linux nem para SteamOS, e não há previsão de uma
 ## Situação em 26/12/2026
 
 - **Os tipos conferem.** O código e os testes passam no `cargo check` para `x86_64-unknown-linux-gnu`, sem erros nem avisos. A conferência roda no Mac, com `scripts/check-linux.sh`, sem as bibliotecas do sistema.
-- **Nada foi executado.** Nenhum teste rodou no Linux, nenhum programa foi gerado e nenhuma tela foi aberta. O que aparece abaixo como "tem código" vem da leitura do código, e não de uso.
-- **O CI ganhou um trabalho de Linux** que compila e roda os testes no Ubuntu. Ele não reprova a verificação dos outros sistemas. O primeiro resultado sai no próximo envio.
+- **Os testes rodaram uma vez no Ubuntu 24.04, no CI:** 270 passaram e 26 falharam. As 26 falhas são do Workspace e têm uma causa só: o SYNC ainda não reconhece um disco fixo no Linux e recusa a pasta, como descrito abaixo. Esses testes passaram a rodar só no Windows e no macOS, onde o recurso existe.
+- **O aplicativo nunca foi aberto no Linux.** Nenhum instalador foi gerado e nenhuma tela foi vista. O que aparece abaixo como "tem código" vem da leitura do código e desses testes, e não de uso.
+- O trabalho de Linux no CI não reprova a verificação dos outros sistemas.
 
 ## O que tem código para Linux
 
@@ -51,7 +52,7 @@ O Steam Deck usa uma arquitetura já coberta pela conferência, a x64. Faltam tr
 
 ## Por onde começar, se um dia houver versão
 
-1. Ler o resultado do trabalho de Linux no CI e corrigir o que falhar.
+1. Manter o trabalho de Linux do CI sem falhas.
 2. Cofre pelo Secret Service, com recusa clara quando ele não existe. Isso libera o Connect.
 3. Discos fixos e Lixeira. Isso libera Memória, Armazenamento e Workspace.
 4. Teste num Ubuntu e num Steam Deck reais antes de publicar qualquer pacote.
@@ -62,7 +63,7 @@ O aviso de segurança da biblioteca `glib`, descrito em [security.md](security.m
 
 - O que depende do sistema fica em funções com `#[cfg]`, ao lado das versões do Windows e do macOS. Uma parte sem suporte tem uma versão que recusa.
 - No Linux, os avisos de código sem uso ficam desligados em `src-tauri/src/lib.rs`, porque o que ainda não tem suporte continua compilado. No Windows e no macOS eles valem.
-- Os testes do Connect, da área de transferência e da Memória que precisam de cofre ou de disco fixo só rodam no Windows e no macOS.
+- Os testes do Connect, da área de transferência, da Memória e do Workspace que precisam de cofre ou de disco fixo só rodam no Windows e no macOS.
 
 ```sh
 rustup target add x86_64-unknown-linux-gnu

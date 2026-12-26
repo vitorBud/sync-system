@@ -10,7 +10,8 @@ mod rules;
 mod scan;
 mod store;
 mod sync;
-#[cfg(test)]
+// Precisam de um disco reconhecido como fixo, o que ainda não existe no Linux.
+#[cfg(all(test, any(windows, target_os = "macos")))]
 mod tests;
 pub(crate) mod view;
 pub(crate) mod wire;
