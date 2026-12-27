@@ -9,6 +9,7 @@ Este roadmap segue a visão do [plano mestre](MASTER_PLAN.md) e o estado real me
 | | |
 | --- | --- |
 | **Publicado** | 0.8.0: Connect, transferências, Bridge, Memória, automações, área de transferência, acesso remoto, armazenamento e a interface nova |
+| **Novo na 0.8.1** | Entrar com senha, e a tela de login e os avisos do Windows no acesso remoto |
 | **Novo na 0.8.0** | Workspace, Biblioteca com sete lojas, procura do que apagar em cada disco, interface em inglês, tutoriais de todas as funções e melhorias de segurança e desempenho |
 | **Depois, até a 1.0** | Correções dos testes em computadores reais, instaladores assinados e uso prolongado sem problema grave |
 | **Pausado** | Assistente, que está no código e fora da interface |
