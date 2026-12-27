@@ -124,7 +124,7 @@ O modo de baixa latência decidiu a escolha: sem ele, o decodificador segura qua
 
 ## Limites conhecidos
 
-- **Windows é experimental.** Os tipos são conferidos no Mac. O CI instala o serviço num Windows Server descartável, mostra a tela, bloqueia, digita a senha, desbloqueia e responde a um aviso de administrador, tudo pela sessão. A entrada logo depois de ligar o computador, antes de alguém entrar, só foi testada com telas simuladas. A captura comum, sem o serviço, só tem telas simuladas nos testes. Nada disso rodou num PC físico. A interface diz isso no computador que será visto. A permissão começa desligada, como nas demais.
+- **Windows é experimental.** Os tipos são conferidos no Mac. O CI instala o serviço num Windows Server descartável, mostra a tela, bloqueia, digita a senha, desbloqueia e responde a um aviso de administrador, tudo pela sessão. Ele também sai da sessão e, só pela rede, usa o mouse e digita a senha na tela de login sem ninguém na frente. Ligar um computador desligado e entrar ainda não foi conferido. A captura comum, sem o serviço, só tem telas simuladas nos testes. Nada disso rodou num PC físico. A interface diz isso no computador que será visto. A permissão começa desligada, como nas demais.
 - **Som não verificado.** A medição não produziu som, porque o macOS exclui o som do próprio aplicativo.
 - Um aplicativo ou jogo em tela cheia pode cobrir o aviso. O atalho continua valendo.
 - Conteúdo protegido, como filmes, pode aparecer preto.

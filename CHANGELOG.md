@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.2 · Mouse e teclado na tela de login do Windows · 27/12/2026
+
+### Acesso remoto
+
+- **Tela de login logo depois de ligar o computador:** se o mouse e o teclado falham ao abrir, o serviço do Windows agora tenta de novo. Antes, a tela aparecia e nada respondia até o fim da sessão.
+- Ligar Controlar ou Ouvir depois de ligar "Tela de login e avisos do Windows" agora pede para atualizar o serviço. Sem isso, a tela de login aparecia só para ver.
+- Quando o outro computador permite só ver, o SYNC explica o que fazer nele.
+- O ponteiro aparece mesmo quando ninguém mexeu no mouse do computador que está sendo visto.
+- **Depois de atualizar, no Windows:** em Dispositivos, escolha o computador e use "Atualizar o serviço". O serviço não muda junto com o aplicativo, porque isso exige um administrador.
+
 ## 0.8.1 · Acesso remoto com senha e tela de login do Windows · 26/12/2026
 
 ### Acesso remoto
