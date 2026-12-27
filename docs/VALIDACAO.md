@@ -232,7 +232,7 @@ Conferido em 26/12/2026 num Windows Server 2025 descartável do CI, com imagem: 
 1. Com "Entrar com senha" ligada, ligue "Tela de login e avisos do Windows" e responda "Não" ao Windows. **Esperado:** a tela diz que nada mudou. Repita com "Sim". **Esperado:** a opção fica ligada.
 2. Bloqueie o Windows (`Win + L`) e entre do Mac com a senha. **Esperado:** a tela de bloqueio aparece com a faixa do SYNC no alto. Digite o PIN ou a senha do Windows. **Esperado:** desbloqueia e a sessão continua.
 3. Na sessão, abra um programa como administrador. **Esperado:** o aviso aparece, e "Sim" e "Não" funcionam.
-4. Reinicie o Windows e, sem ninguém entrar, conecte do Mac. **Esperado:** a tela de login aparece. Entre. **Esperado:** a sessão continua e, quando o SYNC abre, volta sozinha.
+4. Reinicie o Windows e, sem ninguém entrar, conecte do Mac. **Esperado:** a tela de login aparece e a barra diz "Controlando". Mova o mouse, clique e digite a senha do Windows. **Esperado:** a sessão continua e, quando o SYNC abre, volta sozinha. Repita com Desligar e ligar. Se a barra disser "Só vendo", confira Controlar e "Atualizar o serviço" no Windows. Se disser "Controlando" e nada se mover, o motivo fica em `data\guard.log`, na pasta do serviço, só com o lugar e o código do erro.
 5. Clique na faixa no próprio Windows. **Esperado:** a sessão termina.
 6. Desligue a opção, bloqueie e tente entrar. **Esperado:** o Mac diz que a tela está bloqueada.
 7. Com duas telas e com HDR, se houver, repita o passo 2. Anote a placa de vídeo.

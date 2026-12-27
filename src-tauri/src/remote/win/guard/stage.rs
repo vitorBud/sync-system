@@ -23,6 +23,7 @@ use windows_sys::Win32::{
 use super::{
     desktop::{current, Banner, Desktop},
     pipe::Pipe,
+    service::note,
 };
 use crate::remote::{
     desk::{Hands, Shot, Sink},
@@ -46,6 +47,8 @@ const AHEAD: u32 = 2;
 /// Entrar, sair e trocar de resolução podem deixar a tela sem imagem por alguns segundos.
 const PATIENCE: Duration = Duration::from_secs(20);
 const GLANCE: Duration = Duration::from_millis(120);
+/// Entre duas anotações da mesma falha no registro.
+const QUIET: Duration = Duration::from_secs(10);
 
 /// Do serviço para cá.
 #[derive(Deserialize, Serialize)]
@@ -243,45 +246,89 @@ struct Hand {
     thread: Option<JoinHandle<()>>,
 }
 
+/// Passa esta thread para a área que recebe o mouse e o teclado agora.
+fn reach() -> io::Result<Desktop> {
+    let desktop = Desktop::input()?;
+    desktop.enter()?;
+    Ok(desktop)
+}
+
+fn touch(mouse: &mut Option<(u32, Mouse)>, display: u32, gesture: &Gesture) -> io::Result<()> {
+    if mouse.as_ref().is_none_or(|(aimed, _)| *aimed != display) {
+        let found = match mouse.take() {
+            Some((_, mut before)) => before.aim(display).map(|()| before),
+            None => Mouse::new(display),
+        };
+        match found {
+            Ok(found) => *mouse = Some((display, found)),
+            // Logo depois de ligar, a lista de telas pode falhar. O teclado não depende dela.
+            Err(_) => return Mouse::blind().apply(gesture),
+        }
+    }
+    match mouse {
+        Some((_, mouse)) => mouse.apply(gesture),
+        None => Err(io::ErrorKind::NotFound.into()),
+    }
+}
+
 impl Hand {
+    /// Só volta com a área alcançada. Uma falha aqui é tentada de novo no próximo gesto.
     fn open(area: String) -> io::Result<Self> {
         let (sender, gestures) = mpsc::channel::<(u32, Gesture)>();
+        let (tell, ready) = mpsc::sync_channel(1);
         let thread = thread::Builder::new()
             .name("sync-guard-hand".into())
             .spawn(move || {
-                let Ok(desktop) = Desktop::input() else {
-                    return;
+                let mut desktop = match reach() {
+                    Ok(desktop) => desktop,
+                    Err(problem) => {
+                        let _ = tell.send(Err(problem));
+                        return;
+                    }
                 };
-                if desktop.enter().is_err() {
-                    return;
-                }
+                let _ = tell.send(Ok(()));
                 let mut mouse: Option<(u32, Mouse)> = None;
+                let mut noted: Option<Instant> = None;
                 for (display, gesture) in gestures {
-                    match &mut mouse {
-                        Some((aimed, mouse)) if *aimed != display => {
-                            if mouse.aim(display).is_ok() {
-                                *aimed = display;
-                            }
-                        }
-                        None => mouse = Mouse::new(display).ok().map(|mouse| (display, mouse)),
-                        _ => {}
+                    match touch(&mut mouse, display, &gesture) {
+                        Ok(()) => continue,
+                        // Uma tecla que o Windows não tem. Repetir não muda nada.
+                        Err(problem) if problem.kind() == io::ErrorKind::InvalidInput => continue,
+                        Err(_) => {}
                     }
-                    if let Some((_, mouse)) = &mut mouse {
-                        let _ = mouse.apply(&gesture);
+                    // A área pode ter sido trocada por outra. O gesto recusado não chegou a ela.
+                    mouse = None;
+                    let again = reach().and_then(|found| {
+                        desktop = found;
+                        touch(&mut mouse, display, &gesture)
+                    });
+                    if let Err(problem) = again {
+                        // O registro leva só o código, nunca o gesto.
+                        if noted.is_none_or(|at| at.elapsed() > QUIET) {
+                            noted = Some(Instant::now());
+                            note("usar o mouse e o teclado", &problem);
+                        }
                     }
                 }
+                drop(mouse);
+                drop(desktop);
             })?;
-        Ok(Self {
+        let hand = Self {
             area,
             gestures: Some(sender),
             thread: Some(thread),
-        })
+        };
+        ready
+            .recv()
+            .map_err(|_| io::Error::from(io::ErrorKind::BrokenPipe))??;
+        Ok(hand)
     }
 
-    fn apply(&self, display: u32, gesture: Gesture) {
-        if let Some(gestures) = &self.gestures {
-            let _ = gestures.send((display, gesture));
-        }
+    /// Falso quando a thread terminou e a mão precisa ser aberta de novo.
+    fn apply(&self, display: u32, gesture: Gesture) -> bool {
+        self.gestures
+            .as_ref()
+            .is_some_and(|gestures| gestures.send((display, gesture)).is_ok())
     }
 }
 
@@ -305,6 +352,7 @@ pub(super) fn run(name: &str) -> io::Result<()> {
     let mut reel: Option<Reel> = None;
     let mut hand: Option<Hand> = None;
     let mut glanced: Option<Instant> = None;
+    let mut noted: Option<Instant> = None;
     while let Ok(data) = receive_bytes(&mut pipe, MAX_ORDER, FOREVER) {
         let Ok(order) = serde_json::from_slice(&data) else {
             break;
@@ -344,11 +392,24 @@ pub(super) fn run(name: &str) -> io::Result<()> {
                     let front = current();
                     if hand.as_ref().map(|hand| &hand.area) != front.as_ref() {
                         drop(hand.take());
-                        hand = front.and_then(|area| Hand::open(area).ok());
+                        hand = front.and_then(|area| {
+                            Hand::open(area)
+                                .inspect_err(|problem| {
+                                    if noted.is_none_or(|at: Instant| at.elapsed() > QUIET) {
+                                        noted = Some(Instant::now());
+                                        note("abrir o mouse e o teclado", problem);
+                                    }
+                                })
+                                .ok()
+                        });
                     }
                 }
-                if let Some(hand) = &hand {
-                    hand.apply(display, gesture);
+                if hand
+                    .as_ref()
+                    .is_some_and(|hand| !hand.apply(display, gesture))
+                {
+                    hand = None;
+                    glanced = None;
                 }
             }
             Order::Release => {

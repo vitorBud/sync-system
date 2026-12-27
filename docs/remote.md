@@ -69,6 +69,7 @@ O Windows mostra a tela de bloqueio, a de login e os avisos de administrador ("S
 | Rede | Antes de alguém entrar, o serviço abre uma porta só para a rede local e redes privadas, com uma regra própria no firewall do Windows. As rotas de fora de casa que você já autorizou continuam valendo |
 | Alguém entra durante a sessão | O SYNC assume quando abre, e a sessão volta sozinha, sem pedir a senha de novo |
 | Atualização do SYNC | O serviço fica na versão anterior até você usar "Atualizar o serviço", porque trocá-lo exige um administrador |
+| Ligar Controlar ou Ouvir depois | Antes de alguém entrar, vale a permissão guardada no serviço. Até você confirmar "Atualizar o serviço", a tela de login aparece, mas não aceita o mouse nem o teclado. O SYNC pede essa confirmação ao ligar a permissão |
 | Desinstalar o SYNC | O desinstalador retira o serviço, os dados dele e a regra do firewall, com a permissão de administrador |
 
 O serviço fica em `Arquivos de Programas\Sync System Guard` e roda com a conta do sistema. A chave deste computador, a lista de quem entra e o resumo da senha ficam numa pasta que só o sistema e administradores abrem.

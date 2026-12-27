@@ -102,7 +102,9 @@ export function RemoteScreen({ fingerprint, label, control, audio, password, onC
       keyboard.options.swap = answer.platform !== 'other' && mac !== keyboard.options.mac;
       setControlling(answer.control);
       if (answer.inputBlocked) setNote('O macOS de lá ainda não deixa o SYNC usar o mouse e o teclado. Permita a Acessibilidade nele e peça de novo.');
-      else if (control && !answer.control) setNote('O outro computador permitiu só ver a tela.');
+      else if (control && !answer.control) setNote(answer.platform === 'windows'
+        ? 'O outro computador permitiu só ver a tela. Antes de alguém entrar no Windows, vale a permissão do serviço: nele, em Dispositivos, ligue Controlar e escolha Atualizar o serviço.'
+        : 'O outro computador permitiu só ver a tela.');
       else if (audio && !answer.audio) setNote('O outro computador não permitiu o som.');
       // A imagem ou o fim podem chegar antes desta resposta.
       setPhase(current => current.name === 'asking' ? { name: 'live', started: answer } : current);

@@ -31,7 +31,8 @@ use windows_sys::Win32::{
         CAPTUREBLT, DIB_RGB_COLORS, HALFTONE, HBITMAP, HDC, HGDIOBJ, SRCCOPY,
     },
     UI::WindowsAndMessaging::{
-        DrawIconEx, GetCursorInfo, GetIconInfo, CURSORINFO, CURSOR_SHOWING, DI_NORMAL, ICONINFO,
+        DrawIconEx, GetCursorInfo, GetIconInfo, LoadCursorW, CURSORINFO, CURSOR_SHOWING,
+        CURSOR_SUPPRESSED, DI_NORMAL, ICONINFO, IDC_ARROW,
     },
 };
 
@@ -113,10 +114,15 @@ unsafe fn pointer(into: HDC, area: &RECT, scale: (f64, f64)) {
         hCursor: ptr::null_mut(),
         ptScreenPos: POINT { x: 0, y: 0 },
     };
-    if GetCursorInfo(&mut cursor) == 0
-        || cursor.flags & CURSOR_SHOWING == 0
-        || cursor.hCursor.is_null()
-    {
+    if GetCursorInfo(&mut cursor) == 0 {
+        return;
+    }
+    // Sem um toque no mouse daqui, o Windows não mostra o ponteiro. Quem controla de longe precisa
+    // saber onde ele está.
+    if cursor.flags & CURSOR_SUPPRESSED != 0 && cursor.hCursor.is_null() {
+        cursor.hCursor = LoadCursorW(ptr::null_mut(), IDC_ARROW);
+    }
+    if cursor.flags & (CURSOR_SHOWING | CURSOR_SUPPRESSED) == 0 || cursor.hCursor.is_null() {
         return;
     }
     let mut about: ICONINFO = mem::zeroed();

@@ -90,7 +90,7 @@ export function guardText(guard: GuardState, fingerprint: string) {
   const peer = guard.peers.find(item => item.fingerprint === fingerprint);
   if (guard.installed && !guard.responding) return 'O serviço está instalado, mas não respondeu. Até ele responder, a tela bloqueada não aparece.';
   if (!peer) return 'Desligado. Com a tela bloqueada, ninguém entra, e os avisos do Windows não aparecem.';
-  if (!peer.current) return 'O serviço ainda permite menos do que você ligou acima. Atualize para valer também na tela de login.';
+  if (!peer.current) return 'O serviço ainda permite menos do que você ligou acima. Até atualizar, a tela de login pode aparecer sem aceitar o mouse e o teclado.';
   if (guard.outdated) return 'Ligado, com o serviço de uma versão anterior do SYNC. Atualize quando puder.';
   return 'Ligado. Funciona com a tela bloqueada e antes de alguém entrar no Windows.';
 }

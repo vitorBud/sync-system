@@ -1,5 +1,5 @@
-//! Mouse e teclado pelo `SendInput`. Janelas abertas como administrador e a tela de login não
-//! recebem estes gestos.
+//! Mouse e teclado pelo `SendInput`. Pelo SYNC da pessoa, janelas abertas como administrador e a
+//! tela de login não recebem estes gestos. Pelo serviço do sistema, recebem.
 
 use std::{collections::BTreeSet, io, mem};
 
@@ -104,6 +104,11 @@ impl Mouse {
         Ok(mouse)
     }
 
+    /// Só o teclado, sem saber onde a tela fica. Um clique no lugar errado seria pior que nenhum.
+    pub(super) fn blind() -> Self {
+        Self::with(RECT::default(), Box::new(send))
+    }
+
     fn with(area: RECT, post: Post) -> Self {
         Self {
             area,
@@ -145,6 +150,10 @@ impl Mouse {
 
 impl Hands for Mouse {
     fn apply(&mut self, gesture: &Gesture) -> io::Result<()> {
+        let pointing = !matches!(gesture, Gesture::Key { .. } | Gesture::Text { .. });
+        if pointing && self.area.right <= self.area.left {
+            return Err(io::ErrorKind::NotFound.into());
+        }
         match gesture {
             Gesture::Move { x, y } => {
                 let [left, top, width, height] = [

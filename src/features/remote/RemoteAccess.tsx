@@ -135,7 +135,9 @@ export function RemotePeerAccess({ fingerprint, label }: { fingerprint: string; 
   const { guard } = overview;
   const guarded = guard?.peers.find(item => item.fingerprint === fingerprint);
   const failures = failuresText(peer, formatDateTime);
-  const allow = (change: Partial<Permission>) => void perform(() => remoteApi.allow(fingerprint, { ...permission, ...change }));
+  // O serviço só recebe mais acesso com um administrador. Sem isto, ele mostraria a tela de login sem aceitar o mouse.
+  const allow = (change: Partial<Permission>) => void perform(() => remoteApi.allow(fingerprint, { ...permission, ...change }))
+    .then(done => { if (done && guarded && Object.values(change).some(Boolean)) setGuarding(true); });
   return <>
     <p className="hub-empty">O que {label} pode fazer neste computador. Tudo começa desligado, e cada pedido espera alguém aceitar aqui ou a senha que você criar.</p>
     {overview.experimental && <p className="control-feedback" role="status">Experimental: mostrar a tela de um Windows ainda não foi conferido em um computador real.</p>}
