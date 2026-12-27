@@ -228,6 +228,7 @@ Antes de começar, use a mesma versão nos três computadores e copie a pasta de
 4. Confira "Sessões neste computador". **Esperado:** cada sessão com horário, duração e fim corretos.
 
 ### E6. Tela de login e avisos do Windows (PC Gamer e Avell, vistos do Mac)
+Conferido em 26/12/2026 num Windows Server 2025 descartável do CI, com imagem: instalar, bloquear, desbloquear e responder a um aviso de administrador. O passo 4 e os computadores físicos continuam pendentes.
 1. Com "Entrar com senha" ligada, ligue "Tela de login e avisos do Windows" e responda "Não" ao Windows. **Esperado:** a tela diz que nada mudou. Repita com "Sim". **Esperado:** a opção fica ligada.
 2. Bloqueie o Windows (`Win + L`) e entre do Mac com a senha. **Esperado:** a tela de bloqueio aparece com a faixa do SYNC no alto. Digite o PIN ou a senha do Windows. **Esperado:** desbloqueia e a sessão continua.
 3. Na sessão, abra um programa como administrador. **Esperado:** o aviso aparece, e "Sim" e "Não" funcionam.
