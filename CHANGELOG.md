@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.8.3 · Envios que esperam e o motivo do código vencido · 28/12/2026
+
+### Dispositivos
+
+- **Envio para um computador que ainda não respondeu:** uma automação que envia arquivo e o botão "Enviar de novo" agora guardam o envio na fila, por até sete dias, até o outro computador responder. Antes, isso só funcionava com quem já tinha respondido desde que o SYNC abriu.
+- **Código de pareamento vencido:** o motivo aparece assim que o prazo acaba. Antes, o pedido podia sumir por um instante sem explicação.
+- As telas não mudaram.
+
 ## 0.8.2 · Mouse e teclado na tela de login do Windows · 27/12/2026
 
 ### Acesso remoto
