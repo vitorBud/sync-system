@@ -826,7 +826,14 @@ impl Connect {
                 .map(|item| item.view.clone())
                 .collect(),
             pairing_connecting: state.outgoing_pair.is_some() && state.pending.is_empty(),
-            issue: state.issue,
+            // O prazo acabou e a conversa ainda está fechando: o motivo já aparece.
+            issue: state.issue.or_else(|| {
+                state
+                    .pending
+                    .values()
+                    .any(|pending| pending.deadline <= Instant::now())
+                    .then(|| pairing_issue(&io::ErrorKind::TimedOut.into()))
+            }),
             shared_revision: state.shared_revision,
             transfers: self.waiting_deliveries(&state).map_err(io::Error::other)?,
             transfer_history: transfer::history(&state.db).map_err(io::Error::other)?,
