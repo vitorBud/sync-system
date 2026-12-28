@@ -320,6 +320,63 @@ fn a_dropped_delivery_continues_after_the_destination_restarts() {
 }
 
 #[test]
+fn a_file_waits_for_a_computer_that_has_not_answered_since_this_one_opened() {
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().canonicalize().unwrap();
+    for name in ["a", "b", "origem", "destino"] {
+        fs::create_dir(root.join(name)).unwrap();
+    }
+    let a = isolated_peer(&root.join("a"), "Computador A");
+    let material =
+        ring::signature::Ed25519KeyPair::generate_pkcs8(&ring::rand::SystemRandom::new()).unwrap();
+    let installation = Uuid::new_v4().to_string();
+    let storage = root.join("b");
+    let open = || {
+        peer_with_identity(&storage, "Computador B", None, &installation, || {
+            Tls::new(material.as_ref())
+        })
+    };
+    let b = open();
+    pair(&a, &b);
+    let (a_key, b_key) = (key_of(&a), key_of(&b));
+    let mut fixture = Fixture {
+        _root: directory,
+        root,
+        a,
+        b,
+        a_key,
+        b_key,
+    }
+    .ready();
+    fixture.b.stop(false).unwrap();
+    {
+        // Como depois de abrir o SYNC de novo, com o outro desligado.
+        let mut state = fixture.a.state().unwrap();
+        state.features.clear();
+        state.reach.clear();
+    }
+
+    let folder = fixture.source("Fotos");
+    fs::create_dir(&folder).unwrap();
+    fs::write(folder.join("praia.jpg"), b"imagem").unwrap();
+    let queued = fixture.a.send_paths(&fixture.b_key, vec![folder]).unwrap();
+    assert_eq!((queued.items, queued.ignored), (1, 0));
+    assert!(find(&fixture.a, |view| view.state == "queued").is_some());
+    assert!(fixture.names().is_empty());
+    // Só vale para um computador conectado.
+    let stranger = "f".repeat(64);
+    assert!(fixture
+        .a
+        .send_paths(&stranger, vec![fixture.source("Fotos")])
+        .is_err());
+
+    fixture.b = open();
+    fixture.accept();
+    assert_eq!(fixture.finished(&fixture.b, "Fotos").state, "complete");
+    assert_eq!(fixture.names(), ["Fotos"]);
+}
+
+#[test]
 fn damaged_blocks_are_sent_again_and_the_final_file_is_exact() {
     let fixture = Fixture::new();
     let data = content(13 * MIB);

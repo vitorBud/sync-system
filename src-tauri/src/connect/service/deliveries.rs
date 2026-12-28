@@ -62,8 +62,16 @@ impl Connect {
         if !protocol::valid_fingerprint(fingerprint) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
-        let supported = Self::require(&*self.state()?, fingerprint, Feature::Deliveries).is_ok();
-        if !supported {
+        // Quem ainda não respondeu desde que o SYNC abriu não disse o que sabe fazer. O envio
+        // espera na fila, que só anda depois da resposta dele.
+        let queued = {
+            let state = self.state()?;
+            match state.features.get(fingerprint) {
+                Some(known) => known.supports(Feature::Deliveries),
+                None => Self::transfer_target(&state, fingerprint).is_err(),
+            }
+        };
+        if !queued {
             let folder = paths.iter().any(|path| path.is_dir());
             if folder || paths.len() > 4 {
                 return Err(io::ErrorKind::Unsupported.into());
