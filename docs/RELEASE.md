@@ -1,6 +1,6 @@
 # Publicar até a 1.0
 
-O que falta para cada versão, em que ordem e o que depende de você. Situação de 27/12/2026.
+O que falta para cada versão, em que ordem e o que depende de você. Situação de 28/12/2026.
 
 ## Onde estamos
 
@@ -13,6 +13,7 @@ As versões 0.3 a 0.7 do plano saíram juntas. A 0.7.0 trouxe automações, áre
 | 1 | 0.8.0 | Workspace, Biblioteca nova, procura por disco, inglês, tutoriais e melhorias de segurança e desempenho | Publicada em 26/12/2026, antes dos testes abaixo, que continuam pendentes |
 | — | 0.8.1 | Entrar com senha, tela de login e avisos do Windows, e a correção do endereço das atualizações | Publicada em 26/12/2026. Conferida num Windows descartável do CI; o roteiro E6 está pendente |
 | — | 0.8.2 | Mouse e teclado na tela de login do Windows logo depois de ligar | Publicada em 27/12/2026. O CI entrou pela tela de login de um Windows descartável, sem ninguém na frente; o roteiro E6 ainda precisa de um PC físico. As notas no `latest.json` saíram vazias, como na 0.8.1, e o aplicativo não as mostra. A página da versão está completa |
+| — | 0.8.3 | Envios que esperam um computador ainda sem resposta, e o motivo do código vencido | Publicada em 28/12/2026. CI aprovado nos três sistemas, e os dois arquivos de atualização foram baixados sem login e conferem com a chave do projeto. Falta ver em computadores reais. As notas no `latest.json` continuam vazias |
 | 2 | 0.8.x | Correções do que os testes físicos mostrarem, e a primeira versão assinada | Depende dos testes e dos certificados |
 | 3 | 0.9.0 | Candidata à 1.0: nenhuma função nova, só correções | Depende da 0.8.x |
 | 4 | 1.0.0 | A mesma 0.9, depois de uso real sem problema grave | Depende do tempo de uso |
