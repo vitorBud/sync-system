@@ -269,3 +269,9 @@ A partir da raiz do projeto, execute os comandos abaixo no macOS Apple Silicon e
 3. Com as pastas de teste, minimize o app e repita uma alteração. Feche a janela pelo botão do macOS ou com Alt+F4 no Windows, o que também minimiza, e repita. Pause a coleta, revogue uma pasta e confira se as novas alterações ficam fora do histórico. Saia pelo menu da bandeja e verifique o histórico após reabrir. Repita com a rede desconectada. Use uma instalação de teste para exercitar **Limpar histórico** sem afetar registros que queira conservar.
 
 Linux e a prévia web ficam sem coleta nativa. A matriz inicial cobre macOS Apple Silicon e Windows x64. Consulte o estado em **Privacidade** quando o sistema limitar o acesso a uma sessão ou pasta.
+
+## Correção da Timeline, 30/12/2026
+
+- **Largura.** Desde a 0.7.0, em janelas largas, a Timeline e a Lista ficavam na primeira das três colunas do módulo. Os filhos de `.memory-steady`, que usa `display: contents`, agora ocupam a grade inteira.
+- **Roda do mouse.** Sobre a Timeline, a roda não andava para o lado e prendia a página. Agora percorre os registros, conforme o [Motion System](motion-system.md).
+- **Validação.** Chrome no macOS, com dados simulados. Momentos e Atividades, com 40 registros, em 760×540, 900×600, 1160×760 e 1440×900. Roda do mouse, **Carregar mais registros** e Lista em 760×540 e 1160×760. Um e três registros em 1160×760. Faltam o WebView2 no Windows, com um mouse comum, e o aplicativo no macOS, com o trackpad.

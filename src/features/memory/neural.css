@@ -8,7 +8,7 @@
   overflow: hidden;
   white-space: nowrap;
 }
-.memory-module > * { min-width: 0; }
+.memory-module > *, .memory-module > .memory-steady > * { min-width: 0; }
 
 .memory-neural-nav { min-width: 0; justify-self: start; }
 .memory-neural-nav .neural-tabs { --segment-inset: 0px; }
@@ -259,7 +259,8 @@
 
 @container content (min-width: 658px) {
   .module.memory-module { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
-  .memory-module > * { grid-column: 1 / -1; }
+  /* `.memory-steady` usa display: contents, então quem ocupa a grade são os filhos dela. */
+  .memory-module > *, .memory-module > .memory-steady > * { grid-column: 1 / -1; }
   .memory-module > .memory-header { grid-row: 1; }
   .memory-header > div:first-child { max-width: 26%; }
   .memory-module > .memory-neural-nav {

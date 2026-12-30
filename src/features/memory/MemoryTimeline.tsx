@@ -1,4 +1,5 @@
-import { useId, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { timelineWheelStep } from './timelineWheel';
 
 export function MemoryCurve() {
   const gradient = useId();
@@ -69,6 +70,20 @@ export function MemoryTimeline({ items }: { items: { key: string; content: React
     if (index >= 0) scroll.scrollLeft = (index + saved.fraction) * stride;
     else anchor.current = null;
   }, [items]);
+
+  useEffect(() => {
+    const scroll = container.current;
+    if (!scroll) return;
+    function turn(event: WheelEvent) {
+      const step = timelineWheelStep(event, scroll!, scroll!.closest('.app-content'));
+      if (!step) return;
+      event.preventDefault();
+      scroll!.scrollLeft += step;
+    }
+    // O React registra onWheel como passivo, e aí o preventDefault não vale.
+    scroll.addEventListener('wheel', turn, { passive: false });
+    return () => scroll.removeEventListener('wheel', turn);
+  }, []);
 
   return <div className="memory-track-scroll" ref={container} role="region" aria-label="Timeline horizontal" tabIndex={0}
     onScroll={rememberPosition} onKeyDown={scrollTrack}>

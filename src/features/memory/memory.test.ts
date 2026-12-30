@@ -9,6 +9,7 @@ import { matchRange, normalizeTerm } from './searchText.ts';
 import { partialReading, pendingSummary, pendingWork } from './worktreeText.ts';
 import { applicationNodes, categoryForRecord, contextNode, findRecordPath, groupNode, recordNode } from './neuralMapModel.ts';
 import { formatDuration, historyForDay, localDay } from './time.ts';
+import { timelineWheelStep } from './timelineWheel.ts';
 import type { HistoryCursor, HistoryRecord } from './types.ts';
 
 test('o menu junta o que é entre computadores antes do que é só deste', () => {
@@ -264,4 +265,18 @@ test('o trabalho pendente cita só o que existe', () => {
   assert.equal(partialReading(clean), '');
   assert.match(partialReading({ ...clean, incomplete: true, uncertain: 1 }), /1 arquivo tem outra data .* se mudou\.$/);
   assert.match(partialReading({ ...clean, incomplete: true }), /submódulo/);
+});
+
+test('a roda do mouse percorre a Timeline sem prender a página', () => {
+  const wheel = { deltaX: 0, deltaY: 120, shiftKey: false, ctrlKey: false, metaKey: false };
+  const track = (scrollLeft: number) => ({ scrollLeft, scrollWidth: 3000, clientWidth: 800 });
+  const page = (scrollTop: number) => ({ scrollTop, scrollHeight: 700, clientHeight: 600 });
+  assert.equal(timelineWheelStep(wheel, track(0), page(0)), 0);
+  assert.equal(timelineWheelStep(wheel, track(0), page(100)), 120);
+  assert.equal(timelineWheelStep(wheel, track(2200), page(100)), 0);
+  const up = { ...wheel, deltaY: -120 };
+  assert.equal(timelineWheelStep(up, track(500), page(100)), -120);
+  assert.equal(timelineWheelStep(up, track(0), page(100)), 0);
+  assert.equal(timelineWheelStep({ ...wheel, deltaX: 200 }, track(500), page(100)), 0);
+  assert.equal(timelineWheelStep({ ...wheel, ctrlKey: true }, track(500), page(100)), 0);
 });
