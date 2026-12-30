@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.4 · Timeline da Memória na largura toda · 30/12/2026
+
+### Memória
+
+- **Timeline espremida:** em janelas largas, a linha do tempo e a lista ocupavam só uma parte da esquerda, com cartões cortados. Agora usam a largura toda. O defeito vinha desde a 0.7.0.
+- **Rodinha do mouse:** sobre a linha do tempo, a rodinha não fazia nada e prendia a página. Agora ela desce a página até o fim e depois anda para os registros seguintes. Para cima, volta.
+
 ## 0.8.3 · Envios que esperam e o motivo do código vencido · 28/12/2026
 
 ### Dispositivos
