@@ -153,11 +153,14 @@ fn a_paired_computer_is_reached_over_the_internet_and_returns_to_the_lan() {
         let status = a.status().unwrap();
         status.peers[0].route
     };
-    wait_for(|| (route() == Some("direct")).then_some(()));
-    assert!(matches!(
-        a.test_route(&pair.b_key, true).unwrap(),
-        RouteTest::ReadyDirect
-    ));
+    // O caminho direto só se firma com conversa entre os dois, e pode voltar ao servidor por um
+    // instante com a máquina ocupada: vale o que o teste e a tela dizem juntos, dentro do prazo.
+    // Quando a primeira tentativa falha, a próxima só vem uns 15 segundos depois (medido).
+    wait_up_to(40, || {
+        (matches!(a.test_route(&pair.b_key, true), Ok(RouteTest::ReadyDirect))
+            && route() == Some("direct"))
+        .then_some(())
+    });
     // A internet não ensina um endereço local.
     assert_eq!(stored(a, &pair.b_key).address, "");
 
