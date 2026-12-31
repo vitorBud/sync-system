@@ -373,6 +373,8 @@ fn a_file_waits_for_a_computer_that_has_not_answered_since_this_one_opened() {
     fixture.b = open();
     fixture.accept();
     assert_eq!(fixture.finished(&fixture.b, "Fotos").state, "complete");
+    // A resposta a quem enviou só sai depois de o parcial ser apagado.
+    assert_eq!(fixture.finished(&fixture.a, "Fotos").state, "complete");
     assert_eq!(fixture.names(), ["Fotos"]);
 }
 
@@ -603,6 +605,7 @@ fn a_peer_cannot_go_beyond_what_was_accepted() {
         .unwrap();
         assert_eq!(fixture.finished(&fixture.b, &title).state, "invalidFile");
     }
-    assert!(fixture.names().is_empty());
+    // O parcial é apagado logo depois do registro.
+    wait_for(|| fixture.names().is_empty().then_some(()));
     assert!(!fixture.root.join("fora.txt").exists());
 }
